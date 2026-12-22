@@ -133,6 +133,19 @@ public class Main extends Activity {
       configure(s.substring(4), true);
       return;
     }
+    if (s.matches("art [0-4]")) {
+      int id = s.charAt(4) - '0';
+      String[] names = {"DualSense", "Pro2", "Joy2", "Pro", "Joy"};
+      try (InputStream in = getAssets().open(names[id] + ".png");
+           ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        byte[] block = new byte[8192];
+        int n;
+        while ((n = in.read(block)) > 0) out.write(block, 0, n);
+        send("art|" + id + "|" + android.util.Base64.encodeToString(
+            out.toByteArray(), android.util.Base64.NO_WRAP));
+      } catch (IOException ignored) {} // Text instructions remain available.
+      return;
+    }
     switch (s) {
     case "ready":
       ready = true;

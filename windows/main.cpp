@@ -364,7 +364,9 @@ struct App {
     panel->resize();
   }
   void command(const std::wstring &s) {
-    if (s == L"ready") {
+    if (s.size()==5 && s.rfind(L"art ",0)==0 && s[4]>=L'0' && s[4]<=L'4') {
+      panel->sendArt(s[4]-L'0');
+    } else if (s == L"ready") {
       ready = true;
       panel->send(L"init|" + config + (on ? L"|1" : L"|0"));
     } else if (s.rfind(L"cfg ", 0) == 0) {

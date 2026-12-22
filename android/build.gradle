@@ -15,7 +15,7 @@ android {
         versionName file('../VERSION').text.trim()
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
-    sourceSets.main.assets.srcDirs = ['../media', '../portable/ui']
+    sourceSets.main.assets.srcDirs = ['../media', '../portable/ui', '../Resources/Pairing']
     externalNativeBuild {
         cmake { path file('CMakeLists.txt'); version '4.1.2' }
     }

@@ -99,6 +99,15 @@ const { chromium } = require("playwright-core"),
         await click("master");
         assert(await p.evaluate(() => traceLog.some((s) => s === "start" || s === "stop")));
         await click("connect");
+        const name = ["DualSense", "Pro2", "Joy2", "Pro", "Joy"][pad];
+        assert(await p.evaluate((id) => traceLog.includes("art " + id), pad));
+        await p.evaluate(
+          (s) => receive(s),
+          "art|" + pad + "|" + fs.readFileSync("Resources/Pairing/" + name + ".png", "base64"),
+        );
+        await p.locator(".pair-art img").evaluate((img) => img.decode());
+        if (!mobile) await p.locator(".primary").hover();
+        assert(await p.locator(".primary").evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
         await inspect(tag + "-connect");
         await click("back");
       }

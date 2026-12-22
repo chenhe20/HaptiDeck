@@ -22,14 +22,15 @@ cp "$wv/build/native/x64/WebView2Loader.dll" .build/windows/
 cp "$wv/LICENSE.txt" .build/windows/WebView2-LICENSE.txt
 cp "$wv/NOTICE.txt" .build/windows/WebView2-NOTICE.txt
 CXX="${CXX:-g++}"
-"${WINDRES:-windres}" -I windows -I portable/ui windows/app.rc -O coff -o .build/app.res
+"${WINDRES:-windres}" -I windows -I portable/ui -I Resources/Pairing windows/app.rc -O coff -o .build/app.res
 export CARGO_TARGET_DIR="$PWD/.build/rust"
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build-user --remap-path-prefix=$PWD=/workspace"
 cargo build --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
 ble="$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libhaptideck_ble.a"
 flags=(-O2 -std=c++17 -static -s -Wall)
-"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" windows/main.cpp Sources/Engine.cpp .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lruntimeobject -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -o .build/windows/HaptiDeck.exe
+"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" windows/main.cpp Sources/Engine.cpp .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lruntimeobject -lsynchronization -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -lcrypt32 -o .build/windows/HaptiDeck.exe
 "$CXX" "${flags[@]}" portable/check.cpp Sources/Engine.cpp -o .build/check.exe
 cp "$D/bin/SDL3.dll" media/Beat.wav .build/windows/
 cp "$base/LICENSE.txt" .build/windows/SDL-LICENSE.txt
+cp Resources/Pairing/Credits.txt .build/windows/Pairing-Credits.txt
 cp LICENSE WaveBird-LICENSE.txt third_party/windows-rs.txt .build/windows/

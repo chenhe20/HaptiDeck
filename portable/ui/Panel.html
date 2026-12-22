@@ -435,13 +435,61 @@
         color: var(--lilac);
         overflow-wrap: anywhere;
       }
+      .pair-art {
+        border-radius: 10px;
+        padding: 8px 0;
+        background: radial-gradient(#a5c5ff1f, #0003);
+      }
+      .pair-art div {
+        position: relative;
+        width: min(280px, 100%);
+        aspect-ratio: 2;
+        margin: auto;
+      }
+      .pair-art img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .pair-art i {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        width: 20px;
+        height: 20px;
+        border: 2px solid white;
+        box-shadow:
+          0 0 0 1px #111,
+          inset 0 0 0 1px #111;
+        border-radius: 50%;
+      }
+      .pair-art b,
+      .primary {
+        background: var(--ice);
+        color: var(--paper);
+        font-weight: 650;
+      }
+      .pair-art b {
+        font: 700 10px/17px system-ui;
+        position: absolute;
+        padding: 0 6px;
+        border-radius: 10px;
+        transform: translate(-50%, -50%);
+      }
+      .primary {
+        min-height: 36px;
+        border-radius: 8px;
+      }
+      header .pick {
+        margin-left: auto;
+        width: 124px;
+        font-weight: 500;
+        font-size: 13px;
+      }
       .guide {
         font-size: 13px;
         line-height: 1.7;
         color: #cbcbd3;
-        padding: 12px 14px;
-        border-radius: 8px;
-        background: var(--scope);
+        text-align: left;
       }
       #toast {
         position: fixed;
@@ -462,7 +510,7 @@
         display: none !important;
       }
       @media (hover: hover) {
-        button:not(:disabled):hover {
+        button:not(:disabled):not(.primary):hover {
           color: var(--ice);
         }
         .pick:hover,
@@ -741,6 +789,18 @@
         advanced = () => t("触感微调", "Fine-tune Haptics");
       function meter() {
         if (!on) return '<div class="status muted">' + icon("pause") + '<span id="status"></span></div>';
+        if (!connected && !local) {
+          const prompt =
+            pad === 0
+              ? t("按", "Press") + ' <b class="pill accent">PS</b> ' + t("键连接", "to connect")
+              : '<span id="status"></span>';
+          return (
+            '<div class="scope status">' +
+            prompt +
+            button("connect", t("连接指南", "Guide"), "accent") +
+            "</div>"
+          );
+        }
         return '<div class="scope"><div class="history" id="trace"></div><canvas height="100" width="576"></canvas></div>';
       }
       function main() {
@@ -969,11 +1029,30 @@
           );
         return header(heading()) + '<div class="stack">' + rows + "</div>";
       }
+      const artwork = [];
+      function pairingArt() {
+        const mark = (x, y, text, dx, dy) =>
+          `<i style="left:${x / 2.8}%;top:${y / 1.4}%"></i><b style="left:${(x + dx) / 2.8}%;top:${(y + dy) / 1.4}%">${text}</b>`;
+        const x = pad === 2 ? 166 : 155;
+        const marks = isJoy()
+          ? mark(x, 38, "SYNC", 0, -25) + mark(x, 104, "SYNC", 0, 25)
+          : pad === 0
+            ? mark(100, 29, "Create", -39, -9) + mark(140, 71, "PS", 0, 23)
+            : mark(159, 72, "SYNC", 0, 23);
+        if (!artwork[pad]) post("art " + pad);
+        return (
+          '<div class="pair-art" aria-hidden="true"><div><img alt="" ' +
+          (artwork[pad] ? 'src="' + artwork[pad] + '"' : "") +
+          ">" +
+          marks +
+          "</div></div>"
+        );
+      }
       function connect() {
         const ble = pad === 1 || pad === 2;
         const guide = [
           t(
-            "同时按住 Create 和 PS，灯条闪烁后在系统蓝牙中配对。",
+            "关机后按住 Create + PS，直到灯条快闪。",
             "Hold Create and PS until the bar flashes, then pair in Bluetooth.",
           ),
           t("长按 USB-C 旁的 SYNC 键，直到指示灯滚动。", "Hold SYNC next to USB-C until the lights cycle."),
@@ -988,15 +1067,14 @@
           ),
         ];
         return (
-          header(t("连接手柄", "Connect Controller")) +
-          row(t("手柄", "Controller"), pick("pad", pads, pad, t("手柄", "Controller"))) +
+          header(t("连接手柄", "Connect") + pick("pad", pads, pad, t("手柄", "Controller"))) +
+          pairingArt() +
           '<div class="guide">' +
           guide[pad] +
           '</div><div id="status" class="status"></div>' +
-          row(
-            ble ? "" : button("bluetooth", t("蓝牙设置", "Bluetooth Settings"), "muted"),
-            button("start", on ? t("重新连接", "Reconnect") : t("开启音乐触感", "Start Haptics"), "test"),
-          )
+          (ble
+            ? button("start", on ? t("重新连接", "Reconnect") : t("一键连接", "Connect"), "primary")
+            : button("bluetooth", t("打开蓝牙设置", "Open Bluetooth Settings"), "primary"))
         );
       }
       function closeTip() {
@@ -1203,7 +1281,7 @@
         const state = document.getElementById("status");
         if (state)
           state.textContent =
-            screen === "main"
+            screen === "main" && !on
               ? status && /失败|取消|需要|权限|无法|error|cancel|permission|failed|denied/i.test(status)
                 ? status
                 : t("已暂停", "Paused")
@@ -1274,6 +1352,12 @@
       }
       function receive(message) {
         const [kind, data = "", text = ""] = message.split("|");
+        if (kind === "art") {
+          artwork[data] = "data:image/png;base64," + text;
+          const img = document.querySelector(".pair-art img");
+          if (img && pad === Number(data)) img.src = artwork[data];
+          return;
+        }
         if (kind === "init") {
           let a = data.split(",").map(Number);
           if (

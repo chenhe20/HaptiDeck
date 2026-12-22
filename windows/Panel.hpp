@@ -3,6 +3,7 @@
 #include <functional>
 #include <shlobj.h>
 #include <sstream>
+#include <wincrypt.h>
 
 // One embedded document. No HTTP server, user-supplied markup, or browser
 // storage.
@@ -151,7 +152,7 @@ public:
               picker.value = value;
               picker.dispatchEvent(new Event('change',{bubbles:true}));
             };
-            if (!get('canvas') || get('[data-do="master"]')) throw Error();
+            if (!get('.scope') || get('[data-do="master"]')) throw Error();
             click('tab1'); click('c2'); click('tab2'); select('c10',3);
             click('settings'); select('language',2); click('master'); click('back');
             for(const i of [1,2,3,4]){
@@ -176,6 +177,19 @@ public:
       GetClientRect(parent, &bounds);
       controller->put_Bounds(bounds);
       controller->put_IsVisible(!IsIconic(parent));
+    }
+  }
+  void sendArt(int id) {
+    HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(10 + id), MAKEINTRESOURCEW(10));
+    if (!res) return;
+    auto src = static_cast<const BYTE *>(LockResource(LoadResource(nullptr,res)));
+    DWORD n = SizeofResource(nullptr,res), length = 0;
+    constexpr DWORD flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
+    if (!src || !CryptBinaryToStringW(src,n,flags,nullptr,&length)) return;
+    std::wstring image(length,0);
+    if (CryptBinaryToStringW(src,n,flags,image.data(),&length)) {
+      image.resize(length);
+      send(L"art|" + std::to_wstring(id) + L"|" + image);
     }
   }
   void send(const std::wstring &text) {
