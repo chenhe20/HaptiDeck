@@ -1,5 +1,6 @@
 .build/
 Undertone.app/
+HaptiDeck.app/
 *.zip
 .DS_Store
 Releases/

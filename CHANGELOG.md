@@ -1,5 +1,12 @@
 # 更新记录
 
+## [0.11.0](https://github.com/chenhe20/undertone/releases/tag/v0.11.0) · 2026-12-22 · Build 17
+
+- Undertone 更名为 HaptiDeck。保留仓库地址和应用标识。Windows 和 Android 同步更名。
+- Mac 使用石墨底色、冰蓝开关、蓝紫波形。菜单栏图标区分暂停、等待和连接。鼠标操作隐藏焦点框，Tab 键保留焦点指示。
+- DualSense、Switch Pro、Joy-Con 可在 Mac 显示最近六次按键和演奏效果。Switch 2 Pro 仍限实验性触感。
+- [触碰音乐](film/show/README.md) 更新 Switch Pro 外壳、肩键、摇杆与材质，加入实时按键提示和开源片尾。
+
 ## [0.10.1](https://github.com/chenhe20/undertone/releases/tag/v0.10.1) · 2026-12-22 · Build 16
 
 - Mac 菜单栏开关以底色和滑块方向区分开关状态，滑杆支持连续拖动。修复窗口顶边越界，精简问号说明，按键检测提示随进度刷新。

@@ -74,7 +74,7 @@ final class Capture {
             tapSpec=CATapDescription(excludingProcesses:[me],deviceUID:route.uid,stream:0)
         } else {tapSpec=CATapDescription(stereoGlobalTapButExcludeProcesses: [])}
         tapSpec.uuid = UUID()
-        tapSpec.name = "Undertone"
+        tapSpec.name = "HaptiDeck"
         tapSpec.muteBehavior = requested ? .mutedWhenTapped:.unmuted
         tapSpec.isPrivate = true
         try check(AudioHardwareCreateProcessTap(tapSpec,&tap),"创建音频采集")
@@ -83,7 +83,7 @@ final class Capture {
               format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32,
               (8000...384000).contains(format.mSampleRate) else { throw Failure("当前音频格式不支持") }
         var spec:[String:Any] = [
-            kAudioAggregateDeviceNameKey:"Undertone · 音乐触感",
+            kAudioAggregateDeviceNameKey:"HaptiDeck · 音乐触感",
             kAudioAggregateDeviceUIDKey:UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey:true,
             kAudioAggregateDeviceTapAutoStartKey:true,

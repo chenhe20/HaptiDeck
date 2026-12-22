@@ -21,6 +21,7 @@ private var demoPage=0
         let writer=try FileHandle(forWritingTo:url)
         var r=Meter();r.connected=true;r.input=true;r.running=true;r.remixing=true
         var phase:Float=0
+        var pressLog=PlayHistory()
         for f in 0..<1200 {
             let beat=Float(f)/25
             let pad:Pad=f<400 ? .joy:f<600 ? .sony:.classic
@@ -31,6 +32,12 @@ private var demoPage=0
             let down=(24.25..<27.25).contains(beat) || (28.25..<31.5).contains(beat)
             let filter:Float=beat>32.5 && beat<40 ? 0.49*(1-cos(min(1,min((beat-32.5)/4.5,(40-beat)/1.8))*Float.pi)):0
             let key:UInt32=down ? 512:0
+            if [0,400,600].contains(f) {pressLog=PlayHistory()}
+            var raw=PadInput()
+            raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter
+            if key != previous && key != 0 {raw.events=[KeyStroke(index:9,time:Double(f)/60)]}
+            pressLog.update(raw,raw,PlayOptions(dj:true,keys:true),remix:true,now:Double(f)/60,nintendo:pad != .sony)
+            r.history=pressLog
             src.withUnsafeBufferPointer {ip in
                 dst.withUnsafeMutableBufferPointer {op in
                     for chunk in 0..<4 {

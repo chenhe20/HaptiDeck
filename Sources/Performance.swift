@@ -20,7 +20,76 @@ enum PadKey:Int,CaseIterable {
     case l1, r1, create=12, options, l3, r3, ps, touch, mute
     var mask:UInt32 {1 << rawValue}
 }
+// Keep edges between HID reads in order, even if two taps fall in the same audio tick.
+struct KeyStroke:Equatable {
+    let index:Int
+    let time:Double
+    func title(_ pad:Pad)->String {
+        let sony=["□","×","○","△","↑","→","↓","←","L1","R1","L2","R2","创建","选项","L3","R3","PS","触板","静音"]
+        let nintendo=["Y","B","A","X","↑","→","↓","←","L","R","ZL","ZR","−","+","LS","RS","⌂","截屏","静音","SL","SR"]
+        return (pad == .sony ? sony:nintendo)[index]
+    }
+    var lane:Int {index == 19 ? 8:index == 20 ? 9:index}
+}
+struct EdgeBuffer {
+    private var last:UInt32=0
+    private(set) var pending=[KeyStroke]()
+    mutating func read(_ held:UInt32,_ left:Double,_ right:Double,_ time:Double){
+        var mask=held
+        if left>(last & 1024 == 0 ? 0.09:0.055) {mask |= 1024}
+        if right>(last & 2048 == 0 ? 0.09:0.055) {mask |= 2048}
+        var edges=mask & ~last
+        last=mask
+        while edges != 0 {
+            pending.append(KeyStroke(index:edges.trailingZeroBitCount,time:time))
+            edges &= edges-1
+        }
+        if pending.count>6 {pending.removeFirst(pending.count-6)}
+    }
+    mutating func drain()->[KeyStroke] {
+        defer {if !pending.isEmpty {pending=[]}}
+        return pending
+    }
+}
+struct PlayHistory {
+    private(set) var strokes=[KeyStroke]()
+    private(set) var hint=""
+    private var until=0.0
+    mutating func update(_ raw:PadInput,_ input:PadInput,_ options:PlayOptions,remix:Bool,now:Double,nintendo:Bool=false){
+        if !raw.events.isEmpty {
+            strokes=Array((strokes+raw.events).suffix(6))
+        }
+        guard raw.live,options.playing,options.interactive else {hint="";return}
+        if nintendo && !remix {hint="";return}
+        let key=raw.events.last ?? strokes.last(where:{raw.observed & (1 << $0.lane) != 0})
+        let changed = !raw.events.isEmpty
+        let presenting = changed || (key.map{raw.observed & (1 << $0.lane) != 0} ?? false)
+        var text=""
+        if let i=key?.lane,presenting {
+            if i==10 || i==11 {
+                if options.keys {text=remix ? (i==10 ? "降调":"升调"):(i==10 ? "贝斯":"合成音")}
+            } else if options.dj {
+                if remix {
+                    if i==14 || i==15 {
+                        text=i==14 ? "倾斜混响":"倾斜回声"
+                    } else {text=i==9 ? "四分之一拍循环":PadInput.effects[i]}
+                } else {
+                    text=["打碟","底鼓","拍手","三连镲","高音 A","低音 E","低音 A","低音 C","闭镲","军鼓","","","倒带","上升音","边击","金属铃","吊镲","刹车","闷击"][i]
+                }
+            }
+        }
+        if remix && options.dj {
+            if input.taps & PadKey.l3.mask != 0 {text="慢放"}
+            if input.taps & PadKey.r3.mask != 0 {text="短回声"}
+            if abs(input.scratch)>0.02 || input.room>0 || input.delay>0 {text=input.action}
+        }
+        if changed || !text.isEmpty {hint=text;until=now+1.15}
+        if now>until {hint=""}
+    }
+}
+
 struct PadInput {
+    var events=[KeyStroke]()
     var taps:UInt32=0, held:UInt32=0
     var stickL=0.0, stickR=0.0
     var left=0.0,right=0.0, speed=0.0
@@ -77,6 +146,7 @@ struct DeckPress {
 // Retain peaks and button edges across the faster input ticks, never raw reports.
 struct PadReader {
     private var state=PadInput()
+    private var edges=EdgeBuffer()
     private var buttons:UInt32=0
     private var finger:Int?,lastX=0
     private var tilt=Float(0),origin=Float(0),armedAt:Double?
@@ -114,7 +184,7 @@ struct PadReader {
     mutating func receive(_ p:UnsafeBufferPointer<UInt8>,now:Double) {
         guard p.count>=29,p[0]==0x31 else{return}
         let fresh=now-last<0.12
-        if !fresh {state=PadInput();previousSpeed=0;peakL=0;peakR=0}
+        if !fresh {edges=EdgeBuffer();state=PadInput();previousSpeed=0;peakL=0;peakR=0}
         let hat=Int(p[9]&15)
         let directions:[UInt32]=[1,3,2,6,4,12,8,9]
         let dpad=hat<8 ? directions[hat]:0
@@ -138,6 +208,7 @@ struct PadReader {
         buttons=next
         state.left=Double(p[6])/255
         state.right=Double(p[7])/255
+        edges.read(next,state.left,state.right,now)
         peakL=max(peakL,state.left);peakR=max(peakR,state.right)
         func axis(_ i:Int)->Double {Double(Int16(bitPattern:UInt16(p[i]) | UInt16(p[i+1])<<8))}
         gestures(p,now,fresh,axis(23),axis(25),axis(27))
@@ -153,6 +224,7 @@ struct PadReader {
         defer {state.scratch=0;state.taps=0;state.speed=0;peakL=0;peakR=0}
         guard now-last<0.12 else{return PadInput()}
         var value=state
+        value.events=edges.drain()
         value.left=max(value.left,peakL);value.right=max(value.right,peakR)
         return value
     }

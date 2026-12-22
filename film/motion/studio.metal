@@ -50,12 +50,12 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
     if(m==3 || m==4 || m==5 || m==9)grit=.04;
     if(m==8 || m==11)grit=.003;
     if(m==2){
-        float2 node=q.local.xy*47;
+        float2 node=q.local.xy*26;
         node.x+=.5*fract(floor(node.y)*.5)*2;
         float2 uv=fract(node)-.5;
         float ring=falloff(length(uv)*3.7);
-        n.xy-=uv*ring*1.5;
-        base*=1-.41*ring;
+        n.xy-=uv*ring*1.83;
+        base*=1-.58*ring;
     }
     if(m==1 && length(q.local.xy)<.38){
         float2 r=q.local.xy;
@@ -99,6 +99,17 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
         // Smoked cover with a faint second reflection from its inner surface.
         float2 at=q.local.xy-V.xy*.035;
         float rib=falloff((abs(at.x)-1.67+.36*at.y)*66);
+        if(m==9) {
+            float2 a=float2(abs(at.x),at.y);
+            float2 pad=a-float2(.39,.74);
+            float boss=falloff((length(pad)-.229)*68);
+            float arch=falloff((length(a-float2(1.47,.746))-.646)*72);
+            float2 b=a-float2(.795,-.045);
+            float support=falloff((length(b)-.579)*69);
+            float screw=falloff((length(a-float2(.171,-.063))-.065)*93);
+            float ribs=falloff((a.y+.646)*55)*smoothstep(.16,.91,a.x);
+            light*=1.-.21*min(1.,boss+arch+support+screw+ribs);
+        }
         float trace=falloff((abs(at.y)-.298)*120);
         light+=float3(.0025,.003,.004)*(rib+trace);
         light+=.008*strip(R,float3(-.72,.76,.85)-.14*q.pos,.63,.24,.20);
@@ -115,7 +126,7 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
         float sheen=falloff((dot(N,V)-.17)*3);
         light+=sheen*float3(.009,.012,.019);
     }
-    if(m==11 && base.r>.6) light+=.17*base;
+    if(m==11 && base.r>.6) light+=.39*base;
     if(m==6) light=float3(.024+.85*max(0.f,s[5]),.125+.48*max(0.f,-s[5]),1)*(1.35+max(s[12],s[13])*3.5);
     if(m==7)light=base.g>.6?float3(.08,1,.22):float3(.67,.81,1);
     // Film shoulder, preserving texture on the white shell and detail in graphite.

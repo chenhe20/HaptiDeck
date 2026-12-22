@@ -1,6 +1,30 @@
 import Foundation
 
 func checkPerformance(_ check:(Bool,String)->Void) throws {
+    var edge=EdgeBuffer()
+    edge.read(2,0,0,0);edge.read(2,0,0,0.002);edge.read(0,0,0,0.004)
+    edge.read(8,0,0,0.006);edge.read(0,0,0,0.007);edge.read(2,0,0,0.008)
+    check(edge.drain().map(\.index)==[1,3,1],"history preserves repeated taps within one display interval")
+    check(edge.drain().isEmpty,"key events consumed once")
+    edge.read(0,0.14,0,1);edge.read(0,0.08,0,2);edge.read(0,0.12,0,3)
+    check(edge.drain().map(\.index)==[10],"trigger hysteresis suppresses repeated taps")
+    var log=PlayHistory(),sample=PadInput()
+    sample.live=true
+    let enabled=PlayOptions(dj:true,keys:true)
+    for i in 0...9 {
+        sample.events=[KeyStroke(index:i,time:Double(i))]
+        log.update(sample,sample,enabled,remix:true,now:Double(i))
+    }
+    check(log.strokes.map(\.index)==[4,5,6,7,8,9] && log.hint=="四分之一拍循环","history shows latest six with DJ hint")
+    check(log.strokes.last?.title(.classic)=="R" && log.strokes.last?.title(.sony)=="R1","shoulder labels follow connected device")
+    log.update(sample,sample,enabled,remix:false,now:10)
+    check(log.hint=="军鼓","solo instrument names follow live mapping")
+    sample.events=[];log.update(sample,sample,enabled,remix:false,now:12)
+    check(log.hint.isEmpty && log.strokes.count==6,"release expires label, leaves six events")
+    var a=PadInput(),b=PadInput()
+    a.live=true;b.live=true
+    a.events=[KeyStroke(index:9,time:1.5)];b.events=[KeyStroke(index:0,time:1.4)]
+    check(SwitchReader.merge([a,b]).events.map(\.index)==[0,9],"two Joy-Con halves merge in timestamp order")
     var reader=PadReader()
     var bytes=[UInt8](repeating:0,count:78)
     func push(_ time:Double){

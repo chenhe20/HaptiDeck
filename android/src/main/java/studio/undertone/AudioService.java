@@ -57,7 +57,7 @@ public class AudioService extends Service {
         PendingIntent end = PendingIntent.getService(
             this, 1, new Intent(this, AudioService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "pulse")
-                             .setContentTitle("Undertone")
+                             .setContentTitle("HaptiDeck")
                              .setContentText(local ? "正在演奏" : "正在分析系统声音")
                              .setOngoing(true)
                              .setSmallIcon(R.drawable.icon)
@@ -78,7 +78,7 @@ public class AudioService extends Service {
                 projection.registerCallback(callback, main);
             }
             running = true;
-            worker = new Thread(() -> runAudio(intent), "Undertone audio");
+            worker = new Thread(() -> runAudio(intent), "HaptiDeck audio");
             worker.start();
         } catch (RuntimeException error) {
             route = "启动失败，请重新授权";

@@ -1,12 +1,14 @@
-# Undertone
+# HaptiDeck
+
+**触碰音乐**　·　原名 Undertone，仓库地址与应用标识沿用原名。
 
 [MIT 开源](LICENSE) · [第三方许可与模型署名](THIRD_PARTY.md)
 
 **让手柄跟着音乐震动。** 底鼓产生短促冲击，808 滑音改变左右握把的重心。连接手柄后照常放歌，也可以用摇杆滑音、肩键切片、触摸板搓碟。
 
-[下载 v0.10.1 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.10.1)　·　[触碰音乐 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-4K.mp4)　·　[更新记录](CHANGELOG.md)
+[下载 v0.11.0 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.11.0)　·　[触碰音乐 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-4K.mp4)　·　[更新记录](CHANGELOG.md)
 
-[![Undertone · 音乐触感演示](docs/motion.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-4K.mp4)
+[![HaptiDeck · 音乐触感演示](docs/motion.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-4K.mp4)
 
 [Switch Pro 与 Joy-Con 配对和按键](docs/nintendo.md)　·　[Blender 模型与实拍参照](film/show/README.md)
 
@@ -14,8 +16,8 @@
 
 | 平台 | 系统播放时 | 手柄交互 | 安装 |
 | --- | --- | --- | --- |
-| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch Pro 和 Joy-Con 支持 HD 震动及 DJ，Switch 2 Pro 保留实验性触感 | 解压后打开 Undertone.app，点击菜单栏波形图标，允许系统音频录制。仅本地签名，未公证 |
-| Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 Undertone.exe。关窗后在托盘右键暂停或退出。未签名 |
+| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch Pro 和 Joy-Con 支持 HD 震动及 DJ，Switch 2 Pro 保留实验性触感 | 解压后打开 HaptiDeck.app，点击菜单栏波形图标，允许系统音频录制。仅本地签名，未公证 |
+| Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 HaptiDeck.exe。关窗后在托盘右键暂停或退出。未签名 |
 | Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统提供的手柄震动，实验性 DualSense / Switch Pro USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
 
 **Windows 和 Android 的系统采集只驱动触感。** 改变音乐请使用应用内播放。Windows 可直接打开包内的 Beat.wav，支持 96 MB 以内 WAV。Android 选择 32 MB 以内的双声道 PCM16 WAV，采样率 16–96 kHz。播放会循环，停止后才能切回系统声音。
@@ -33,7 +35,11 @@
 
 ## Mac 菜单栏
 
-总开关控制运行。暂停时仍可调整各项效果，绿色为已选，灰色为关闭。问号悬停显示、点击固定，再点收起。菜单栏图标被挤出时，重新打开 Undertone.app 可唤出面板。
+连接 DualSense、Switch Pro 或 Joy-Con 后，波形上方保留最近六次按键，右侧短暂显示对应效果。按住持续生效的按键，提示保持可见。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
+
+<p><img src="docs/sequence.png" width="300" alt="六次按键和 R1 循环提示">　<img src="docs/waiting.png" width="300" alt="等待连接"></p>
+
+总开关控制运行。暂停时仍可调整各项效果，冰蓝色为已选，灰色为关闭。问号悬停显示、点击固定，再点收起。菜单栏图标被挤出时，重新打开 HaptiDeck.app 可唤出面板。
 
 <p><img src="docs/mac.png" width="300" alt="总开关暂停，三项演奏已选">　<img src="docs/dj-off.png" width="300" alt="DJ 互动关闭，扳机和体感乐器已选"></p>
 
@@ -49,7 +55,6 @@
 
 Android 只在应用前台接收按键，键位和模拟轴取决于系统映射。Windows 和 Android 的循环以 144 BPM 为基准，触感分析随实时输入变化。Mac 的倾斜空间效果、体感乐器、控制器外放和详细映射见 [Mac 手册](RUN.md)。
 
-<p><img src="docs/capture.png" width="220" alt="Android 从另一个应用采集节拍">　<img src="docs/android.png" width="220" alt="Android 演奏与混音"></p>
 
 ## 声音与隐私
 
@@ -70,6 +75,6 @@ Android 只在应用前台接收按键，键位和模拟轴取决于系统映射
 
 运行 `bash Tests/panel.sh` 可在 Mac 桌面点按应用控件，截图输出至 .build/panel。测试模拟设备和音频状态，隔离用户偏好。
 
-版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.10.1`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在 GitHub Releases，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
+版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.11.0`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在 GitHub Releases，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
 
 [技术调研](docs/research.md) · [WaveBird 许可](WaveBird-LICENSE.txt) · [DualSense 宣传片](film/dualsense/SOURCES.md) · [初版概念片](film/README.md) · [SDL](https://github.com/libsdl-org/SDL) 和 [Opus](https://opus-codec.org/) 许可随各自安装包分发。

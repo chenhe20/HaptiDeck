@@ -372,7 +372,7 @@ struct App {
             rect(321 + (yes ? 22 : 0), y + 3, 20, 20, bg, 20);
         };
         rect(0, 0, 390, 440, bg, 0);
-        label(24, 17, 260, L"Undertone", 27, pale, 750);
+        label(24, 17, 260, L"HaptiDeck", 27, pale, 750);
         sw(24, on);
         label(24, 59, 340,
               !on           ? L"已暂停"
@@ -487,7 +487,7 @@ struct App {
     int run(HINSTANCE instance, bool smoke) {
         WNDCLASSW cls{};
         cls.hInstance = instance;
-        cls.lpszClassName = L"Undertone";
+        cls.lpszClassName = L"HaptiDeck";
         cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
         cls.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
         cls.lpfnWndProc = [](HWND window, UINT msg, WPARAM w, LPARAM l) -> LRESULT {
@@ -504,7 +504,7 @@ struct App {
         DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         RECT rc{0, 0, 390, 440};
         AdjustWindowRect(&rc, style, FALSE);
-        if (!CreateWindowW(cls.lpszClassName, L"Undertone", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        if (!CreateWindowW(cls.lpszClassName, L"HaptiDeck", style, CW_USEDEFAULT, CW_USEDEFAULT,
                            rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, instance, this))
             return 3;
         if (smoke) {
@@ -517,7 +517,7 @@ struct App {
             pad.type = SDL_JOYSTICK_TYPE_GAMEPAD;
             pad.nbuttons = 15;
             pad.naxes = 6;
-            pad.name = "Undertone Virtual Gamepad";
+            pad.name = "HaptiDeck Virtual Gamepad";
             pad.userdata = &feedback;
             pad.Rumble = [](void *user, Uint16 l, Uint16 r) {
                 auto &f = *static_cast<Feedback *>(user);
@@ -618,7 +618,7 @@ struct App {
         tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         tray.uCallbackMessage = WM_APP + 1;
         tray.hIcon = cls.hIcon;
-        wcscpy(tray.szTip, L"Undertone");
+        wcscpy(tray.szTip, L"HaptiDeck");
         if (!Shell_NotifyIconW(NIM_ADD, &tray))
             tray.hWnd = nullptr;
         show();

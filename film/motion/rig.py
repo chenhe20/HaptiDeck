@@ -84,7 +84,7 @@ else:
         o=O['L' if side<0 else 'R']
         g=B.data.curves.new('Embossed shoulder','FONT');g.body=o.name;g.align_x='CENTER';g.align_y='CENTER';g.size=.2;g.extrude=.002
         q=B.data.objects.new('Shoulder legend',g);s.collection.objects.link(q);q.parent=o
-        q.location=(0,.301,0);q.rotation_euler=(-pi/2,0,0)
+        q.location=(0,.334,0);q.rotation_euler=(-pi/2,0,-.18*side)
         g.materials.append(B.data.materials['Home ring'])
     lamp=B.data.materials["Home ring"].copy();lamp.name="Pair LED"
     lamp.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(.1,.9,.06,1)
@@ -173,8 +173,8 @@ for f in range(start,stop):
         # Pitch forward to display R. The rotating gimbal and the shoulder are
         # separate moving assemblies; keep the shoulder depressed for the loop.
         hold=np.mean(controls[f-1:f+2,6]);pull=row[7];mix=ramp((t-2.58)/1.76);restore=ramp((t-6.33)/1.8)
-        root.rotation_euler=(.45+.166*sin(t*2.7)-.8*mix+.38*restore+.12*shock+.09*hold,
-                             -.49*cos(t*1.35)+.17*pull,.095*cos(1.64*t)-.095*hold+.082*pull+.061*shock)
+        root.rotation_euler=(.308+.129*sin(t*2.7)-.603*mix+.29*restore+.12*shock+.09*hold,
+                             -.348*cos(t*1.35)+.17*pull,.095*cos(1.64*t)-.095*hold+.082*pull+.061*shock)
         root.location=(.054*sin(t*2.93),.09+.064*cos(t*2)+.132*shock-.07*hold,-.12+.38*sin(t*2)+.43*pull)
         shoulder.location=home+Vector((0,-.11*hold,-.033*hold))
         stick.rotation_euler.x=.56*pull

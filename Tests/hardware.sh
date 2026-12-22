@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run with the existing Undertone app listening, default delay, a paired DualSense at rest.
+# Run with the existing HaptiDeck app listening, default delay, a paired DualSense at rest.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build

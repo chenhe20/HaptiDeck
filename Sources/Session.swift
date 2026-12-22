@@ -18,6 +18,7 @@ struct Scope {
 struct Meter {
     var mixOffline=false,retrying=false,mixFailures=0
     var scope=Scope()
+    var history=PlayHistory()
     var status = "等待连接"
     var practice=false, performance=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
@@ -73,6 +74,7 @@ final class Session {
     private lazy var nintendo=NintendoRadio(queue:queue)
     private lazy var pro=SwitchRadio(queue:queue)
     private var scope=Scope()
+    private var switchHistory=PlayHistory()
     private var capture:Capture?
     private var timer:DispatchSourceTimer?
     private var pad=Pad.sony, options=Options()
@@ -139,7 +141,7 @@ final class Session {
             capture=replacement;scope=Scope();apply()
             recovery.started(time)
         } catch {
-            NSLog("Undertone mixer unavailable: %@",error.localizedDescription)
+            NSLog("HaptiDeck mixer unavailable: %@",error.localizedDescription)
             if capture==nil {openDry()}
             recovery.failed(time)
         }
@@ -167,6 +169,7 @@ final class Session {
     func terminate(){queue.sync {stopNow()}}
     private func stopNow(){
         timer?.cancel();timer=nil;testing=false;practice=false;tones=nil
+        switchHistory=PlayHistory()
         capture?.close();capture=nil;sony.close();pro.close();nintendo.close();lastSignal=0;peakL=0;peakR=0;silent=0;lastConnect=0
         report()
     }
@@ -195,6 +198,7 @@ final class Session {
         }
         m.mixFailures=recovery.failures
         if let bus=capture?.bus {scope.read(bus);m.scope=scope}
+        if connected && !testing {m.history=pad == .sony ? sony.history:switchHistory}
         m.scene=sony.scene;m.pan=pan;m.glide=glide
         m.error=failed;m.route=capture?.route;m.running=capture != nil
         m.connected=connected;m.testing=testing;m.input=time-lastSignal<0.35
@@ -232,7 +236,7 @@ final class Session {
             case .keep: break
             case .retry: openMix()
             case .restoreDry:
-                NSLog("Undertone mixer stalled. Restoring direct playback.")
+                NSLog("HaptiDeck mixer stalled. Restoring direct playback.")
                 capture?.close();capture=nil;scope=Scope();openDry()
                 if capture==nil {stopNow();return}
                 recovery.failed(time)
@@ -262,6 +266,8 @@ final class Session {
         }
         if pad.originalSwitch {
             let input=nintendo.read(now:now)
+            if !connected {switchHistory=PlayHistory()}
+            else if !testing {switchHistory.update(input,input,options.play,remix:capture?.remix != nil,now:now,nintendo:true)}
             if !testing && options.play.dj {
                 if let mix=capture?.remix {input.control(mix,options.play,nil)}
                 _=Cue.apply(&frames,input,level:Float(options.intensity))

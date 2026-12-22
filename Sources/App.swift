@@ -1,7 +1,10 @@
 import AppKit
 import SwiftUI
 
-let mint = Color(red:0.72,green:0.96,blue:0.75)
+let ice=Color(red:0.64,green:0.77,blue:1)
+let lilac=Color(red:0.76,green:0.69,blue:1)
+let graphite=Color(red:0.091,green:0.096,blue:0.122)
+
 final class Model: ObservableObject {
     @Published var meter=Meter()
     @Published var pad:Pad = .sony
@@ -53,17 +56,17 @@ final class Model: ObservableObject {
 }
 // A menu-bar popover can be non-key. The system switch and slider then draw
 // their "on" color as graphite even though editing is still possible.
-private struct MintSwitch:ToggleStyle {
+private struct DeckSwitch:ToggleStyle {
     var large=false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration:Configuration)->some View {
         let height:CGFloat=large ? 24:20
         let width:CGFloat=large ? 44:36
         return Button {configuration.isOn.toggle()} label:{
-            Capsule().fill(configuration.isOn ? mint:Color.white.opacity(0.24))
+            Capsule().fill(configuration.isOn ? ice:Color.white.opacity(0.24))
                 .frame(width:width,height:height)
                 .overlay(alignment:configuration.isOn ? .trailing:.leading){
-                    Circle().fill(configuration.isOn ? Color(red:0.1,green:0.19,blue:0.15):Color.white)
+                    Circle().fill(configuration.isOn ? Color(red:0.09,green:0.111,blue:0.19):Color.white)
                         .frame(width:height-4,height:height-4).padding(2)
                 }
                 .animation(reduceMotion ? nil:.easeOut(duration:0.13),value:configuration.isOn)
@@ -76,7 +79,7 @@ private struct MintSwitch:ToggleStyle {
 }
 
 // Keep AppKit's tracking, keyboard control and accessibility for each slider.
-private final class MintSliderCell:NSSliderCell {
+private final class DeckSliderCell:NSSliderCell {
     override func drawKnob(_ knobRect:NSRect){
         let knob=NSRect(x:knobRect.midX-7,y:knobRect.midY-7,width:14,height:14)
         NSColor.white.setFill()
@@ -89,7 +92,7 @@ private final class MintSliderCell:NSSliderCell {
         NSBezierPath(roundedRect:bar,xRadius:2,yRadius:2).fill()
         var fill=bar
         fill.size.width=max(0,min(bar.width,knob.midX-bar.minX))
-        NSColor(mint).setFill()
+        NSColor(ice).setFill()
         NSBezierPath(roundedRect:fill,xRadius:2,yRadius:2).fill()
     }
 }
@@ -112,14 +115,14 @@ private final class TrackingSlider:NSSlider {
     override func mouseDragged(with event:NSEvent){track(event)}
     override func mouseUp(with event:NSEvent){track(event);grabOffset=0}
 }
-private struct MintSlider:NSViewRepresentable {
+private struct DeckSlider:NSViewRepresentable {
     let title:String
     @Binding var value:Double
     var maximum:Double=1
     var step:Double=0
     final class Coordinator:NSObject {
-        var slider:MintSlider
-        init(_ slider:MintSlider){self.slider=slider}
+        var slider:DeckSlider
+        init(_ slider:DeckSlider){self.slider=slider}
         @objc func change(_ sender:NSSlider){
             let step=slider.step
             let value=step>0 ? (sender.doubleValue/step).rounded()*step:sender.doubleValue
@@ -130,7 +133,8 @@ private struct MintSlider:NSViewRepresentable {
     func makeCoordinator()->Coordinator {Coordinator(self)}
     func makeNSView(context:Context)->NSSlider {
         let view=TrackingSlider()
-        view.cell=MintSliderCell()
+        view.focusRingType = .none
+        view.cell=DeckSliderCell()
         view.controlSize = .small
         view.target=context.coordinator
         view.action=#selector(Coordinator.change)
@@ -145,6 +149,23 @@ private struct MintSlider:NSViewRepresentable {
         if view.doubleValue != value {view.doubleValue=value}
     }
 }
+// The status popover can be visible while another app is active.
+final class HelpRegion:NSView {
+    var changed:((Bool)->Void)?
+    override init(frame:NSRect) {
+        super.init(frame:frame)
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.inVisibleRect,.mouseEnteredAndExited,.activeAlways],owner:self,userInfo:nil))
+    }
+    required init?(coder:NSCoder){nil}
+    override func hitTest(_ point:NSPoint)->NSView? {nil}
+    override func mouseEntered(with event:NSEvent){changed?(true)}
+    override func mouseExited(with event:NSEvent){changed?(false)}
+}
+private struct HelpTracking:NSViewRepresentable {
+    let changed:(Bool)->Void
+    func makeNSView(context:Context)->HelpRegion {HelpRegion(frame:.zero)}
+    func updateNSView(_ view:HelpRegion,context:Context){view.changed=changed}
+}
 private struct HelpAnchor:PreferenceKey {
     struct Hint {
         let bounds:Anchor<CGRect>
@@ -158,6 +179,7 @@ private struct HelpAnchor:PreferenceKey {
 struct Panel:View {
     @ObservedObject var model:Model
     @State private var page=0
+    @State private var keyboardFocus=false
     @State private var detail=0
     @State private var hovered:String?
     @State private var pinned:String?
@@ -195,25 +217,25 @@ struct Panel:View {
                 if pinned==text {dismissHelp()} else {hovered=nil;pinned=text}
             } label:{
                 Image(systemName:currentHelp==text ? "questionmark.circle.fill":"questionmark.circle")
-                    .font(.system(size:13)).foregroundStyle(currentHelp==text ? mint:Color.white.opacity(0.54))
+                    .font(.system(size:13)).foregroundStyle(currentHelp==text ? ice:Color.white.opacity(0.54))
                     .frame(width:22,height:26).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(text+"说明")
             .accessibilityHint(tip)
-            .onHover{inside in
+            .background(HelpTracking {inside in
                 if inside {
                     if pinned != text {pinned=nil}
                     hovered=text
                 } else if hovered==text {hovered=nil}
-            }
+            })
             .anchorPreference(key:HelpAnchor.self,value:.bounds){[text:HelpAnchor.Hint(bounds:$0,text:tip)]}
         }
     }
     private func slider(_ title:String,_ v:Binding<Double>,_ tip:String)->some View {
         HStack(spacing:10){
             name(title,tip).frame(width:89,alignment:.leading)
-            MintSlider(title:title,value:v)
+            DeckSlider(title:title,value:v)
             Text("\(Int((v.wrappedValue*100).rounded()))%").font(.system(size:12).monospacedDigit())
                 .foregroundStyle(.secondary).frame(width:40,alignment:.trailing)
         }.frame(height:30)
@@ -221,7 +243,7 @@ struct Panel:View {
     private func effect(_ title:String,_ enabled:Binding<Bool>,_ tip:String)->some View {
         HStack(spacing:8){
             name(title,tip);Spacer(minLength:8)
-            Toggle(title,isOn:enabled).toggleStyle(MintSwitch())
+            Toggle(title,isOn:enabled).toggleStyle(DeckSwitch())
         }.frame(height:30)
     }
     private func choice<C:View>(_ title:String,_ tip:String,@ViewBuilder _ items:()->C)->some View {
@@ -235,115 +257,111 @@ struct Panel:View {
             .frame(width:26,height:26).contentShape(Rectangle())}
             .buttonStyle(.plain).foregroundStyle(.secondary).help(tip).accessibilityLabel(tip)
     }
+    private var historyStrip:some View {
+        let keys=m.history.strokes
+        return HStack(spacing:4) {
+            if keys.isEmpty {
+                Image(systemName:"music.note").font(.system(size:11,weight:.medium)).foregroundStyle(ice)
+                Text(status).font(.system(size:12,weight:.regular,design:.rounded))
+                    .foregroundStyle(.white.opacity(0.86)).lineLimit(1).minimumScaleFactor(0.8)
+            } else {
+                ForEach(keys.indices,id:\.self) { i in
+                    let last=i==keys.count-1
+                    let label=keys[i].title(model.pad)
+                    Text(label).font(.system(size:label.count>1 ? 10:13,weight:.semibold,design:.rounded))
+                        .frame(width:25,height:20)
+                        .foregroundStyle(last ? Color(red:0.08,green:0.09,blue:0.15):Color.white.opacity(0.82))
+                        .background(last ? ice:Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:6))
+                        .overlay(RoundedRectangle(cornerRadius:6).strokeBorder(.white.opacity(0.10)))
+                }
+            }
+            Spacer(minLength:1)
+            if !m.history.hint.isEmpty {
+                Text(m.history.hint).foregroundStyle(ice)
+            } else if m.scope.cutoff != 0 {
+                Text((m.scope.cutoff>0 ? "HP ":"LP ")+String(Int(abs(m.scope.cutoff)))+" Hz").foregroundStyle(ice)
+            } else if m.scope.wet>0.01 {
+                Text("FX "+String(Int(m.scope.wet*100))+"%").foregroundStyle(ice)
+            } else if !keys.isEmpty && (m.mixOffline || m.practice) {
+                Text(m.practice ? "试奏":"原声").foregroundStyle(.secondary)
+            }
+        }.font(.system(size:11,weight:.regular,design:.rounded)).monospacedDigit()
+         .lineLimit(1).minimumScaleFactor(0.84).frame(height:21)
+    }
     private var meter:some View {
-        let scope=m.scope
-        let cut=scope.cutoff
-        let tint=Color(red:0.57,green:0.90,blue:1)
-        let diode=Color(red:Double(m.rgb[0])/255,green:Double(m.rgb[1])/255,blue:Double(m.rgb[2])/255)
-        let label=scope.phase.map{String(format:"%+.2f",$0)} ?? "—"
-        return VStack(spacing:5){
-            HStack(spacing:6){
-                Circle().fill(m.rgb == [0,0,0] ? .white.opacity(0.26):diode)
-                    .frame(width:7,height:7).shadow(color:diode,radius:4)
-                Text(status).font(.system(size:11,weight:.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
-                Spacer(minLength:0)
-                if cut != 0 {
-                    Text((cut>0 ? "HP ":"LP ")+String(Int(abs(cut)))+" Hz").foregroundStyle(tint)
-                } else if scope.wet>0.01 {
-                    Text("FX "+String(Int(scope.wet*100))+"%").foregroundStyle(tint)
+        let data=m.scope.points, cut=m.scope.cutoff, phase=m.input ? m.scope.phase:nil
+        let showWave=m.connected && m.running && !m.testing
+        return VStack(spacing:6) {
+            if !m.connected || model.pending {
+                HStack(spacing:6) {
+                    if sony && !model.pending {
+                        Text("按")
+                        Text("PS").font(.system(size:11,weight:.semibold,design:.rounded))
+                            .foregroundStyle(ice).frame(width:30,height:20)
+                            .background(ice.opacity(0.11),in:RoundedRectangle(cornerRadius:6))
+                            .overlay(RoundedRectangle(cornerRadius:6).strokeBorder(ice.opacity(0.24)))
+                        Text("键连接")
+                    } else {Text(status).lineLimit(2).minimumScaleFactor(0.9)}
+                    Spacer(minLength:0)
+                    if model.pad != .pro && !model.pending {
+                        Button("蓝牙设置"){NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.BluetoothSettings")!)}
+                            .buttonStyle(.plain).foregroundStyle(ice).font(.system(size:11))
+                    }
+                }.font(.system(size:12,weight:.regular,design:.rounded)).foregroundStyle(.white.opacity(0.82))
+                 .frame(minHeight:24)
+            } else {
+                historyStrip
+                if showWave {
+                    Canvas {ctx,size in
+                        let w=size.width,h=size.height-9,mid=w/2
+                        let peak=data.reduce(Float(0.14)){max($0,$1.hi,-$1.lo)}
+                        let spectrum=Gradient(colors:[Color(red:0.41,green:0.78,blue:1),ice,Color(red:0.74,green:0.62,blue:1)])
+                        let paint=GraphicsContext.Shading.linearGradient(spectrum,startPoint:.zero,endPoint:CGPoint(x:w,y:0))
+                        var bars=Path()
+                        // Two peak buckets per bar. Keep the waveform and stereo meters separate.
+                        for i in stride(from:0,to:data.count-1,by:2) {
+                            let a=data[i],b=data[i+1]
+                            let level=CGFloat(max(a.hi,-a.lo,b.hi,-b.lo)/peak)
+                            let height=max(1.8,min(h,pow(level,0.77)*h))
+                            let x=(CGFloat(i)+1)*w/CGFloat(data.count)
+                            bars.addRoundedRect(in:CGRect(x:x-1.06,y:(h-height)/2,width:2.12,height:height),cornerSize:CGSize(width:1.06,height:1.06))
+                        }
+                        ctx.fill(bars,with:paint)
+                        let y=size.height-2
+                        func strip(_ lo:CGFloat,_ hi:CGFloat,_ color:Color,_ width:CGFloat=2) {
+                            guard abs(hi-lo)>0.01 else{return}
+                            let r=CGRect(x:min(lo,hi),y:y-width/2,width:abs(hi-lo),height:width)
+                            ctx.fill(Path(roundedRect:r,cornerRadius:width/2),with:.color(color))
+                        }
+                        let end=phase == nil ? w:w-57
+                        let dim=Color.white.opacity(0.12)
+                        strip(0,end,dim)
+                        if cut != 0 {
+                            let x=end*CGFloat(max(0,min(1,log10(abs(cut)/20)/3)))
+                            strip(x,cut>0 ? end:0,ice)
+                        } else {
+                            let c=mid-(w-end)/2
+                            strip(c-2,c-2-(c-2)*min(1,CGFloat(m.left)*1.7),ice)
+                            strip(c+2,c+2+(c-2)*min(1,CGFloat(m.right)*1.7),lilac)
+                        }
+                        if let phase {
+                            strip(w-44,w,dim)
+                            let x=w-22+20*CGFloat(phase)
+                            strip(x-1.6,x+1.6,phase<0 ? lilac:ice,4)
+                        }
+                    }.frame(height:50)
+                     .help((cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:"右侧相位 %+.2f",$0)} ?? ""))
                 }
-                Text("φ "+label).frame(width:57,alignment:.trailing)
-                    .foregroundStyle((scope.phase ?? 0) < -0.2 ? Color.orange:mint)
-                    .help("左右声道相关度。+1 同相，0 不相关，−1 反相。")
-            }.font(.system(size:10,weight:.medium,design:.monospaced)).lineLimit(1)
-            Canvas {ctx,size in
-                let w=size.width-69,h=size.height-8
-                let center=CGPoint(x:size.width-28,y:h/2)
-                let grid=Color.white.opacity(0.10)
-                func line(_ a:CGPoint,_ b:CGPoint,_ c:Color,_ width:CGFloat=0.65){
-                    var path=Path();path.move(to:a);path.addLine(to:b)
-                    ctx.stroke(path,with:.color(c),lineWidth:width)
-                }
-                for i in 0...8 {
-                    let x=CGFloat(i)*w/8
-                    line(CGPoint(x:x,y:2),CGPoint(x:x,y:h-2),grid)
-                }
-                for i in 1...3 {
-                    let y=CGFloat(i)*h/4
-                    line(CGPoint(x:0,y:y),CGPoint(x:w,y:y),grid)
-                }
-                let palette=Gradient(colors:[mint,tint,Color(red:0.68,green:0.62,blue:1)])
-                let paint=GraphicsContext.Shading.linearGradient(palette,startPoint:.zero,endPoint:CGPoint(x:w,y:0))
-                let data=scope.points
-                var top=Path(),bottom=Path(),body=Path()
-                let peak=data.reduce(Float(0.15)){max($0,$1.hi,-$1.lo)}
-                func point(_ i:Int,_ value:Float)->CGPoint {
-                    let x=CGFloat(i)*w/CGFloat(data.count-1)
-                    let v=CGFloat(value/peak)
-                    return CGPoint(x:x,y:h*(0.5-0.47*v))
-                }
-                for i in data.indices {
-                    let a=point(i,data[i].hi),b=point(i,data[i].lo)
-                    if i==0 {top.move(to:a);body.move(to:a);bottom.move(to:b)}
-                    else {top.addLine(to:a);body.addLine(to:a);bottom.addLine(to:b)}
-                }
-                for i in data.indices.reversed(){body.addLine(to:point(i,data[i].lo))}
-                body.closeSubpath()
-                ctx.opacity=0.23;ctx.fill(body,with:paint)
-                ctx.opacity=0.96;ctx.stroke(top,with:paint,lineWidth:1)
-                ctx.opacity=0.78;ctx.stroke(bottom,with:paint,lineWidth:0.85)
-                ctx.opacity=1
-                line(CGPoint(x:w+7,y:0),CGPoint(x:w+7,y:h),grid)
-                // A stereo vectorscope. The vertical axis is mid, horizontal is side.
-                let radius=h*0.47
-                for frac:CGFloat in [0.5,1]{
-                    let r=radius*frac
-                    ctx.stroke(Path(ellipseIn:CGRect(x:center.x-r,y:center.y-r,width:r*2,height:r*2)),with:.color(grid),lineWidth:0.7)
-                }
-                for i in 0...3 {
-                    let angle=CGFloat(i) * .pi/4
-                    let x=radius*cos(angle),y=radius*sin(angle)
-                    line(CGPoint(x:center.x-x,y:center.y-y),CGPoint(x:center.x+x,y:center.y+y),grid)
-                }
-                let phaseColor=(scope.phase ?? 0)<0 ? Color.orange:mint
-                var trace=Path()
-                for (i,p) in data.suffix(48).enumerated(){
-                    let x=CGFloat((p.l-p.r)/peak),y=CGFloat((p.l+p.r)/peak)
-                    let scale=radius/max(1.05,sqrt(x*x+y*y))
-                    let a=CGPoint(x:center.x+x*scale,y:center.y-y*scale)
-                    if i==0 {trace.move(to:a)} else {trace.addLine(to:a)}
-                    ctx.fill(Path(ellipseIn:CGRect(x:a.x-0.85,y:a.y-0.85,width:1.7,height:1.7)),with:.color(phaseColor.opacity(0.7)))
-                }
-                ctx.stroke(trace,with:.color(phaseColor.opacity(0.48)),lineWidth:0.65)
-                // Separate log-frequency strip, so the time axis stays unambiguous.
-                let y=size.height-2
-                line(CGPoint(x:0,y:y),CGPoint(x:w,y:y),grid,2)
-                if cut != 0 {
-                    let x=w*CGFloat(max(0,min(1,log10(abs(cut)/20)/3)))
-                    let end=cut>0 ? w:0
-                    line(CGPoint(x:x,y:y),CGPoint(x:end,y:y),tint,2)
-                    line(CGPoint(x:x,y:y-4),CGPoint(x:x,y:y+2),.white,1.5)
-                } else {
-                    let mid=w/2
-                    line(CGPoint(x:mid-1,y:y),CGPoint(x:mid-1-(mid-1)*min(1,CGFloat(m.left)*1.7),y:y),mint,2)
-                    line(CGPoint(x:mid+1,y:y),CGPoint(x:mid+1+(mid-1)*min(1,CGFloat(m.right)*1.7),y:y),tint,2)
-                }
-                line(CGPoint(x:center.x-radius,y:y),CGPoint(x:center.x+radius,y:y),grid,2)
-                if let corr=scope.phase {
-                    let marker=center.x+radius*CGFloat(corr)
-                    line(CGPoint(x:marker,y:y-2),CGPoint(x:marker,y:y+1.8),phaseColor,2)
-                }
-            }.frame(height:58)
-            .help("左侧为波形，底边为震动强度或滤波范围。右侧竖向为同相，横向为反相。")
+            }
         }.padding(.horizontal,12).padding(.vertical,9)
-         .background(Color(red:0.075,green:0.083,blue:0.108),in:RoundedRectangle(cornerRadius:12))
-         .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(.white.opacity(0.065)))
+         .background(LinearGradient(colors:[Color(red:0.094,green:0.105,blue:0.146),Color(red:0.068,green:0.072,blue:0.097)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:13))
+         .overlay(RoundedRectangle(cornerRadius:13).strokeBorder(.white.opacity(0.075)))
     }
     private var header:some View {
         HStack(spacing:10){
             if detail==0 {
-                Image(systemName:"waveform").font(.system(size:18,weight:.semibold)).foregroundStyle(mint)
-                Text("Undertone").font(.system(size:17,weight:.semibold))
+                Image(systemName:"waveform").font(.system(size:18,weight:.semibold)).foregroundStyle(ice)
+                Text("HaptiDeck").font(.system(size:17,weight:.semibold))
             } else {
                 icon("chevron.left","返回"){detail=0}
                 Text(detail==1 ? "触感微调":"设置").font(.system(size:15,weight:.semibold))
@@ -351,7 +369,7 @@ struct Panel:View {
             Spacer()
             if detail==0 {icon("gearshape","设置"){detail=2}}
             Toggle("音乐触感",isOn:Binding(get:{active},set:{v in v ? model.enable():model.off()}))
-                .toggleStyle(MintSwitch(large:true))
+                .toggleStyle(DeckSwitch(large:true))
                 .help(active ? "停止所有效果":"跟随系统音乐")
         }.frame(height:30)
     }
@@ -424,7 +442,7 @@ struct Panel:View {
         VStack(spacing:8){
             HStack(spacing:8) {
                 name("触感延后","震动早于声音时调高。每台播放设备单独保存。")
-                MintSlider(title:"触感延后",value:$model.delay,maximum:300,step:5)
+                DeckSlider(title:"触感延后",value:$model.delay,maximum:300,step:5)
                 Text("\(Int(model.delay)) ms").monospacedDigit().foregroundStyle(.secondary).frame(width:54,alignment:.trailing)
             }.frame(height:30)
             if sony {
@@ -459,13 +477,13 @@ struct Panel:View {
             HStack{
                 Button("蓝牙设置"){NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.BluetoothSettings")!)}
                 Spacer()
-                Button("退出 Undertone"){NSApp.terminate(nil)}
+                Button("退出 HaptiDeck"){NSApp.terminate(nil)}
             }.buttonStyle(.plain).foregroundStyle(.secondary).frame(height:26)
         }
     }
     private var footer:some View {
         HStack(spacing:8){
-            Image(systemName:"gamecontroller.fill").foregroundStyle(m.connected ? mint:Color.secondary)
+            Image(systemName:"gamecontroller.fill").foregroundStyle(m.connected ? ice:Color.secondary)
             Picker("手柄",selection:Binding(get:{model.pad},set:model.choose)){
                 ForEach(Pad.allCases,id:\.self){Text($0.rawValue).tag($0)}
             }.labelsHidden().fixedSize().pickerStyle(.menu)
@@ -489,9 +507,9 @@ struct Panel:View {
                             let title=["触感","声光","演奏"][index]
                             Button{page=index} label:{
                                 Text(title).font(.system(size:13,weight:page==index ? .semibold:.regular))
-                                    .foregroundStyle(page==index ? mint:Color.white.opacity(0.68))
+                                    .foregroundStyle(page==index ? ice:Color.white.opacity(0.68))
                                     .frame(maxWidth:.infinity).frame(height:26)
-                                    .background(page==index ? mint.opacity(0.11):Color.clear,in:RoundedRectangle(cornerRadius:7))
+                                    .background(page==index ? ice.opacity(0.15):Color.clear,in:RoundedRectangle(cornerRadius:7))
                                     .contentShape(Rectangle())
                             }.buttonStyle(.plain)
                              .accessibilityAddTraits(page==index ? .isSelected:[])
@@ -504,22 +522,26 @@ struct Panel:View {
             } else if detail==1 {fine}
             else {settings}
             if let error=m.error {
-                Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+                Text(error).font(.caption).foregroundStyle(lilac).fixedSize(horizontal:false,vertical:true)
             } else if active && m.mixOffline {
                 HStack {
-                    Text(m.status).font(.caption).foregroundStyle(.orange)
+                    Text(m.status).font(.caption).foregroundStyle(lilac)
                     Spacer()
                     Button("重试混音"){model.retryMix()}.controlSize(.small)
                 }
             } else if active && (detail != 0 || m.status != status) && (m.status.contains("拥堵") || m.status.contains("失败") || m.status.contains("中断")) {
-                Text(m.status).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+                Text(m.status).font(.caption).foregroundStyle(lilac).fixedSize(horizontal:false,vertical:true)
             } else if detail != 0 && active && !m.connected {
-                Text(status).font(.caption).foregroundStyle(.orange)
+                Text(status).font(.caption).foregroundStyle(lilac)
             }
             if detail==0 {Divider();footer}
         }
-        .padding(.horizontal,18).padding(.vertical,16).frame(width:348).tint(mint).preferredColorScheme(.dark)
-        .background(Color(red:0.132,green:0.137,blue:0.16))
+        .padding(.horizontal,18).padding(.vertical,16).frame(width:348).font(.system(size:13,weight:.regular,design:.rounded)).tint(ice).preferredColorScheme(.dark)
+        .background(graphite)
+        .focusEffectDisabled(!keyboardFocus)
+        .onReceive(NotificationCenter.default.publisher(for:Notification.Name("HaptiDeck.focus"))){ note in
+            keyboardFocus=(note.object as? Bool) ?? false
+        }
         .overlayPreferenceValue(HelpAnchor.self){positions in
             if let key=currentHelp,let hint=positions[key] {
                 GeometryReader { proxy in
@@ -529,7 +551,7 @@ struct Panel:View {
                         .font(.system(size:12)).lineSpacing(3).foregroundStyle(Color.white)
                         .fixedSize(horizontal:false,vertical:true)
                         .padding(.horizontal,12).padding(.vertical,10)
-                        .background(Color(red:0.225,green:0.235,blue:0.265),in:RoundedRectangle(cornerRadius:10))
+                        .background(Color(red:0.155,green:0.165,blue:0.212),in:RoundedRectangle(cornerRadius:10))
                         .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(Color.white.opacity(0.14)))
                         .shadow(color:.black.opacity(0.38),radius:8,y:3)
                         .contentShape(Rectangle()).onTapGesture{dismissHelp()}
@@ -562,14 +584,49 @@ func menuOrigin(_ frame:NSRect,visible:NSRect,anchor:NSRect?)->NSPoint {
                    y:max(safe.minY,min(frame.minY,safe.maxY-frame.height)))
 }
 
+enum MenuGlyph {
+    enum State:Int,CaseIterable {case paused,waiting,playing}
+    static func image(_ state:State)->NSImage {
+        let image=NSImage(size:NSSize(width:22,height:18),flipped:false){_ in
+            // A dark keyline and light centre keep the mark legible against photos.
+            let outline=NSBezierPath(roundedRect:NSRect(x:0.5,y:0.5,width:21,height:17),xRadius:5.5,yRadius:5.5)
+            NSColor(srgbRed:0.067,green:0.073,blue:0.125,alpha:0.94).setFill();outline.fill()
+            NSColor.white.withAlphaComponent(0.52).setStroke();outline.lineWidth=0.8;outline.stroke()
+            let heights:[CGFloat]=state == .playing ? [4,9,13,6,9] : state == .waiting ? [3,6,10,6,3]:[9,9]
+            for (i,h) in heights.enumerated(){
+                let x=state == .paused ? 8.5+CGFloat(i)*5:5+CGFloat(i)*3
+                let w:CGFloat=state == .paused ? 2.6:2.05
+                let c=state == .paused ? NSColor.white:NSColor(srgbRed:0.55+CGFloat(i)*0.078,green:0.86-CGFloat(i)*0.035,blue:1,alpha:1)
+                c.setFill()
+                NSBezierPath(roundedRect:NSRect(x:x-w/2,y:9-h/2,width:w,height:h),xRadius:w/2,yRadius:w/2).fill()
+            }
+            if state == .waiting {
+                NSColor(srgbRed:0.067,green:0.073,blue:0.125,alpha:1).setFill()
+                NSBezierPath(rect:NSRect(x:3,y:8.25,width:16,height:1.5)).fill()
+            }
+            return true
+        }
+        image.isTemplate=false
+        image.accessibilityDescription="HaptiDeck"
+        return image
+    }
+}
+
 final class Delegate:NSObject,NSApplicationDelegate {
     let model=Model()
     private let panel=NSPopover()
     private var item:NSStatusItem!
+    private var glyph=MenuGlyph.State.paused
     private var diagnosticTick=0.0
     func applicationDidFinishLaunching(_ notification:Notification){
+        NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown]) { event in
+            if event.type == .leftMouseDown || event.keyCode == 48 {
+                NotificationCenter.default.post(name:Notification.Name("HaptiDeck.focus"),object:event.type == .keyDown)
+            }
+            return event
+        }
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-        item.button?.image=NSImage(systemSymbolName:"waveform",accessibilityDescription:"Undertone")
+        item.button?.image=MenuGlyph.image(.paused)
         item.button?.target=self; item.button?.action=#selector(toggle)
         panel.behavior = .transient
         panel.hasFullSizeContent=true
@@ -577,7 +634,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
         let host=NSHostingController(rootView:Panel(model:model))
         host.sizingOptions=[.preferredContentSize]
         host.view.wantsLayer=true
-        host.view.layer?.backgroundColor=NSColor(srgbRed:0.132,green:0.137,blue:0.16,alpha:1).cgColor
+        host.view.layer?.backgroundColor=NSColor(graphite).cgColor
         panel.contentViewController=host
         for name in [NSWindow.didMoveNotification,NSWindow.didResizeNotification] {
             NotificationCenter.default.addObserver(self,selector:#selector(reposition(_:)),name:name,object:nil)
@@ -586,8 +643,9 @@ final class Delegate:NSObject,NSApplicationDelegate {
         model.icon={ [weak self] active in
             let button=self?.item.button
             let waiting=active && self?.model.meter.connected==false
-            button?.contentTintColor=waiting ? .systemOrange:active ? .systemGreen:nil
-            button?.toolTip=waiting ? (self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":self?.model.meter.status):"Undertone"
+            let state:MenuGlyph.State=waiting ? .waiting:active ? .playing:.paused
+            if self?.glyph != state {self?.glyph=state;button?.image=MenuGlyph.image(state)}
+            button?.toolTip=waiting ? (self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":self?.model.meter.status):"HaptiDeck"
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime
                 let m=self.model.meter
@@ -619,9 +677,13 @@ final class Delegate:NSObject,NSApplicationDelegate {
     private func show(){
         guard let button=item.button else{return}
         model.route=try? Route.current();model.loadDelay()
+        NotificationCenter.default.post(name:Notification.Name("HaptiDeck.focus"),object:false)
         NSApp.activate()
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
-        panel.contentViewController?.view.window?.makeKey()
+        if let window=panel.contentViewController?.view.window {
+            window.makeKey()
+            window.makeFirstResponder(nil)
+        }
         fitMenu()
         DispatchQueue.main.async { [weak self] in self?.fitMenu() }
     }

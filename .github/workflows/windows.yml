@@ -19,9 +19,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location .build/windows
           $env:SDL_AUDIO_DRIVER='dummy'
-          $p = Start-Process .\Undertone.exe -ArgumentList '--smoke' -PassThru -Wait
+          $p = Start-Process .\HaptiDeck.exe -ArgumentList '--smoke' -PassThru -Wait
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with:
-          name: Undertone-Windows-x64
+          name: HaptiDeck-Windows-x64
           path: .build/windows/

@@ -92,7 +92,7 @@ public class Main extends Activity {
         });
         scroll.addView(body);
         setContentView(scroll);
-        add(text("Undertone", 34, TEXT, true), -1, 0);
+        add(text("HaptiDeck", 34, TEXT, true), -1, 0);
         state = text(route, 15, MUTED, false);
         add(state, -1, 6);
         LinearLayout outer = body;

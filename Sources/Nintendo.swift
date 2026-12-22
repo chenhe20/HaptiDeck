@@ -26,6 +26,7 @@ struct SwitchPacket {
 // Parse only the common input prefix. No SPI access or persistent pairing changes.
 struct SwitchReader {
     private var latest=PadInput()
+    private var edges=EdgeBuffer()
     private var last = -10.0
     private(set) var reports=0
     private(set) var acknowledged=false
@@ -38,6 +39,7 @@ struct SwitchReader {
             }
             return
         }
+        if now-last>0.28 {edges=EdgeBuffer();latest=PadInput()}
         var next=PadInput()
         next.live=true
         func map(_ data:UInt8,_ table:[Int]) {
@@ -66,17 +68,26 @@ struct SwitchReader {
             (next.lx,next.ly)=stick(6)
         }
         map(v[4],[12,13,15,14,16,17])
+        var physical=next.held
+        if side != .pro {
+            let bits = side == .left ? v[5]:v[3]
+            if bits&16 != 0 {physical |= 1<<20;if bits&64==0 || side == .left {physical &= ~(1<<9)}}
+            if bits&32 != 0 {physical |= 1<<19;if bits&64==0 || side == .right {physical &= ~(1<<8)}}
+        }
+        edges.read(physical,next.left,next.right,now)
         next.taps=latest.taps | (next.held & ~latest.held)
         latest=next;reports+=1;last=now
     }
     mutating func take(_ now:Double)->PadInput {
-        if now-last>0.28 {latest=PadInput()}
+        if now-last>0.28 {latest=PadInput();edges=EdgeBuffer()}
         defer {latest.taps=0}
-        return latest
+        var value=latest;value.events=edges.drain()
+        return value
     }
     static func merge(_ inputs:[PadInput])->PadInput {
         var p=PadInput()
         for a in inputs where a.live {
+            p.events.append(contentsOf:a.events)
             p.live=true;p.held |= a.held;p.taps |= a.taps
             p.left=max(p.left,a.left);p.right=max(p.right,a.right)
             if abs(a.lx)>abs(p.lx){p.lx=a.lx}
@@ -84,6 +95,7 @@ struct SwitchReader {
             if abs(a.rx)>abs(p.rx){p.rx=a.rx}
             if abs(a.ry)>abs(p.ry){p.ry=a.ry}
         }
+        if p.events.count>1 {p.events.sort{$0.time<$1.time}}
         return p
     }
 }

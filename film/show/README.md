@@ -1,6 +1,6 @@
-# Undertone · 触碰音乐
+# HaptiDeck · 触碰音乐
 
-[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-Blender.zip)
+[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-Blender.zip)
 
 | 时间 | 手柄动作 | 声音与画面 |
 | --- | --- | --- |
@@ -20,11 +20,11 @@
 | DualSense | 400–599 | 机身转向、灯条、扳机铰链 |
 | Switch-Pro | 600–1099 | 肩键下压、右摇杆倾斜、姿态回正 |
 
-最后 100 帧为品牌片尾。Blender 工程保存模型和动画曲线，成片的材质与光照由 studio.metal 计算，界面、频谱与漩涡由 vortex.metal 合成。check.py 重新打开场景，比对导出的姿态数据。原版短片和工程保留在 v0.10.1 的发布附件中。
+第 1020 帧开始淡入品牌与开源地址，最后 150 帧完整展示片尾。Blender 工程保存模型和动画曲线，成片的材质与光照由 studio.metal 计算，界面、频谱与漩涡由 vortex.metal 合成。check.py 重新打开场景，比对导出的姿态数据。原版短片和工程保留在 v0.10.1 的发布附件中。
 
 ## 模型与参考
 
-- **PS5 Controller** by [Taohid Animation](https://sketchfab.com/taohidanimation), [Sketchfab original](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mesh preparation by [SafaElmali](https://github.com/SafaElmali/dualsense-studio/blob/77ad9437c85b0c8990b6a66b167a5f56332757a2/controller/ATTRIBUTION.md). Undertone adapted the proportions, materials and rig, added details, relit and reframed the scene. [原版建模记录](../dualsense/SOURCES.md)
+- **PS5 Controller** by [Taohid Animation](https://sketchfab.com/taohidanimation), [Sketchfab original](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mesh preparation by [SafaElmali](https://github.com/SafaElmali/dualsense-studio/blob/77ad9437c85b0c8990b6a66b167a5f56332757a2/controller/ATTRIBUTION.md). HaptiDeck (formerly Undertone) adapted the proportions, materials and rig, added details, relit and reframed the scene. [原版建模记录](../dualsense/SOURCES.md)
 - Switch Pro 和 Joy-Con L/R 由 nintendo.py 生成外壳、摇杆、按键、肩键、导轨、材质和灯组。建模参照 [Pocket Gamer 的 Pro 正面照片](https://www.pocketgamer.com/hardware-reviews/nintendo-switch-pro-controller-review-how-does-it-hold-up-against-the-joy-cons-o/)、[Joy-Con 实拍](https://www.ebay.com/itm/204881257130)及[正面产品图](https://www.walmart.com/ip/NINTENDO-Joy-Con-R-Joy-Con-gamepad-Left-gamepad-wireless-blue-red-for-Nintendo-Switch/963931758)。图片仅用于观察比例和表面。独立制作，模型尺寸为目测近似。
 
 ## 在 Mac 上重建
@@ -45,4 +45,4 @@ bash film/show/movie.sh 105 461 627 940 1150
 bash film/show/movie.sh
 ```
 
-输出位于 .build/show/Undertone-Motion-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。
+输出位于 .build/show/HaptiDeck-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。

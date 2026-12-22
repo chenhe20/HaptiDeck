@@ -24,7 +24,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
     float tick=fract(f/25.f),sub=fract(4*f/25.f);
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
-    float outro=smoothstep(1080.f,1100.f,f);
+    float outro=smoothstep(1020.f,1050.f,f);
     float intro=smoothstep(-3.f,23.f,f);
     float2 center=float2(2720,mix(1126.f,947.f,lift));
     float zoom=1.0+.215*lift;
@@ -55,7 +55,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float density=.25+.1*sin(t+rho*3)+.42*shock+.17*abs(speed)+.14*hold;
     c=mix(c,tint,clamp((envelope*(fine*density+.075)+heavy*.48)*gate*crowd,0.f,.89f));
     c=mix(c,tint,.12*glow(rho-.66,.64)*crowd);
-    if(f<1100){
+    if(f<1050){
         float2 local=(p-center)/zoom+float2(1024,720);
         bool left=local.x<1024;
         float age=left?s[14]:s[15];
@@ -150,11 +150,11 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     }
     if(outro>0){
         float2 v=p-float2(1920,1080);
-        if(v.y> -296 && v.y<415)c=over(c,type.sample(px,v+float2(1080,2730)),outro);
+        if(v.y> -490 && v.y<675)c=over(c,type.sample(px,v+float2(1080,1300)),outro);
         if(abs(v.y-930)<60)c=over(c,type.sample(px,v+float2(1080,2550)),outro);
         for(int i=-3;i<=3;i++){
             float dy=40+93*(.5+.5*sin(i*1.5+phase*4))+s[16+abs(i)*8]*80;
-            float dd=rect(v-float2(52*i,-394),float2(15,dy),15);
+            float dd=rect(v-float2(52*i,-545),float2(15,dy),15);
             c=mix(c,purple,outro*aa(dd));
         }
     }

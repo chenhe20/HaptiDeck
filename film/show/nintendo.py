@@ -113,6 +113,10 @@ def stick(x,y,z,r):
     lathe('Knurled edge',0,0,0,scaled([(.43,.18),(.78,.215),(.98,.28),(1.015,.37),(1,.52),(.98,.58),(.871,.644),(.766,.64),(.72,.587),(.67,.552),(.60,.55),(.16,.55)]),char)
     lathe('Thumb cup',0,0,0,scaled([(.69,.543),(.685,.604),(.636,.62),(.5,.57),(.13,.533)]),key if joy else char)
     ring((0,0,.15+.585*r),.702*r,.009,well)
+    if not joy:
+        for radius,height in [(.748,.619),(.79,.64),(.844,.643),(.927,.617)]:
+            ring((0,0,.15+height*r),radius*r,.0032,char)
+        lathe('Thumb pad',0,0,0,scaled([(.637,.585),(.627,.621),(.476,.633),(.2,.638),(.02,.638)]),char)
     root=parentRig
     return knob
 def pad(cx,cy,z,r,d,letters):
@@ -187,19 +191,19 @@ def joybody(side):
 def shell():
     # Each pair is an edge landmark and a point inset inside the rounded top.
     # Concentric loops trace the curved split along the handgrips.
-    rows=[(0,1.786,0,1.50),(1.57,1.746,1.44,1.46),(1.93,1.683,1.79,1.405),
-        (2.23,1.502,1.98,1.26),(2.363,1.28,2.08,1.16),(2.454,.721,2.18,.682),
-        (2.617,.078,2.32,.05),(2.781,-1.054,2.495,-1.066),(2.75,-1.581,2.456,-1.452),
-        (2.54,-1.849,2.392,-1.569),(2.272,-1.963,2.229,-1.64),(1.98,-1.887,2.152,-1.598),
-        (1.782,-1.625,2.032,-1.412),(1.502,-.962,1.774,-.843),(1.36,-.817,1.534,-.61),
-        (1.192,-.777,1.184,-.483),(.706,-.778,.706,-.483),(0,-.788,0,-.48)]
+    rows=[(0,1.815,0,1.55),(1.49,1.81,1.33,1.49),(1.91,1.725,1.747,1.413),
+        (2.188,1.542,1.965,1.28),(2.347,1.225,2.062,1.111),(2.42,.702,2.144,.357),
+        (2.581,-.046,2.304,-.151),(2.764,-1.018,2.464,-1.029),(2.736,-1.545,2.448,-1.403),
+        (2.543,-1.842,2.357,-1.547),(2.273,-1.96,2.233,-1.594),(1.986,-1.907,2.104,-1.561),
+        (1.795,-1.683,1.989,-1.418),(1.509,-1.034,1.798,-.932),(1.341,-.824,1.616,-.491),
+        (1.175,-.802,1.161,-.51),(.706,-.798,.706,-.51),(0,-.804,0,-.51)]
     rows=rows+[(-x,y,-u,v) for x,y,u,v in reversed(rows[1:-1])]
     # Surface partition tracks the diagonal seam at the top of each grip.
     n=len(rows);V=[];F=[];idx=[]
-    for j,(l,h) in enumerate([(1.24,-.57),(1,-.556),(.45,-.495),(.09,-.309),(0,-.152),(-.012,-.105),(-.014,-.071),(-.016,-.047),(-.024,-.013),(0,.21),(.14,.378),(.41,.472),(.85,.527),(1.15,.541),(1.24,.542)]):
+    for j,(l,h) in enumerate([(1.24,-.57),(1,-.556),(.45,-.495),(.09,-.309),(0,-.152),(-.012,-.105),(-.014,-.071),(-.016,-.047),(-.024,-.013),(0,.21),(.21,.365),(.57,.474),(.89,.522),(1.15,.541),(1.24,.542)]):
         for i,(x,y,u,v) in enumerate(rows):
             X=x+(u-x)*l;Y=y+(v-y)*l
-            V.append((X,Y,h-.145*max(0,-Y-.41)**1.65-.057*max(0,abs(X)-1.74)**2))
+            V.append((X,Y,h-.104*max(0,-Y-.41)**1.65-.145*max(0,-h)*max(0,abs(X)-1.35)-.057*max(0,abs(X)-1.74)**2))
             if j:
                 k=(j-1)*n+i;m=(j-1)*n+(i+1)%n
                 F.append((m,k,k+n,m+n))
@@ -217,19 +221,39 @@ def shell():
     obj=mesh('Controller shell',V,F,tint,3);obj.data.materials.append(grip);obj.data.materials.append(logo)
     for p,i in zip(obj.data.polygons,idx):p.material_index=i
     return obj
+def bumper(side):
+    # Loft through the shoulder, rounding the outer end into the grip.
+    V=[];F=[];N=32
+    for i,(x,y,h,a,c) in enumerate([(0.91,1.637,.04,.008,.006),(.967,1.655,.05,.144,.114),
+            (1.05,1.668,.072,.221,.163),(1.14,1.67,.072,.235,.181),
+            (1.44,1.654,.062,.236,.194),(1.77,1.595,.036,.239,.196),
+            (1.986,1.493,.008,.231,.186),(2.157,1.331,-.016,.18,.162),
+            (2.201,1.241,-.023,.078,.093),(2.205,1.234,-.023,.005,.007)]):
+        for j in range(N):
+            t=2*pi*j/N
+            def fillet(k):return math.copysign(abs(k)**.71,k)
+            V.append(((x-1.585)*side,y-1.55+a*fillet(cos(t)),h-.057+c*fillet(sin(t))))
+            if i:
+                k=i*N+j;l=i*N+(j+1)%N
+                face=(k-N,l-N,l,k)
+                F.append(face if side==1 else face[::-1])
+    F.extend([tuple(range(N))[::-side],tuple(range(len(V)-N,len(V)))[::side]])
+    obj=mesh('L' if side<0 else 'R',V,F,black,2)
+    obj.location=(1.585*side,1.55,.057)
+    return obj
 def cross(x,y,z):
-    for sc,depth,a in [(1.078,.032,well),(1,.146,black)]:
+    for sc,depth,a in [(1.134,.021,well),(1.062,.049,black),(1,.138,key)]:
         verts=[]
         for i in range(4):
             u=i*pi/2
-            for X,Y in [(-.142,.391),(.142,.391),(.142,.142)]:
+            for X,Y in [(-.129,.398),(.129,.398),(.129,.129)]:
                 verts.append((x+sc*(X*cos(u)+Y*sin(u)),y+sc*(Y*cos(u)-X*sin(u))))
         solid('D-pad',verts,z+depth/2,depth,a,.032)
     for i in range(4):
         angle=i*pi/2
-        solid('Direction',[(x+.275*cos(angle)+.034*cos(angle+2*pi*j/3),y+.275*sin(angle)+.034*sin(angle+2*pi*j/3)) for j in range(3)],z+.148,.005,silver,.001)
+        solid('Direction',[(x+.275*cos(angle)+.034*cos(angle+2*pi*j/3),y+.275*sin(angle)+.034*sin(angle+2*pi*j/3)) for j in range(3)],z+.139,.005,silver,.001)
 def branding():
-    x=0;y=1.335;z=.555
+    x=0;y=1.38;z=.555
     for a in [-1,1]:
         # Curved split emblem.
         outline=[(.02,.21),(.096,.21)]+[(.095+.115*cos(u),.095+.115*sin(u)) for u in np.linspace(pi/2,0,12)]
@@ -246,11 +270,10 @@ def pro():
     body=shell()
     for side in [-1,1]:
         box('ZL' if side<0 else 'ZR',(side*1.56,1.53,-.28),(1.09,.61,.55),black,.244).rotation_euler.z=-.17*side
-        shoulder=box('L' if side<0 else 'R',(side*1.585,1.55,.057),(1.292,.60,.38),key,.183)
-        shoulder.rotation_euler.z=-.174*side
-        if side==1:box('Bridge',(0,1.683,-.005),(2.05,.345,.5),black,.12)
-        sign(.682*side,1.105,.527,side>0,1.0)
-        extras(.392*side,.693,.539,side>0,.98)
+        bumper(side)
+        if side==1:box('Bridge',(0,1.70,-.005),(2.02,.324,.48),black,.149)
+        sign(.682*side,1.163,.527,side>0,1.0)
+        extras(.392*side,.739,.539,side>0,.98)
         for x,y in [(.85,1.381),(.55,-.054),(1.41,-.28),(1.208,.114),(.21,.356)]:
             cyl('Support boss',(x*side,y,.542),.063,.005,rib,.001)
             cyl('Fastener',(x*side,y,.545),.027,.004,tint,.001)
@@ -259,10 +282,10 @@ def pro():
         for i in range(4):
             x=side*(.558+.091*i)
             box('Board trace',(x,1.33,.541),(.018,.16+.045*(i%2),.005),rib,.001)
-    cross(-.859,-.071,.539)
-    stick(-1.502,.687,.548,.317)
-    right=stick(.725,-.072,.549,.313)
-    pad(1.44,.694,.537,.191,.414,'AXYB')
+    cross(-.859,-.033,.539)
+    stick(-1.505,.733,.542,.312)
+    right=stick(.725,-.036,.545,.317)
+    pad(1.445,.734,.536,.196,.43,'AXYB')
     branding()
     hand=root;root=None
     return hand,right
@@ -303,18 +326,3 @@ name='Joy-Con' if joy else 'Switch-Pro'
 b.ops.wm.save_as_mainfile(filepath=str(P/(name+'.blend')),compress=True)
 s.render.filepath=str(P/(args[0]+'.png'))
 b.ops.render.render(write_still=True)
-if not joy:
-    # Render localized travel of the thumb gimbal and R shoulder with real occlusion.
-    s.render.use_border=True;s.render.use_crop_to_border=True
-    s.cycles.samples=9
-    def tile(name,x,y,w,h):
-        s.render.border_min_x=x/1800;s.render.border_max_x=(x+w)/1800
-        s.render.border_min_y=(1200-y-h)/1200;s.render.border_max_y=(1200-y)/1200
-        s.render.filepath=str(P/(name+'.png'))
-        b.ops.render.render(write_still=True)
-    b.data.objects['R'].location.y-=.091
-    tile('press',1080,50,460,210)
-    b.data.objects['R'].location.y+=.091
-    for k in range(1,17):
-        right.rotation_euler.x=k*.027
-        tile('stick%02d'%k,930,485,320,320)

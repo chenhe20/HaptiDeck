@@ -224,12 +224,13 @@ final class SonyRadio {
     static let waiting="按 PS 键连接"
     private var instrument:PlayEngine?,tailPlayer:PlayEngine?
     private var lastMain=false,actionUntil=0.0,action="",retry=0.0
+    private(set) var history=PlayHistory()
     private(set) var observed:UInt32=0
     private(set) var performance=""
     private(set) var inputCount=0
     private var musicEnabled=false
     private func detach() {
-        link?.close();link=nil
+        link?.close();link=nil;history=PlayHistory()
         instrument=nil;tailPlayer=nil;observed=0;actionUntil=0;performance="";musicEnabled=false;inputCount=0
         audio=nil;sentTrigger=nil;started=false;color=[0,0,0]
         status=Self.waiting
@@ -325,10 +326,11 @@ final class SonyRadio {
         if preference != options.output { preference=options.output;fallback=false;blocked=0 }
         let play=options.play
         let performing=play.playing && testColor==nil
-        let raw=link.read(now,enabled:performing && play.interactive)
+        let raw=link.read(now,enabled:testColor==nil)
         let main=performing && play.dj && remix != nil
         if !main {presses=DeckPress()}
         let input=main ? presses.resolve(raw,now:now):raw
+        history.update(raw,input,play,remix:main,now:now)
         inputCount=link.count
         if input.live {lastInput=now}
         if !performing || lastMain != main {

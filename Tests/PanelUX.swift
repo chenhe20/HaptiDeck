@@ -38,6 +38,20 @@ final class Model: ObservableObject {
         let app=NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.finishLaunching()
+        let icons=NSImage(size:NSSize(width:126,height:64),flipped:false){_ in
+            for row in 0...1 {
+                (row==0 ? NSColor.black:NSColor.white).setFill()
+                NSBezierPath(rect:NSRect(x:0,y:row*32,width:126,height:32)).fill()
+                for state in MenuGlyph.State.allCases {
+                    let glyph=MenuGlyph.image(state)
+                    precondition(!glyph.isTemplate)
+                    glyph.draw(at:NSPoint(x:10+state.rawValue*42,y:7+row*32),from:.zero,operation:.sourceOver,fraction:1)
+                }
+            }
+            return true
+        }
+        let sheet=NSBitmapImageRep(data:icons.tiffRepresentation!)!
+        try sheet.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:".build/panel/icons.png"))
         let model=Model()
         let view=NSHostingView(rootView:Panel(model:model))
         let window=NSWindow(contentRect:NSRect(origin:NSPoint(x:-3200,y:0),size:view.fittingSize),styleMask:[.borderless],backing:.buffered,defer:false)
@@ -88,31 +102,38 @@ final class Model: ObservableObject {
             click(x,y)
             NotificationCenter.default.removeObserver(token)
         }
-        func mintAt(_ rep:NSBitmapImageRep,_ x:Int,_ y:Int)->Bool {
+        func iceAt(_ rep:NSBitmapImageRep,_ x:Int,_ y:Int)->Bool {
             let color=rep.colorAt(x:x*rep.pixelsWide/348,y:y*rep.pixelsWide/348)!.usingColorSpace(.sRGB)!
-            return color.greenComponent > 0.8 && color.greenComponent-color.redComponent > 0.1
+            return color.blueComponent > 0.82 && color.blueComponent-color.redComponent > 0.10
         }
         let initial=shot("initial")
-        precondition(!mintAt(initial,298,31))
-        precondition(mintAt(initial,302,159) && mintAt(initial,156,121))
+        precondition(!iceAt(initial,298,31))
+        precondition(iceAt(initial,302,159) && iceAt(initial,156,121))
 
-        // SwiftUI checks the global pointer. Position a transparent window under it,
-        // send local events and move it back without moving the user's pointer.
-        let cursor=NSEvent.mouseLocation
-        window.setFrameOrigin(NSPoint(x:cursor.x-82,y:cursor.y-view.bounds.height+121))
-        event(.mouseMoved,82,121)
+        // The test window is offscreen. Deliver local tracking events at the
+        // actual question mark, independent of the user's mouse position.
+        func region(_ parent:NSView)->HelpRegion? {
+            if let zone=parent as? HelpRegion,zone.bounds.contains(zone.convert(NSPoint(x:82,y:121),from:view)){return zone}
+            for child in parent.subviews {if let result=region(child){return result}}
+            return nil
+        }
+        let zone=region(view)!
+        precondition(zone.trackingAreas.contains{$0.options.contains([.mouseEnteredAndExited,.activeAlways,.inVisibleRect])})
+        func tracking(_ type:NSEvent.EventType)->NSEvent {
+            NSEvent.enterExitEvent(with:type,location:NSPoint(x:82,y:view.bounds.height-121),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,eventNumber:1,trackingNumber:0,userData:nil)!
+        }
+        zone.mouseEntered(with:tracking(.mouseEntered))
         let hover=shot("hover")
-        window.setFrameOrigin(NSPoint(x:-3200,y:0))
-        event(.mouseMoved,150,121)
+        zone.mouseExited(with:tracking(.mouseExited))
         let away=shot("away")
-        precondition(mintAt(hover,78,121) && !mintAt(away,78,121))
+        precondition(iceAt(hover,78,121) && !iceAt(away,78,121))
         click(82,121)
         let pin=shot("pinned")
-        precondition(mintAt(pin,78,121))
+        precondition(iceAt(pin,78,121))
         click(82,121)
-        precondition(!mintAt(shot("dismiss"),78,121))
+        precondition(!iceAt(shot("dismiss"),78,121))
         click(82,121);click(81,155)
-        precondition(!mintAt(shot("bubble"),78,121) && model.options.stage.triggers)
+        precondition(!iceAt(shot("bubble"),78,121) && model.options.stage.triggers)
 
         click(117,121);precondition(model.options.intensity==0)
         shot("minimum")
@@ -134,7 +155,7 @@ final class Model: ObservableObject {
         shot("fine")
         click(31,31);click(275,76)
         let play=shot("play")
-        precondition([121,159,197].allSatisfy{mintAt(play,302,$0)})
+        precondition([121,159,197].allSatisfy{iceAt(play,302,$0)})
         click(76,121);shot("dj-help");click(76,121)
         choose(290,235,"Drill · 三连镲")
         precondition(model.options.play.tone == .roll)
@@ -143,7 +164,7 @@ final class Model: ObservableObject {
         shot("tone")
         click(312,121)
         let off=shot("dj-off")
-        precondition(!model.options.play.dj && !mintAt(off,320,121))
+        precondition(!model.options.play.dj && !iceAt(off,320,121))
         click(312,159);click(312,197)
         precondition(!model.options.play.interactive)
         shot("play-off");click(76,121);shot("dj-short");click(76,121)
@@ -161,7 +182,7 @@ final class Model: ObservableObject {
         click(312,121);click(275,76)
         click(289,view.bounds.height-30);precondition(model.meter.practice)
         shot("practice")
-        click(312,230);precondition(!model.meter.practice)
+        click(312,177);precondition(!model.meter.practice)
         click(312,121);click(312,159);click(312,197)
         click(308,31);precondition(model.meter.running)
         shot("waiting")
@@ -189,13 +210,25 @@ final class Model: ObservableObject {
             precondition(model.pad==pad && model.meter.running)
             model.meter.status=pad == .pro ? "搜索中 · 请长按顶部 SYNC":"请先连接蓝牙"
             shot(pad.rawValue+"-waiting")
-            model.meter.connected=true;model.meter.status=pad.rawValue;model.meter.remixing=true
+            model.meter.connected=true;model.meter.status=pad.rawValue;model.meter.remixing=true;model.meter.input=true
             shot(pad.rawValue)
             if pad.originalSwitch {
                 click(312,222);precondition(!model.options.play.dj)
                 click(312,222);precondition(model.options.play.dj)
             }
         }
+        model.meter.scope.points=(0..<176).map{ i in
+            let a=Float(abs(sin(Double(i)*0.115))*0.51+0.04)
+            return UTPoint(hi:a,lo: -a,l:a,r:a,ll:1,rr:1,lr:0.83)
+        }
+        model.meter.left=0.22;model.meter.right=0.41
+        var history=PlayHistory()
+        for i in [0,3,8,1,2,9] {
+            var raw=PadInput();raw.live=true;raw.events=[KeyStroke(index:i,time:1)]
+            history.update(raw,raw,PlayOptions(dj:true),remix:true,now:1)
+        }
+        model.meter.history=history;shot("sequence")
+        model.meter.input=false;model.meter.scope=Scope();shot("silence")
         precondition(model.options.play.tone == .roll && model.options.output==2)
         click(308,31);precondition(!model.meter.running)
         print("Panel UX passed. Screenshots in .build/panel/")

@@ -13,7 +13,8 @@ D="$base/x86_64-w64-mingw32"
 CXX="${CXX:-g++}"
 "${WINDRES:-windres}" -I windows windows/app.rc -O coff -o .build/app.res
 flags=(-O2 -std=c++17 -static -s -Wall)
-"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" windows/main.cpp Sources/Engine.cpp .build/app.res "$D/lib/libSDL3.dll.a" -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -o .build/windows/Undertone.exe
+"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" windows/main.cpp Sources/Engine.cpp .build/app.res "$D/lib/libSDL3.dll.a" -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -o .build/windows/HaptiDeck.exe
 "$CXX" "${flags[@]}" portable/check.cpp Sources/Engine.cpp -o .build/check.exe
 cp "$D/bin/SDL3.dll" media/Beat.wav .build/windows/
 cp "$base/LICENSE.txt" .build/windows/SDL-LICENSE.txt
+cp LICENSE .build/windows/

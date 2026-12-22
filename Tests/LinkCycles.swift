@@ -1,4 +1,4 @@
-// Stop Undertone before this test. Reopen the actual Bluetooth HID handle
+// Stop HaptiDeck before this test. Reopen the actual Bluetooth HID handle
 // twice without unpairing or disconnecting the controller from the OS.
 // Send only silent audio and zero grip/trigger controls. No audio tap.
 import Foundation
