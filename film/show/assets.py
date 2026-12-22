@@ -93,6 +93,12 @@ if encore:
     if extended:
         groove=os.environ.get('GROOVE')=='1'
         wave[:,126]=groove
+        if groove and os.getenv('PUNCH')=='1':
+            # Positive clock identifies Punch. Restart on each physical press.
+            keys=wave[:,80]
+            frames=np.arange(len(keys))
+            start=np.where(np.diff(keys,prepend=-1)!=0,frames,0)
+            wave[:,127]=1+frames-np.maximum.accumulate(start)
         bend_start=700 if groove else 758
         wave[bend_start:858,123:125]=cues[bend_start:858,8:10]
         wave[:,125]=np.any(wave[:,123:125])

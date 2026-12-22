@@ -1,4 +1,5 @@
 """Arrange the controller performance in 4-beat phrases over the 152 BPM hook."""
+import os
 import numpy as np
 from pathlib import Path
 score=Path('.build/show/score.bin')
@@ -24,11 +25,18 @@ for hand,notes in enumerate([[(12,.76),(14,.63),(16,.84),(18,.63),(20,.76)],[(13
         s[i,6+hand]=power
         s[:,8+hand]+=power*(np.exp(-(x/2.8)**2)-.66*np.exp(-((x+5)/3.6)**2)-.32*np.exp(-((x-5)/3.4)**2))
         s[i:,10+hand]=f[i:]-i
-s[bars(22.5,23.5),1]=4
-# End the phrase on a single eighth-note pickup, lift into the drop, then
-# leave one full bar untouched before the low-pass release of the old master.
-s[bars(27.5,28),1]=512
+punch=os.getenv('PUNCH')=='1'
+if punch:
+    # Grab the downbeat attack and repeat it six times before switching pads.
+    s[bars(10+1/6,11+1/6),1]=8
+    s[:,4]*=1.14
+    s[bars(22,23.75),1]=4
+    s[bars(27.25,28.25),1]=512
+else:
+    s[bars(22.5,23.5),1]=4
+    s[bars(27.5,28),1]=512
+# Lift into the drop and leave one full bar untouched before the filter.
 s[568:995,8:10]=0
-s[568:995,9]=(.50*np.sin(np.pi*progress(30.5,32))**2)[568:995]
+s[568:995,9]=((7/12 if punch else .50)*np.sin(np.pi*progress(30.5,32))**2)[568:995]
 s[858:990,5]=np.fromfile(Path('.build/show/original.bin'),'<f4').reshape(1200,16)[858:990,5]
 s.tofile(score)

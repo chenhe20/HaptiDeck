@@ -112,6 +112,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     bool dual=edit ? s[113]==0:f<474;
     bool joy=edit ? s[113]==1:f>=474 && f<758;
     bool groove=extended && s[126]>.5;
+    bool punch=groove && s[127]>0;
     float macro=groove ? smoothstep(57.f,74.f,f)*(1.-smoothstep(116.f,135.f,f)):edit ? smoothstep(38.f,53.f,f)*(1-smoothstep(108.f,121.f,f)):0.;
     float finale=extended ? smoothstep(982.f,995.f,f):edit ? smoothstep(648.f,663.f,f):0.;
     float start=smoothstep(-1.f,2.f,f);
@@ -127,9 +128,14 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float lift=smoothstep(35.f,62.f,f);
     bool alternate=extended && s[125]>.5;
     float2 bend=alternate ? float2(s[123],-s[124]):float2(0);
-    bool loopSection=groove ? (f>=630 && f<671):alternate ? (f>=478 && f<545):extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
+    bool loopSection=punch ? (f>=635 && f<680):groove ? (f>=630 && f<671):alternate ? (f>=478 && f<545):extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
     float tick=fract(beat),sub=fract(4*(beat-(groove ? 27.5:edit ? 21.3222:0.)));
+    // Same subdivisions as Remix: sixth-beat freeze, dotted eighth echo, quarter-beat loop.
+    float elapsed=max(0.f,s[127]-1)*152/3600;
+    float cycles=elapsed*(pressed==8 ? 6.f:pressed==4 ? 4.f/3.f:4.f);
+    float sweep=fract(cycles);
+    if(punch && pressed==512)sub=sweep;
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
     float outro=extended ? smoothstep(1030.f,1052.f,f):edit ? smoothstep(794.f,815.f,f):smoothstep(1020.f,1050.f,f);
     float live=1-smoothstep(0.f,.73f,outro);
@@ -227,7 +233,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     if(echo>0){
         for(int repeat=0;repeat<3;repeat++){
             float front=.4+fract((beat-4)*1.33+repeat/3.)*1.08;
-            radiance+=tint*glow(rho-front,.022)*.37*echo;
+            if(punch && pressed==4)front=.22+(cycles-repeat)*.75;
+            radiance+=tint*glow(rho-front,.022)*(punch ? .61:.37)*echo;
         }
     }
     float3 c=night+wash+tint*glow(rho-.68,.46)*(.10+.20*lampLevel)+radiance;
@@ -375,6 +382,12 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             float radius=joy ? 50:slot==92 ? 103:slot==90 ? 49:66;
             if(edit)c+=float3(.33,.55,1)*.32*glow(rr,139);
             float wave=fract(beat*(pressed==8 ? 3.:1.));
+            if(punch && (pressed==8 || pressed==4)){
+                wave=sweep;
+                float reach=pressed==8 ? 150.f:440.f;
+                float front=rr-radius-reach*wave;
+                c+=mix(aqua,purple,wave)*(.72*arc(front,0,5)+.39*glow(front,24))*(1-wave);
+            }
             float3 cue=joy ? float3(.83,.77,1):(edit ? mix(aqua,float3(.6,.64,1),.28):tint);
             c=mix(c,cue,(1-wave)*(.38*glow(rr-radius-88*wave,18)+.6*arc(rr,radius+88*wave,3)));
             c=mix(c,cue,aa(rr-radius)*.28);
@@ -478,6 +491,19 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                 float2 v=pt-float2(72,240);
                 if(all(v>=0.f) && all(v<float2(1248,380))){
                     float4 scope=meter.sample(px,v);
+                    if(punch && pressed!=0 && v.y>132 && v.y<330){
+                        // Read head follows each repeated slice. Echoes trail it at decreasing gain.
+                        float u=(v.x-48)/1152;
+                        float beam=0;
+                        if(pressed==4){
+                            for(int j=0;j<3;j++)beam+=glow(u-(cycles-j)*.78,.057)/(1+j);
+                        }else{
+                            float count=pressed==8 ? 6.f:4.f;
+                            float pos=u*count;
+                            beam=glow(pos-cycles,.25)+.29*glow(fract(pos+.5)-.5,.085);
+                        }
+                        scope.rgb=mix(scope.rgb,float3(1),saturate(beam)*smoothstep(.23,.56,scope.b));
+                    }
                     panel.rgb=over(panel.rgb,scope);
                 }
                 c=over(c,panel,opacity*aa(box)*reveal);

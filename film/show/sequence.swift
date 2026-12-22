@@ -27,10 +27,11 @@ private var demoPage=0
         var actions=[Float]()
         let short=ProcessInfo.processInfo.environment["ENCORE"]=="1"
         let groove=ProcessInfo.processInfo.environment["GROOVE"]=="1"
+        let punch=groove && ProcessInfo.processInfo.environment["PUNCH"]=="1"
         let score=short ? try Data(contentsOf:file("score.bin")).withUnsafeBytes{Array($0.bindMemory(to:Float.self))} : []
         let kit=JoyDrums()
         var drumPlay=Options.initial(for:.joy).play
-        drumPlay.volume=groove ? 0.56:0.94
+        drumPlay.volume=punch ? 0.72:groove ? 0.56:0.94
         var drumInput=PadInput(),voiceClock=0
         var lastPad:Pad?
         for f in 0..<1200 {
@@ -58,6 +59,17 @@ private var demoPage=0
             if active(23,24) || active(25,25.66) {key=PadKey.up.mask}
             if down {key=PadKey.r1.mask}
             if short {key=UInt32(cue(1))}
+            let level:Float
+            if punch {
+                if key==PadKey.triangle.mask || key==PadKey.r1.mask {level=0.29}
+                else if pad == .joy {level=0.265}
+                else if pad == .classic && f<858 {level=0.19}
+                else {level=amount}
+            } else if groove {
+                level=pad == .joy ? 0.13:f<284 ? 0.115:f<700 ? 0.19:f<858 ? 0.10:amount
+            } else {
+                level=short && pad == .joy ? 0.27:amount
+            }
             if change {pressLog=PlayHistory();edges=EdgeBuffer()}
             var raw=PadInput()
             if short && pad == .classic {raw.lx=cue(8);raw.ly=cue(9)}
@@ -65,6 +77,10 @@ private var demoPage=0
             edges.read(key,0,raw.right,Double(f)/60)
             raw.events=edges.drain()
             if short {
+                // Pass button edges through the same drum bus as live input so
+                // pressing A clears the preceding wrist label immediately.
+                drumInput.events+=raw.events
+                drumInput.held=raw.held
                 for i in 0...1 where cue(6+i)>0 {
                     drumInput.joyHits.append(JoyHit(side:i==0 ? .left:.right,power:Double(cue(6+i)),time:Double(f)/60))
                 }
@@ -82,13 +98,12 @@ private var demoPage=0
                             let now=Double(f*800+chunk*200)/48000
                             var grip=Grip(h)
                             let hit=kit.render(drumInput,play:drumPlay,now:now,grip:&grip,intensity:0.9)
-                            drumInput.joyHits=[]
+                            drumInput.joyHits=[];drumInput.events=[]
                             drumCut=hit.cut
                             utRemixVoice(mix,hit.notes,Int32(hit.notes.count))
                             voiceClock+=960
                         }
                         utDeck(mix,touch,room,0)
-                        let level:Float=groove ? (pad == .joy ? 0.13:f<284 ? 0.115:f<700 ? 0.19:f<858 ? 0.10:amount):(short && pad == .joy ? 0.27:amount)
                         utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,raw.lx,raw.ly,0,-filter,0,pitch,level,152)
                         previous=key
                         let i=f*1600+chunk*400
@@ -98,7 +113,7 @@ private var demoPage=0
                         if groove && f<150 {
                             for n in 0..<400 {
                                 let original=ip[i+n]
-                                p[n]=original+0.39*(p[n]-original)
+                                p[n]=original+(punch ? 0.68:0.39)*(p[n]-original)
                             }
                         }
                         utTrace(bus,p,p+1,2,200);utAnalyze(bus,p,p+1,2,200)
