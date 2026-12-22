@@ -1,0 +1,13 @@
+# 许可与署名
+
+[MIT](LICENSE) 适用于 Undertone 自有源代码，包括界面、音频引擎、平台适配和影片制作脚本。第三方内容沿用各自的许可证。商标、第三方模型及宣传素材单独处理。
+
+| 项目 | 用途 | 许可 |
+| --- | --- | --- |
+| [WaveBird](https://github.com/murphyjt/wavebird/tree/98de7b6503989a53611c5fab0c0710aea46c90a4) | Switch 2 Pro 蓝牙传输与震动格式参考 | [MIT，Joshua Murphy](WaveBird-LICENSE.txt) |
+| [Opus](https://opus-codec.org/) | Mac 手柄音频编码 | [BSD 许可与署名](third_party/Opus.txt) |
+| [SDL 3.4.22](https://github.com/libsdl-org/SDL/tree/release-3.4.22) | Windows 手柄输入输出 | [zlib](third_party/SDL.txt) |
+| [Gradle Wrapper](https://github.com/gradle/gradle/tree/v9.1.0) | Android 构建脚本与封装器 | [Apache 2.0](third_party/Apache-2.0.txt) |
+| [PS5 Controller，Taohid Animation](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6) | SafaElmali 预处理，Undertone 调整比例、材质、绑定、灯光与动画。见[来源与改动](film/dualsense/SOURCES.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+Nintendo 手柄为独立建模。参考照片与调研链接见[制作记录](film/show/README.md)。产品名称和标识归各自权利人所有。Undertone 是独立项目。

@@ -1,5 +1,7 @@
 # Undertone
 
+[MIT 开源](LICENSE) · [第三方许可与模型署名](THIRD_PARTY.md)
+
 **让手柄跟着音乐震动。** 底鼓产生短促冲击，808 滑音改变左右握把的重心。连接手柄后照常放歌，也可以用摇杆滑音、肩键切片、触摸板搓碟。
 
 [下载 v0.10.1 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.10.1)　·　[触碰音乐 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-4K.mp4)　·　[更新记录](CHANGELOG.md)
@@ -68,6 +70,6 @@ Android 只在应用前台接收按键，键位和模拟轴取决于系统映射
 
 运行 `bash Tests/panel.sh` 可在 Mac 桌面点按应用控件，截图输出至 .build/panel。测试模拟设备和音频状态，隔离用户偏好。
 
-版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.10.1`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在私有 GitHub Release，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
+版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.10.1`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在 GitHub Releases，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
 
 [技术调研](docs/research.md) · [WaveBird 许可](WaveBird-LICENSE.txt) · [DualSense 宣传片](film/dualsense/SOURCES.md) · [初版概念片](film/README.md) · [SDL](https://github.com/libsdl-org/SDL) 和 [Opus](https://opus-codec.org/) 许可随各自安装包分发。
