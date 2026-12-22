@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undertone · 音乐触感试听</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f2f3fa;background:#101114;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;min-height:100vh;display:grid;place-items:center;--a:#bff6c7;--b:#b7acff}
+main{width:min(900px,94vw);margin:4vh auto}header,footer,.line,.row,.controls,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:24px}strong{font-weight:600}header strong{font-size:18px;letter-spacing:-.5px}small,.muted,footer{font-size:12px;color:#a4a6b0}section{display:grid;grid-template-columns:1fr 372px;gap:38px;align-items:center}
+article{min-width:0}h1{font-size:clamp(28px,4vw,44px);line-height:1.21;letter-spacing:-1px;margin:16px 0}p{color:#b3b5bf;line-height:1.75;margin:8px 0}
+.label{font-size:11px;letter-spacing:1.6px;color:var(--a);font-weight:600}.mark{display:inline-flex;gap:3px;height:22px;vertical-align:middle;align-items:center;margin-right:7px}.mark i{background:var(--a);width:3px;height:9px;border-radius:5px}.mark i:nth-child(2){height:21px}.mark i:nth-child(3){height:15px}
+button,select{font:inherit;color:inherit;cursor:pointer;background:#303136;border:0;border-radius:9px;padding:8px 12px}button:hover,select:hover{filter:brightness(1.2)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--b)}select{max-width:70%;font-size:13px;padding:6px 9px}
+aside{background:linear-gradient(155deg,#28292f,#1d1e23 70%);border:1px solid #42434a;box-shadow:0 22px 70px #0007;border-radius:22px;padding:20px;position:relative}
+aside:before{position:absolute;content:"";width:14px;height:14px;transform:rotate(45deg);background:#27282e;border-top:1px solid #42434a;border-left:1px solid #42434a;top:-8px;right:55px}
+.line{padding:8px 0}.head{font-size:16px;line-height:22px}.sw{width:44px;height:25px;border-radius:99px;padding:3px;background:#515259}.sw:after{content:"";display:block;width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 4px #0004}.sw[aria-checked=true]{background:#49b76c}.sw[aria-checked=true]:after{margin-left:auto}
+.scope{border-radius:13px;background:#15161a;overflow:hidden;padding:10px 12px;margin:10px 0 14px;position:relative}
+#glow{height:3px;width:64%;margin:0 auto;border-radius:10px;background:var(--b);box-shadow:0 0 21px 4px var(--b)}
+canvas{width:100%;display:block}#live{height:74px}#timeline{height:156px}#legend{font-size:11px;display:flex;gap:18px;margin-top:10px}#legend span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:6px;background:currentColor}
+.tabs{display:flex;gap:3px;padding:3px;border-radius:10px;background:#16171b;margin:10px 0 12px}.tabs button{font-size:13px;flex:1;background:none;color:#babcc6;padding:7px 2px}.tabs button[aria-pressed=true]{background:#414248;color:white;box-shadow:0 1px 3px #0005}
+.row{height:36px;font-size:13px}input[type=range]{flex:1;min-width:42px;accent-color:var(--a);cursor:pointer;height:5px;margin:0}output,time{font:12px ui-monospace,monospace;color:#bec0ca;min-width:38px;text-align:right}
+hr{border:0;border-top:1px solid #ffffff15;margin:11px 0}#lightRow{font-size:13px;min-height:37px}#lightRow small{text-align:right}#deviceNote{display:block;line-height:1.6}
+.controls{margin:30px 0 14px}.controls strong{display:block;margin-bottom:5px}.controls div{flex:1}#play{background:var(--a);color:#102419;font-size:18px;width:44px;height:44px;border-radius:50%;padding:0}#seek{width:100%}#phase{margin-top:17px;font-size:13px;color:#dadbe6;min-height:44px;line-height:1.6}
+footer{border-top:1px solid #ffffff1c;margin-top:24px;padding-top:15px;line-height:1.6}summary{font-size:13px;cursor:pointer;color:#c9cad2;padding:4px 0}details p{font-size:12px}.bar{justify-content:flex-start}#level{color:var(--a)}@media(max-width:760px){section{grid-template-columns:1fr;gap:24px}main{max-width:410px}header{margin:0 0 16px}footer{display:block}#timeline{height:110px}.controls{margin-top:18px}#phase{margin-top:10px;min-height:32px}h1{font-size:25px}}
+</style>
+<main>
+<header><strong><span class="mark"><i></i><i></i><i></i><i></i></span>Undertone</strong><small>Mac 菜单栏概念预览 · 无硬件输出</small></header>
+<section>
+<article>
+<div class="label">01 &nbsp; / &nbsp; CLUB STUDY</div>
+<h1>鼓点落下，<br>低音在手里延伸。</h1>
+<p>试听同一段音乐，切换触感模式。观察底鼓撞上长低音时，手里的下一拍还有多大空间。</p>
+<div class="controls"><button id="play" aria-label="播放试听">▶</button><div><strong>After Hours &nbsp; <small>原创合成片段</small></strong><small>140 BPM &nbsp; / &nbsp; 808 滑音 · 切分底鼓</small></div><time id="clock">0.0 / 13.7 s</time></div>
+<input type="range" id="seek" aria-label="试听进度" min="0" max="1000" value="0">
+<div id="legend"><span style="color:#bff6c7">底鼓</span><span style="color:#b7acff">低音延续</span><span style="color:#f6f6fc">合成触感</span></div>
+<canvas id="timeline" aria-label="底鼓、低音与合成触感时间线"></canvas>
+<div id="phase"></div>
+</article>
+<aside>
+<div class="line"><div class="head"><strong>音乐触感</strong><br><small id="state">已开启 · 跟随系统播放</small></div><button id="on" role="switch" aria-label="启用音乐触感" aria-checked="true" class="sw"></button></div>
+<hr>
+<div class="line">手柄<select id="pad" aria-label="模拟手柄"><option>DualSense · 蓝牙</option><option>Switch 2 Pro · 无线</option><option>Switch Pro · 蓝牙</option></select></div>
+<small id="deviceNote"></small>
+<div class="scope"><div id="glow"></div><canvas id="live" aria-label="左右握把强度模拟"></canvas><div class="line" style="padding:0"><small>左握把</small><small id="level">触感预览</small><small>右握把</small></div></div>
+<div class="tabs"><button>原始低频</button><button aria-pressed="true">夜场</button><button>轻触</button></div>
+<div id="sliders"></div>
+<hr>
+<div class="line" id="lightRow">灯光<select id="lights" aria-label="灯光效果"><option>紫罗兰 · 随低音呼吸</option><option>琥珀 · 随低音呼吸</option><option>常亮</option><option>关闭</option></select><small id="noLight" hidden>仅预览握把触感</small></div>
+<hr>
+<details><summary>声音与触感同步</summary><p>仅模拟推迟触感。正式版按播放设备和手柄组合记忆校准值。</p><label class="row">延后<input id="delay" type="range" min="0" max="300" step="5" value="0"><output id="dval">0 ms</output></label></details>
+</aside>
+</section>
+<footer><span>试听使用预先编排的触感曲线。滑杆只改变触感预览，音乐保持原样。</span><span>不采集系统声音 · 不连接手柄</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),beat=60/140,D=beat*32, modes=[[76,30,85],[76,87,64],[38,61,32]],keys=['强度','鼓点冲击','低音厚度']
+let mode=1,enabled=true,playing=false,t=0,ctx,source,origin,buf
+const kicks=[0,1.75,3.5,4,5.5,7.25,8,9.5,10.75,12,13.5,14.25,15,16,17.5,19,19.5,20,21.75,22.5,23.25,28,29.75,30.5]
+const bass=[[0,1.4,46,46],[1.75,1.45,46,55],[4,1.3,41,41],[5.5,1.5,37,46],[8,2.6,46,69],[10.75,1,46,46],[12,2.1,41,55],[14.25,1.55,37,46],[16,3.7,46,46],[20,2.4,55,41],[22.5,1.1,41,82],[28,1.4,46,46],[29.75,1.9,37,46]]
+const clamp=x=>Math.max(0,Math.min(1,x)),env=(u,len,a,r)=>clamp(u/a)*clamp((len-u)/r)
+function renderAudio(){
+ const sr=ctx.sampleRate,b=ctx.createBuffer(2,Math.ceil(sr*D),sr),l=b.getChannelData(0),r=b.getChannelData(1),pi=Math.PI*2
+ function note(at,dur,fn,pan=0){const start=Math.floor(at*beat*sr);for(let i=0;i<sr*dur&&i+start<l.length;i++){let u=i/sr,s=fn(u)*clamp((D-(i+start)/sr)/.08);l[i+start]+=s*(1-pan);r[i+start]+=s*(1+pan)}}
+ let seed=301;const noise=()=>((seed=seed*16807%2147483647)/1073741824-1)
+ for(let [at,len,f,g] of bass){let ph=0;note(at,len*beat,u=>{ph+=pi*(f+(g-f)*clamp((u/beat/len-.68)/.24))/sr;return env(u,len*beat,.019,.082)*(.24*Math.sin(ph)+.085*Math.sin(2*ph)+.043*Math.sin(3*ph))})}
+ for(let at of kicks)note(at,.28,u=>.45*Math.sin(pi*(54*u+2.9*(1-Math.exp(-u*66))))*Math.exp(-18*u)+noise()*.07*Math.exp(-230*u))
+ for(let j=0;j<8;j++){
+ note(j*4+2,.22,u=>(.18*noise()+.08*Math.sin(pi*187*u))*Math.exp(-26*u))
+ for(let h=0;h<8;h++){let last=0;note(j*4+h/2,.068,u=>{let a=noise(),s=a-last;last=a;return s*(h%2?.018:.032)*Math.exp(-70*u)},h%2?.32:-.32)}
+ for(let m=0;m<3;m++){let f=[369.99,554.37,440,329.63,277.18,369.99][j%2*3+m];for(let e=0;e<3;e++)note(j*4+[0,1.5,2.75][m]+e*.75,1.1,u=>.056*(.38**e)*env(u,1.1,.009,.2)*Math.exp(-4.1*u)*(Math.sin(pi*f*u)+.35*Math.sin(pi*f*2.005*u)),e%2?.49:-.22)}
+ }
+ return b
+}
+function stop(){dirty=true;if(source){source.onended=null;source.stop();source=null}playing=false;$('play').textContent='▶';$('play').ariaLabel='播放试听'}
+async function start(){ctx??=new AudioContext();await ctx.resume();buf??=renderAudio();if(t>=D-.001)t=0;source=ctx.createBufferSource();source.buffer=buf;source.connect(ctx.destination);origin=ctx.currentTime-t;source.onended=()=>{t=D;stop()};source.start(0,t);playing=true;$('play').textContent='Ⅱ';$('play').ariaLabel='暂停试听'}
+$('play').onclick=()=>playing?stop():start()
+$('seek').oninput=()=>{let resume=playing;stop();t=+$('seek').value/1000*D;if(resume)start()}
+</script>
+<script>
+keys.forEach((k,i)=>{$('sliders').insertAdjacentHTML('beforeend','<label class="row">'+k+'<input type="range" min="0" max="100" id="s'+i+'"><output id="v'+i+'"></output></label>');$('s'+i).oninput=()=>{modes[mode][i]=+$('s'+i).value;sync()}})
+const tabs=[...document.querySelectorAll('.tabs button')]
+function sync(){
+ tabs.forEach((x,i)=>x.setAttribute('aria-pressed',i===mode))
+ keys.forEach((_,i)=>{$('s'+i).value=modes[mode][i];$('v'+i).value=modes[mode][i]+'%';$('s'+i).parentElement.style.display=mode===0&&i?'none':'flex'})
+ let pad=$('pad').selectedIndex;$('deviceNote').textContent=['双声道波形 · RGB 灯条','HD 震动 2 · 仅本次连接优先','HD 震动 · HOME 灯待验证'][pad]
+ $('lights').hidden=pad!==0;$('noLight').hidden=pad===0;$('on').setAttribute('aria-checked',enabled);$('state').textContent=enabled?'已开启 · 跟随系统播放':'已关闭 · 音乐继续播放'
+ $('dval').value=$('delay').value+' ms'
+}
+tabs.forEach((x,i)=>x.onclick=()=>{mode=i;sync()});$('on').onclick=()=>{enabled=!enabled;sync()};$('pad').onchange=$('delay').oninput=sync;sync()
+function shape(sec){
+ const z=sec/beat;let k=0,b=0
+ for(let v of kicks){let u=(z-v)*beat;if(u>=0&&u<.23)k=Math.max(k,Math.exp(-u*19))}
+ for(let [v,d,f,g] of bass){let u=z-v;if(u>=0&&u<d)b=env(u,d,.10,.22)*(.78+.16*clamp((u/d-.68)*4)*Math.sign(g-f))}
+ const [gain,punch,body]=modes[mode];let sum=mode===0?clamp(.92*b+.6*k):clamp(k*punch*.014+b*body*.011*(1-.85*k))
+ return [k,b,enabled?sum*gain/100:0]
+}
+function surface(id){let c=$(id),w=c.clientWidth,h=c.clientHeight,d=Math.min(2,window.devicePixelRatio||1);if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}let a=c.getContext('2d');a.setTransform(d,0,0,d,0,0);a.clearRect(0,0,w,h);return [a,w,h]}
+function draw(){
+ if(playing){t=Math.min(D,ctx.currentTime-origin);$('seek').value=Math.round(1000*t/D)}
+ let lag=+$('delay').value/1000,s=shape(t-lag),val=playing?s[2]:0
+ $('clock').textContent=t.toFixed(1)+' / '+D.toFixed(1)+' s'
+ $('phase').textContent=['起拍　·　短促撞击，低音随后展开','滑音　·　低音连成一条线，鼓点穿过它','叠拍　·　注意长低音上的连续三下底鼓','留白　·　旋律还在，双手安静','回落　·　让第一下底鼓重新有重量'][t<8*beat?0:t<16*beat?1:t<24*beat?2:t<28*beat?3:4]
+ let [a,w,h]=surface('timeline')
+ for(let i=0;i<8;i++){a.fillStyle='#ffffff0e';a.fillRect(w*i/8,10,1,h-14)}
+ for(let i=0;i<w;i+=2){let x=i/w*D,[k,b,m]=shape(x);let vals=[k,b,lag?shape(x-lag)[2]:m];vals.forEach((v,n)=>{a.fillStyle=['#bff6c7','#b7acff','#f6f6fc'][n];a.globalAlpha=.35+v*.65;a.fillRect(i,h*(n+1)/3-5,1.6,-1-v*(h/3-11))})}
+ a.globalAlpha=1;a.fillStyle='#fff';a.fillRect(t/D*(w-1),6,1,h-7)
+ let [c,W,H]=surface('live')
+ for(let sign of [-1,1])for(let j=0;j<20;j++){let e=playing?shape(t-lag-j*.008)[2]:0,hh=3+e*(H-10)*(.84+.16*Math.cos(j*.9));c.fillStyle=e?'#bff6c7':'#3a3b44';c.fillRect(W/2+sign*(10+j*(W-28)/40)-2,(H-hh)/2,4,hh)}
+ let li=$('lights').selectedIndex;let col=li===1?'#ffb362':'#af97ff'
+ $('glow').style.cssText='background:'+col+';box-shadow:0 0 21px 4px '+col+';opacity:'+(!enabled||$('pad').selectedIndex||li===3?0:li===2?.65:.14+val)
+ $('level').textContent=playing?Math.round(val*100)+'%':'触感预览'
+}
+let dirty=true,last=-100
+for(let event of ['input','click','resize','change','visibilitychange'])window.addEventListener(event,()=>{dirty=true})
+function tick(now){if((playing||dirty)&&now-last>30){draw();last=now;dirty=false}requestAnimationFrame(tick)}requestAnimationFrame(tick)
+</script></html>
