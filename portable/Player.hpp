@@ -13,6 +13,12 @@ struct Controls {
 struct Pulse {
     int low = 0, high = 0, r = 0, g = 0, b = 0, force = 0, hit = 0;
     float wave = 0, phase = 0, wet = 0;
+    float left = 0, right = 0, pitch = 0, attack = 0, accent = 0;
+    std::array<uint8_t, 10> nintendo(bool single = false) const {
+        std::array<uint8_t, 10> data{};
+        utNintendo(data.data(), 0, left, right, pitch, attack, accent, single);
+        return data;
+    }
     // DualSense common payload. The USB report ID is prepended by the transport.
     std::array<uint8_t, 47> effects(bool light, bool triggers, bool release = false) const {
         std::array<uint8_t, 47> out{};
@@ -79,7 +85,7 @@ class Player {
         UTPoint points[128];
         int count = utRead(bus, data, 256, 0);
         float left = 0, right = 0, kick = 0, body = 0, accent = 0, bass = 0, attack = 0, air = 0, input = 0,
-              pitch = 0;
+              pitch = 0, note = 0;
         for (int i = 0; i < count; i++) {
             auto &v = data[i];
             left = std::max(left, std::abs(v.left));
@@ -91,6 +97,8 @@ class Player {
             attack = std::max(attack, v.music.attack);
             air = std::max(air, v.music.treble);
             input = std::max(input, v.input);
+            if (v.music.pitch > 0)
+                note = v.music.pitch;
             if (std::abs(v.music.glide) > .02f)
                 pitch = std::clamp((v.music.pitch - 60) / 30, -1.f, 1.f);
         }
@@ -111,6 +119,15 @@ class Player {
         p.low = std::clamp(int((hit * 222 + base * 132) * left / peak * (1 - .35f * pitch)), 0, 195);
         p.high = std::clamp(int((hit * 218 + accent * 160 + base * 78) * right / peak * (1 + .5f * pitch)), 0,
                             180);
+        p.left = left;
+        p.right = right;
+        p.pitch = note;
+        p.attack = attack;
+        p.accent = accent;
+        if (c.taps) {
+            p.left = std::max(p.left, .31f * level);
+            p.right = std::max(p.right, .39f * level);
+        }
         if (c.taps)
             p.high = std::max(p.high, int(148 * level));
         age += n / rate;

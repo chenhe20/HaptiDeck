@@ -12,6 +12,36 @@ using namespace undertone;
 
 struct Controller {
     SDL_Gamepad *pad = nullptr;
+    SDL_Gamepad *peer = nullptr;
+    static int kind(SDL_Gamepad *p) {
+        if (!p || SDL_GetGamepadVendor(p) != 0x057e)
+            return 0;
+        int product = SDL_GetGamepadProduct(p);
+        return product == 0x2006 || product == 0x2007 || product == 0x2009 ? product : 0;
+    }
+    bool single() const { return kind(pad) == 0x2006 || kind(pad) == 0x2007; }
+    std::wstring label() const {
+        if (peer)
+            return L"Joy-Con L + R";
+        if (kind(pad) == 0x2006)
+            return L"Joy-Con L";
+        if (kind(pad) == 0x2007)
+            return L"Joy-Con R";
+        if (kind(pad) == 0x2009)
+            return L"Switch Pro";
+        return name;
+    }
+    bool hd(SDL_Gamepad *p, Pulse pulse) {
+        bool mono = single() && !peer;
+        auto bytes = pulse.nintendo(mono);
+        // SDL HIDAPI pads the common packet and owns each device's sequence counter.
+        if (SDL_SendGamepadEffect(p, bytes.data(), int(bytes.size())))
+            return true;
+        int l = pulse.low, r = pulse.high;
+        if (single())
+            l = r = mono ? std::max(l, r) : kind(p) == 0x2006 ? l : r;
+        return SDL_RumbleGamepad(p, l * 257, r * 257, 75);
+    }
     Controls c;
     bool finger = false, failed = false;
     float lastX = 0;
@@ -20,6 +50,13 @@ struct Controller {
     void send(Pulse p, bool light, bool triggers, bool release = false) {
         if (!pad)
             return;
+        if (kind(pad)) {
+            Pulse next = release ? Pulse{} : p;
+            failed = !hd(pad, next);
+            if (peer && !hd(peer, next))
+                failed = true;
+            return;
+        }
         if (SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5 && SDL_GetGamepadVendor(pad) == 0x054c) {
             auto bytes = p.effects(light, triggers, release);
             if (SDL_SendGamepadEffect(pad, bytes.data(), int(bytes.size()))) {
@@ -38,7 +75,12 @@ struct Controller {
             send({}, false, false, true);
             SDL_CloseGamepad(pad);
         }
+        if (peer) {
+            SDL_CloseGamepad(peer);
+            peer = nullptr;
+        }
         pad = nullptr;
+        retry = 0;
         finger = failed = false;
         c = {};
     }
@@ -49,9 +91,16 @@ struct Controller {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_GAMEPAD_ADDED)
                 retry = 0;
-            if (pad && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.which == SDL_GetGamepadID(pad) &&
+            if (pad && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+                (e.gbutton.which == SDL_GetGamepadID(pad) ||
+                 (peer && e.gbutton.which == SDL_GetGamepadID(peer))) &&
                 e.gbutton.button < std::size(mapping) && mapping[e.gbutton.button] >= 0)
                 c.taps |= 1u << mapping[e.gbutton.button];
+        }
+        if (peer && !SDL_GamepadConnected(peer)) {
+            SDL_CloseGamepad(peer);
+            peer = nullptr;
+            retry = 0;
         }
         if (pad && !SDL_GamepadConnected(pad))
             close();
@@ -62,6 +111,8 @@ struct Controller {
             for (int i = 0; i < n && !pad; i++)
                 pad = SDL_OpenGamepad(ids[i]);
             SDL_free(ids);
+            if (pad)
+                retry = 0;
             if (pad) {
                 wchar_t title[256] = {};
                 auto text = SDL_GetGamepadName(pad);
@@ -72,12 +123,30 @@ struct Controller {
         }
         if (!pad)
             return;
+        if (single() && !peer && GetTickCount64() >= retry) {
+            retry = GetTickCount64() + 800;
+            int count = 0;
+            auto ids = SDL_GetGamepads(&count);
+            for (int i = 0; i < count && !peer; i++) {
+                if (SDL_GetGamepadVendorForID(ids[i]) == 0x057e &&
+                    SDL_GetGamepadProductForID(ids[i]) == (kind(pad) == 0x2006 ? 0x2007 : 0x2006))
+                    peer = SDL_OpenGamepad(ids[i]);
+            }
+            SDL_free(ids);
+        }
         c.held = 0;
         for (unsigned i = 0; i < std::size(mapping); i++)
-            if (mapping[i] >= 0 && SDL_GetGamepadButton(pad, SDL_GamepadButton(i)))
+            if (mapping[i] >= 0 && (SDL_GetGamepadButton(pad, SDL_GamepadButton(i)) ||
+                                    (peer && SDL_GetGamepadButton(peer, SDL_GamepadButton(i)))))
                 c.held |= 1u << mapping[i];
         auto axis = [&](int i) {
-            float x = SDL_GetGamepadAxis(pad, SDL_GamepadAxis(i)) / 32768.f;
+            auto source = pad;
+            if (peer) {
+                const bool left = i < 2 || i == 4;
+                if (left != (kind(pad) == 0x2006))
+                    source = peer;
+            }
+            float x = SDL_GetGamepadAxis(source, SDL_GamepadAxis(i)) / 32768.f;
             return std::copysign(std::max(0.f, (std::abs(x) - .11f) / .89f), x);
         };
         c.lx = axis(0);
@@ -310,7 +379,7 @@ struct App {
               : !rate       ? L"等待音频设备"
               : !game.pad   ? L"等待手柄连接"
               : game.failed ? L"手柄震动不可用"
-                            : game.name,
+                            : game.label(),
               14, muted);
         rect(23, 96, 344, 134, card, 24);
         for (int i = 0; i < 104; i++) {
@@ -323,10 +392,15 @@ struct App {
         rect(97, 258, 263, 6, card);
         rect(97, 258, int(263 * level), 6, mint);
         rect(90 + int(263 * level), 253, 16, 16, mint, 16);
-        label(24, 293, 200, L"灯光", 16, pale);
-        sw(292, lights);
-        label(24, 337, 240, L"自适应扳机", 16, pale);
-        sw(335, triggers);
+        if (Controller::kind(game.pad)) {
+            label(24, 293, 326, L"HD 震动", 16, pale);
+            label(24, 337, 326, game.single() && !game.peer ? L"单只 · 合并左右声道" : L"左右独立", 16, mint);
+        } else {
+            label(24, 293, 200, L"灯光", 16, pale);
+            sw(292, lights);
+            label(24, 337, 240, L"自适应扳机", 16, pale);
+            sw(335, triggers);
+        }
         rect(22, 383, 345, 40, card, 16);
         label(39, 392, 315, track.stream ? L"返回系统声音" : L"打开 WAV 演奏", 15, mint);
         BitBlt(dc, 0, 0, 390, 440, h, 0, 0, SRCCOPY);
@@ -359,9 +433,9 @@ struct App {
             int y = GET_Y_LPARAM(l), x = GET_X_LPARAM(l);
             if (y < 61 && x > 297)
                 toggle();
-            if (y >= 280 && y < 325)
+            if (!Controller::kind(game.pad) && y >= 280 && y < 325)
                 lights = !lights;
-            if (y >= 325 && y < 371)
+            if (!Controller::kind(game.pad) && y >= 325 && y < 371)
                 triggers = !triggers;
             if (y >= 383 && y < 425)
                 file();
@@ -486,6 +560,56 @@ struct App {
                 return 8;
             if (!feedback.colors)
                 return 9;
+            struct Record {
+                std::array<Uint8, 10> bytes{};
+            } l, r;
+            pad.vendor_id = 0x057e;
+            pad.product_id = 0x2006;
+            pad.name = "Virtual Joy-Con L";
+            pad.Rumble = nullptr;
+            pad.SetLED = nullptr;
+            pad.SendEffect = [](void *u, const void *bytes, int n) {
+                if (n != 10)
+                    return false;
+                memcpy(static_cast<Record *>(u)->bytes.data(), bytes, 10);
+                return true;
+            };
+            pad.userdata = &l;
+            auto lid = SDL_AttachVirtualJoystick(&pad);
+            game.poll();
+            Pulse test;
+            test.left = .45f;
+            test.right = .08f;
+            game.send(test, false, false);
+            if (!lid || !game.single() || l.bytes != test.nintendo(true))
+                return 10;
+            pad.name = "Virtual Joy-Con R";
+            pad.product_id = 0x2007;
+            pad.userdata = &r;
+            auto rid = SDL_AttachVirtualJoystick(&pad);
+            game.retry = 0;
+            game.poll();
+            game.send(test, false, false);
+            if (!rid || !game.peer || r.bytes != test.nintendo() || l.bytes != r.bytes)
+                return 11;
+            SDL_DetachVirtualJoystick(lid);
+            game.poll();
+            game.send(test, false, false);
+            if (!game.pad || game.peer || r.bytes != test.nintendo(true))
+                return 12;
+            game.close();
+            SDL_DetachVirtualJoystick(rid);
+            pad.name = "Virtual Switch Pro";
+            pad.product_id = 0x2009;
+            auto pro = SDL_AttachVirtualJoystick(&pad);
+            game.poll();
+            game.send(test, false, false);
+            if (!pro || Controller::kind(game.pad) != 0x2009 || r.bytes != test.nintendo())
+                return 13;
+            game.close();
+            SDL_DetachVirtualJoystick(pro);
+            if (r.bytes != Pulse{}.nintendo())
+                return 14;
             return 0;
         }
         tray.cbSize = sizeof(tray);
@@ -512,6 +636,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
         return 1;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_SWITCH, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_JOY_CONS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     int result = 1;
     if (SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {

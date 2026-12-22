@@ -71,12 +71,13 @@ struct Panel:View {
     private var interactive:Bool {model.options.play.interactive && model.options.play.volume>0}
     private var status:String {
         if model.pending {return "启动中"}
-        if !m.connected {return sony ? SonyRadio.waiting:"等待连接"}
+        if !m.connected {return sony ? SonyRadio.waiting:model.pad.originalSwitch ? m.status:"等待连接"}
         if m.testing {return "测试中"}
         if m.mixOffline {return "原声"}
         if m.running && sony && model.options.play.dj && interactive && !m.remixing {return "连接混音中"}
         if !m.performance.isEmpty && (page==2 || m.practice || (m.remixing && !m.performance.hasPrefix("混音中"))) {return m.performance}
         if m.practice {return "试奏中"}
+        if model.pad.originalSwitch {return m.status}
         if !m.input {return "等待音乐"}
         return sony ? m.scene:"已连接"
     }
@@ -262,6 +263,9 @@ struct Panel:View {
             if sony {
                 effect("自适应扳机",$model.options.stage.triggers,"两侧都有阻力。L2 随低音加重，R2 随鼓点短弹，静音时释放。")
             }
+            if model.pad.originalSwitch {
+                effect("DJ 互动",$model.options.play.dj,"摇杆滑音和滤波，肩键切片，ZL / ZR 降调和升调。影响系统声音。")
+            }
             Button{detail=1} label:{
                 HStack{Label("触感微调",systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right").font(.caption)}
                     .contentShape(Rectangle()).frame(height:28)
@@ -367,9 +371,9 @@ struct Panel:View {
             Picker("手柄",selection:Binding(get:{model.pad},set:model.choose)){
                 ForEach(Pad.allCases,id:\.self){Text($0.rawValue).tag($0)}
             }.labelsHidden().fixedSize().pickerStyle(.menu)
-            .help(sony ? "通过系统蓝牙连接 DualSense。":"开启后长按顶部 SYNC，建立临时连接。")
+            .help(model.pad.originalSwitch ? "在系统蓝牙设置中配对。左右 Joy-Con 分别连接，双手自动分声道。":sony ? "通过系统蓝牙连接 DualSense。":"开启后长按顶部 SYNC，建立临时连接。")
             Spacer()
-            if m.practice || (page==2 && interactive && !m.running && !m.testing) {
+            if sony && (m.practice || (page==2 && interactive && !m.running && !m.testing)) {
                 Button(m.practice ? "结束试奏":"自由试奏"){
                     m.practice ? model.off():model.enable(practice:true)
                 }.help("仅使用手柄乐器，不采集系统声音。")
@@ -460,9 +464,9 @@ final class Delegate:NSObject,NSApplicationDelegate {
         panel.contentViewController=host
         model.icon={ [weak self] active in
             let button=self?.item.button
-            let waiting=active && self?.model.pad == .sony && self?.model.meter.connected==false
+            let waiting=active && self?.model.meter.connected==false
             button?.contentTintColor=waiting ? .systemOrange:active ? .systemGreen:nil
-            button?.toolTip=waiting ? "DualSense 已断开，按 PS 键连接":"Undertone"
+            button?.toolTip=waiting ? (self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":self?.model.meter.status):"Undertone"
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime
                 let m=self.model.meter

@@ -358,3 +358,4 @@ void utChecksum(uint8_t *report,int n){
     for(int i=0;i<4;i++)report[n-4+i]=uint8_t(value>>(8*i));
 }
 #include "Remix.hpp"
+#include "HD.hpp"

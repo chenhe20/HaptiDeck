@@ -2,6 +2,27 @@
 #include <cstdio>
 using namespace undertone;
 int main() {
+    const std::array<uint8_t, 10> idle = {16, 0, 0, 1, 64, 64, 0, 1, 64, 64};
+    if (Pulse{}.nintendo() != idle)
+        return 4;
+    for (int i = 1; i <= 1024; i++) {
+        Pulse p;
+        p.left = i / 1024.f;
+        p.right = 0;
+        p.attack = .85f;
+        p.pitch = 60;
+        p.accent = .84f;
+        auto pair = p.nintendo(), single = p.nintendo(true);
+        if (!std::equal(pair.begin() + 6, pair.end(), idle.begin() + 6))
+            return 5;
+        if (!std::equal(single.begin() + 2, single.begin() + 6, single.begin() + 6))
+            return 6;
+        if ((pair[3] >> 1) > 87 || pair[5] > 107)
+            return 7;
+        if (i >= 16 && single == idle)
+            return 8;
+    }
+    printf("Switch HD: 1024 intensities, mono/stereo and neutral verified\n");
     for (int rate : {44100, 48000, 96000}) {
         Player p(rate);
         int n = rate / 50;

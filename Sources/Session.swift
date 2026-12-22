@@ -70,6 +70,7 @@ struct MixRecovery {
 final class Session {
     private let queue = DispatchQueue(label:"undertone.radio",qos:.userInteractive)
     private let sony=SonyRadio()
+    private lazy var nintendo=NintendoRadio(queue:queue)
     private lazy var pro=SwitchRadio(queue:queue)
     private var scope=Scope()
     private var capture:Capture?
@@ -123,7 +124,7 @@ final class Session {
             }
         }
     }
-    private var wantsMix:Bool {pad == .sony && connected && options.play.dj && options.play.playing}
+    private var wantsMix:Bool {(pad == .sony && connected || pad.originalSwitch && nintendo.hasInput) && options.play.dj && options.play.playing}
     private var requestedMix=false
     private var recovery=MixRecovery()
     private func openDry(){
@@ -166,10 +167,10 @@ final class Session {
     func terminate(){queue.sync {stopNow()}}
     private func stopNow(){
         timer?.cancel();timer=nil;testing=false;practice=false;tones=nil
-        capture?.close();capture=nil;sony.close();pro.close();lastSignal=0;peakL=0;peakR=0;silent=0;lastConnect=0
+        capture?.close();capture=nil;sony.close();pro.close();nintendo.close();lastSignal=0;peakL=0;peakR=0;silent=0;lastConnect=0
         report()
     }
-    private var connected:Bool { pad == .sony ? sony.connected : pro.connected }
+    private var connected:Bool { pad == .sony ? sony.connected : pad.originalSwitch ? nintendo.connected : pro.connected }
     private func report(){
         var m=Meter()
         m.practice=practice;m.performance=sony.performance
@@ -178,6 +179,11 @@ final class Session {
         m.swipes=sony.swipes;m.room=sony.roomTicks;m.echo=sony.echoTicks
         m.keyMask=sony.observed;m.reports=sony.inputCount
         m.connections=sony.connections;m.writes=sony.successes;m.writeErrors=sony.errors;m.lastWriteError=sony.lastError
+        if pad.originalSwitch {
+            m.status=nintendo.status;m.reports=nintendo.reports;m.keyMask=nintendo.observed
+            m.performance="";m.connections=nintendo.connections;m.writes=nintendo.writes
+            m.writeErrors=nintendo.errors;m.lastWriteError=nintendo.lastError
+        }
         if let mix=capture?.remix {
             scope.cutoff=utRemixCutoff(mix);scope.wet=utRemixWet(mix)
             m.modified=utRemixChanged(mix)
@@ -216,6 +222,7 @@ final class Session {
             }
         }
         if pad == .sony && !sony.connected && now-lastConnect>0.65 {lastConnect=now;sony.connect()}
+        if pad.originalSwitch {nintendo.discover(pad,now:now)}
         if capture != nil && wantsMix != requestedMix {
             capture?.close();capture=nil;beginTap()
             if capture==nil {stopNow();return}
@@ -253,6 +260,13 @@ final class Session {
             }
             if !testing && capture==nil {stopNow();return}
         }
+        if pad.originalSwitch {
+            let input=nintendo.read(now:now)
+            if !testing && options.play.dj {
+                if let mix=capture?.remix {input.control(mix,options.play,nil)}
+                _=Cue.apply(&frames,input,level:Float(options.intensity))
+            }
+        }
         let grip=Grip(frames)
         pan=grip.pan;glide=grip.glide
         if grip.input>0.00002 {lastSignal=now}
@@ -273,8 +287,9 @@ final class Session {
                     playback.stage.volume=min(options.stage.volume,0.23);playback.lightsEnabled=false
                 }
                 sony.write(frames,grip,playback,now:now,testColor:testColor,remix:testing ? nil:capture?.remix)
-            } else if silent<6 {pro.write(grip)}
+            } else if pad == .pro && silent<6 {pro.write(grip)}
         }
+        if pad.originalSwitch {nintendo.send(grip,now:now,idle:silent>=6)}
         if now-lastMeter>=0.034 {report()}
     }
 }

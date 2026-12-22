@@ -39,6 +39,8 @@ void utAnalyze(UTBus *bus, const float *l, const float *r, int stride, int count
 int utReadLive(UTBus *bus, UTFrame *dst, int n, int wait);
 int utRead(UTBus *bus, UTFrame *dst, int n, int wait);
 void utFlush(UTBus *bus);
+// Write a 10-byte Switch 1 rumble packet. Transport pads to HID report size.
+void utNintendo(uint8_t *out,uint8_t counter,float left,float right,float pitch,float attack,float accent,int single);
 void utChecksum(uint8_t *report, int length);
 #ifdef __cplusplus
 }

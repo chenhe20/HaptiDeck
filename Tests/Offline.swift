@@ -7,6 +7,7 @@ import Foundation
             if !ok {fatalError("FAIL "+name)}
             print("✓",name);count+=1
         }
+        checkNintendo(check)
         for rate in [44100,48000,96000] {
             let bus=utCreate(Double(rate))!
             defer{utDestroy(bus)}

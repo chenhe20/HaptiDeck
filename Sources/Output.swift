@@ -4,7 +4,10 @@ import IOKit.hid
 enum Pad: String, CaseIterable, Codable {
     case sony = "DualSense"
     case pro = "Switch 2 Pro"
-    var count:Int { self == .sony ? 64 : 45 }
+    case classic = "Switch Pro"
+    case joy = "Joy-Con"
+    var originalSwitch:Bool {self == .classic || self == .joy}
+    var count:Int { self == .sony ? 64 : self == .pro ? 45 : 60 }
 }
 struct Options: Codable, Equatable {
     private var savedPlay:PlayOptions?
@@ -43,6 +46,7 @@ struct Options: Codable, Equatable {
     // defaults only to new profiles, retaining the user's saved switches.
     static func initial(for pad:Pad)->Options {
         var value=Options()
+        if pad.originalSwitch {value.play=PlayOptions(dj:true,keys:true,volume:0.65)}
         if pad == .sony {
             value.stage.triggers=true
             value.play=PlayOptions(aftershock:true,dj:true,keys:true,motion:true)
