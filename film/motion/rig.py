@@ -153,7 +153,7 @@ def response(i):
     t=np.arange(40)/60
     return np.convolve(rise,np.sin(t*38)*np.exp(-t*11))[:1100]
 osc=[response(i) for i in (0,1)]
-matrices=[];markers=[];targets=[]
+matrices=[];markers=[];targets=[];bursts=[]
 for f in range(start,stop):
     row=controls[f]
     key,pitch,room,*rgb=actions[f]
@@ -178,12 +178,28 @@ for f in range(start,stop):
         for obj,bit in zip(joyKeys,(4,2)):obj.location.z=-.041*travel(bit)
     elif K=='DualSense':
         scratch=row[4];speed=row[5]
+        # Two beats of amplified haptics. Alternate the points of impact,
+        # then let both grips ring down. Animate one rigid housing in 3D.
+        carriers=[0.,0.]
+        levels=[0.,0.]
+        for index,(a,b) in enumerate([(1,.12),(.12,1),(1,1),(.79,.79)]):
+            hit=round((14+index*.5)*3600/152)
+            dt=(f-hit)/60
+            if not 0<=dt<.32:continue
+            for j,weight in enumerate((a,b)):
+                drive=min(1.,.61+1.6*controls[hit:hit+12,j].max())
+                level=drive*weight*exp(-7.8*dt)
+                levels[j]+=level
+                carriers[j]+=level*sin(2*pi*(13+2*j)*dt+.53)
+        bursts.append([*levels,*carriers])
+        roll=(carriers[0]-carriers[1])*.047
+        bump=(carriers[0]+carriers[1])*.051
         # Rotate into the physical trigger, then flatten out for the scratch.
-        ang=Euler((-.08+.1*sin(t*2.75)+.11*shock+.59*pitch,
+        ang=Euler((-.08+.1*sin(t*2.75)+.11*shock+.59*pitch+bump,
                    -.225*sin(1.64*t)+.19*scratch+.37*room-.16*pitch,
-                   .054*sin(t*2.7)-.095*scratch-.21*room))
+                   .054*sin(t*2.7)-.095*scratch-.21*room+roll))
         root.rotation_euler=(ang.to_matrix()@Matrix.Rotation(-pi/2,3,'X')).to_euler()
-        root.location=(.065*scratch,.032+.084*shock+.051*sin(t*2.5),.17+.27*sin(t*2.8)+.23*amp)
+        root.location=(.065*scratch+.49*roll,.032+.084*shock+.051*sin(t*2.5)+bump,.17+.27*sin(t*2.8)+.23*amp+bump)
         roots[1].rotation_euler.x=-.26*row[12]
         roots[2].rotation_euler.x=-.26*row[13]-.39*pitch
         for cap,bit in zip(caps,(3,2)):cap.location.y=.055*travel(bit)
@@ -219,6 +235,7 @@ for f in range(start,stop):
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))
 np.array(matrices,dtype='<f4').tofile(P/(K+'.pose'))
+if bursts:np.array(bursts,dtype='<f4').tofile(P/'DualSense.bursts')
 if targets:np.array(targets,dtype='<f4').tofile(P/(K+'.targets'))
 np.array(markers,dtype='<f4').tofile(P/(K+'.marks'))
 s.frame_set(start+25)

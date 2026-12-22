@@ -415,8 +415,8 @@ struct Panel:View {
                 }
             }
         }.padding(.horizontal,12).padding(.vertical,9)
-         .background(LinearGradient(colors:[Color(red:0.094,green:0.105,blue:0.146),Color(red:0.068,green:0.072,blue:0.097)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:13))
-         .overlay(RoundedRectangle(cornerRadius:13).strokeBorder(.white.opacity(0.075)))
+         .background(Color(red:0.065,green:0.071,blue:0.101),
+                     in:RoundedRectangle(cornerRadius:8,style:.circular))
     }
     private var header:some View {
         HStack(spacing:10){

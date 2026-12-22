@@ -2,7 +2,9 @@
 set -eu
 mkdir -p .build/show
 out=.build/show
-sed -e '/^@main struct App/,$d' -e 's/private var page=0/private var page=demoPage/' -e 's/private var meter:some/fileprivate var meter:some/' Sources/App.swift > "$out/Film.swift"
+# Capture the panel with an empty meter slot. Composite SwiftUI's actual
+# rounded alpha over the same graphite surface, including its corners.
+sed -e 's/if active {meter}/if active {meter.hidden()}/' -e '/^@main struct App/,$d' -e 's/private var page=0/private var page=demoPage/' -e 's/private var meter:some/fileprivate var meter:some/' Sources/App.swift > "$out/Film.swift"
 cat film/show/sequence.swift >> "$out/Film.swift"
 opus=$(brew --prefix opus)
 clang++ -std=c++17 -O3 -c Sources/Engine.cpp -o "$out/engine.o"

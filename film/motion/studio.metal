@@ -7,12 +7,12 @@ float3 lightPos(float3 w){
     float3 x=normalize(cross(float3(0,1,0),keyLight));
     return float3(dot(x,w),dot(cross(keyLight,x),w),dot(keyLight,w));
 }
-vertex float4 cast(uint id [[vertex_id]],device V *mesh [[buffer(0)]],device float4x4 *poses [[buffer(1)]]){
+vertex float4 cast(uint id [[vertex_id]],device const V *mesh [[buffer(0)]],device const float4x4 *poses [[buffer(1)]]){
     float4 v=mesh[id].xyzIndex;
     float3 p=lightPos((poses[int(v.w)]*float4(v.xyz,1)).xyz);
     return float4(p.xy/3.85,.5-p.z/9,1);
 }
-vertex Point studio(uint id [[vertex_id]],device V *mesh [[buffer(0)]],device float4x4 *poses [[buffer(1)]],constant float &distance [[buffer(2)]]){
+vertex Point studio(uint id [[vertex_id]],device const V *mesh [[buffer(0)]],device const float4x4 *poses [[buffer(1)]],constant float &distance [[buffer(2)]]){
     V v=mesh[id];float4x4 pose=poses[int(v.xyzIndex.w)];
     float3 p=(pose*float4(v.xyzIndex.xyz,1)).xyz;
     float w=distance-p.z;
@@ -45,11 +45,17 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
     int m=int(q.kind);
     float3 base=q.paint.rgb;
     float rough=q.paint.w;
-    float grain=hash3(floor(q.local*243))-.5;
-    float grit=.018;
-    if(m==1 || m==2)grit=.093;
-    if(m==3 || m==4 || m==5 || m==9)grit=.04;
-    if(m==8 || m==11)grit=.003;
+    // Lock the finish to the moulded surfaces, including moving caps.
+    bool rubber=m==1 || m==2;
+    bool satin=m==3 || m==4 || m==5 || m==9 || m==10;
+    float grain=hash3(floor(q.local*(rubber?104.f:168.f)))-.5;
+    float grit=rubber?.154:satin?.048:.012;
+    if(m==4)rough=.51;
+    if(m==5)rough=.58;
+    if(m==3)rough=.45;
+    if(m==10)rough=.35;
+    if(m==9)rough=.28;
+    if(m==8){rough=.16; base*=.76;}
     if(m==2){
         float2 node=q.local.xy*31;
         node.x+=.5*fract(floor(node.y)*.5)*2;
@@ -58,14 +64,18 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
         n.xy-=uv*ring*1.10;
         base*=1-.36*ring;
     }
-    if(m==1 && length(q.local.xy)<.38){
-        float2 r=q.local.xy;
+    if(m==1){
+        // DualSense exports in XZ with offset pivots. Nintendo caps are in XY.
+        bool ps=q.local.y<-.8;
+        float2 r=ps ? q.local.xz-float2(sign(q.local.x)*.835,-.004):q.local.xy;
         float theta=atan2(r.y,r.x);
-        n.xy+=float2(r.y,-r.x)*.14*sin(theta*106)*smoothstep(.24,.295,length(r));
+        float grooves=sin(theta*84)*smoothstep(.227,.26,length(r));
+        n.xy+=float2(r.y,-r.x)*.55*grooves;
+        base*=.84+.21*grooves;
     }
     float3 micro=float3(grain,hash3(floor(q.local*196)+9)-.5,hash3(floor(q.local*178)-4)-.5);
     n=normalize(n+grit*micro);
-    base*=1+grain*grit*2;
+    base*=1+grain*grit*1.28;
     float3 R=reflect(-V,n);
     float3 p=lightPos(q.pos+N*.005);
     float2 uv=p.xy*float2(.5,-.5)/3.85+.5;
@@ -78,10 +88,16 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
     }
     occ/=13;
     float diffuse=max(0.f,dot(n,keyLight))*(.16+.84*occ);
-    float sky=.144+.087*n.y+.046*n.x;
-    float3 energy=sky*float3(.84,.905,1)+diffuse*float3(1.08,1.033,.984);
-    energy+=max(0.f,dot(n,float3(.82,-.3,.48)))*float3(.33,.33,.385);
-    energy+=max(0.f,dot(n,float3(.52,.69,-.5)))*float3(.38,.56,.93);
+    // Flag the lower right of the key and let a coloured kicker describe
+    // the contour. Less frontal fill keeps the thumb wells and seams dark.
+    float keyWeight=smoothstep(-2.9,1.8,q.pos.y-.33*q.pos.x);
+    float sky=.064+.038*n.y+.018*n.x;
+    float3 energy=sky*float3(.74,.81,1)+diffuse*float3(1.64,1.61,1.59)*(.39+.84*keyWeight);
+    energy+=max(0.f,dot(n,float3(.92,-.22,.22)))*float3(.25,.27,.42);
+    energy+=max(0.f,dot(n,float3(.52,.69,-.5)))*float3(.51,.67,1.16);
+    float3 gel=mix(float3(.19,.49,1),float3(.67,.27,1),smoothstep(-1.f,1.f,q.pos.x));
+    float3 rim=gel*(powr(saturate(abs(n.x)*.93-.25*n.z),2.8f)+.3*powr(saturate(-n.y),3.f));
+    energy+=rim*.67;
     float blur=rough*rough+.033;
     float3 radiance=strip(R,float3(-.76,1.1,.92)-.12*q.pos,.84,.33,blur)*float3(2.5,2.43,2.4)*(.13+.87*occ);
     radiance+=strip(R,float3(.85,.07,.21)-.07*q.pos,.082,.79,blur)*float3(.71,.82,1.18);
@@ -91,11 +107,20 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
     // Narrow soft boxes in front of the soft key put highlights on the moving bevels.
     radiance+=strip(R,float3(.11,.61,.92)-.22*q.pos,.86,.039,blur*.78)*float3(1.86,1.95,2.21);
     radiance+=strip(R,float3(-.82,-.18,.56)-.19*q.pos,.048,.66,blur)*float3(.96,1.34,1.73);
+    // Grazing strip, diffused gradient across the smoked face and edge light.
+    radiance+=strip(R,float3(.82,.17,-.85),.094,.92,blur)*gel*3.9;
+    radiance+=strip(R,float3(-.85,.58,-.18),.045,.97,blur)*float3(1.56,2.04,2.71);
     float edge=powr(saturate(1-dot(V,n)),4.f);
     float spec=m==11 || m==12?.05:m==1?.27:m==2?.29:m==8?2.25:m==14?1.46:m==0?1.25:.73;
     float3 light=base*energy+radiance*(.05+.53*edge)*spec/(.71+5*rough*rough);
     light+=edge*float3(.038,.056,.096)*spec;
-    if(m==8)light+=.29*edge;
+    light+=rim*(rubber?.037:.074)*spec;
+    if(m==8){
+        float reflection=strip(R,float3(-.25,.31,1)-q.pos*.13,.74,.06,.115);
+        light+=.22*edge+.27*reflection;
+    }
+    if(m==5)light*=float3(.91,.92,.98);
+    if(m==11 && base.r<.2)light*=.54;
     if(m==9 || m==15){
         // Smoked cover with a faint second reflection from its inner surface.
         float2 at=q.local.xy-V.xy*.035;
@@ -115,14 +140,14 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
         light+=float3(.0025,.003,.004)*(rib+trace);
         light+=.008*strip(R,float3(-.72,.76,.85)-.14*q.pos,.63,.24,.20);
     }
-    if(m==2) light+=base*.37;
+    if(m==2) light+=base*.10;
     if(m==15) light+=base*.16;
     if(m==9) {
-        light+=base*(.19+.12*n.y)+.043*strip(R,float3(-.1,.58,.83)-.06*q.pos,.84,.13,.32);
+        light+=base*(.093+.08*n.y)+.052*strip(R,float3(-.1,.58,.83)-.06*q.pos,.84,.13,.32);
     }
     if(m==3){
         float k=clamp((q.local.y+2.)*.25,0.f,1.f);
-        light*=float3(1.02,1.13,1.06)*(.89+.24*k);
+        light*=float3(1.02,1.13,1.06)*(.72+.52*k);
     }
     float3 led=float3(s[83],s[84],s[85]);
     if(m==4 || m==5 || m==10){
@@ -137,7 +162,7 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
     if(m==6) light=led*led*(8+5*max(s[12],s[13]));
     if(m==7)light=base.g>.6?float3(.08,1,.22):float3(.67,.81,1);
     // Film shoulder, preserving texture on the white shell and detail in graphite.
-    light=light*(1+.21*light)/(.88+.79*light);
+    light=light*(1+.29*light)/(.88+.75*light);
     return {half4(half3(light),1),half4(half3(N),half(q.pos.z)),half4(m==6 ? half3(led):half3(0),1)};
 }
 constexpr sampler blurSample(coord::normalized,filter::linear,mip_filter::linear,address::clamp_to_zero);
@@ -158,7 +183,7 @@ float3 padShade(float2 pixel,texture2d<float> color,texture2d<float> geom,float3
         float3 r=float3(v*float2(1,-1)/270,hit.w-pos.w);
         sum+=smoothstep(.7,.97,dot(hit.xyz,hit.xyz))*max(0.f,dot(n,normalize(r))-.044)/(1+14*dot(r,r));
     }
-    float shade=exp(-.105*sum);
+    float shade=exp(-.164*sum);
     float3 rgb=powr(max(base.rgb/base.a*shade,0.f),float3(.461));
     return mix(background,rgb,opacity*base.a);
 }

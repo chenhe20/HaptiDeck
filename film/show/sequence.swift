@@ -32,8 +32,8 @@ private var demoPage=0
             func arch(_ from:Float,_ to:Float)->Float {
                 active(from,to) ? sin(.pi*(beat-from)/(to-from)):0
             }
-            let fx=active(10,15.5)
-            let a=Float.pi*(beat-10)*0.91
+            let fx=active(10,14)
+            let a=Float.pi*(beat-10)
             let touch=fx ? cos(a)*0.62:0
             let pos=fx ? sin(a):0
             let down=active(32.25,33.9) || active(34.25,35.9)
@@ -51,7 +51,11 @@ private var demoPage=0
             raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room
             edges.read(key,0,raw.right,Double(f)/60)
             raw.events=edges.drain()
-            pressLog.update(raw,raw,PlayOptions(dj:true,keys:true),remix:true,now:Double(f)/60,nintendo:pad != .sony)
+            // Hide the last scratch hint during the haptic close-up. Keep the
+            // input history in place as the track plays without a DJ gesture.
+            var display=raw
+            display.live = !active(14,16)
+            pressLog.update(display,raw,PlayOptions(dj:true,keys:true),remix:true,now:Double(f)/60,nintendo:pad != .sony)
             r.history=pressLog
             src.withUnsafeBufferPointer {ip in
                 dst.withUnsafeMutableBufferPointer {op in
