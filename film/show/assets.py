@@ -1,7 +1,7 @@
 from PIL import Image,ImageDraw,ImageFont
 from pathlib import Path
 import re
-import subprocess,numpy as np,os
+import numpy as np,os
 # Derive the end card from the public download link in the project README.
 repository=re.search(r'https://(github[.]com/[^/]+/[^/]+)/releases/tag/',Path('README.md').read_text())[1]
 os.chdir('.build/show')
@@ -17,15 +17,13 @@ for i,y,h in [(474,0,1384),(0,1384,2032),(758,3416,1384)]:
     paste(panels,'panel%d'%i,(0,y))
 store('panels',panels)
 ink='#F3F3FF';slate='#C5C4EC'
-pf=subprocess.check_output(['fc-match','-f','%{file}','PingFang SC']).decode()
-def font(size,face=11):
-    return ImageFont.truetype(pf if isinstance(face,int) else '/System/Library/Fonts/'+face,size,index=face if isinstance(face,int) else (1 if face=='HelveticaNeue.ttc' else 0))
+def font(size,face):
+    return ImageFont.truetype('/System/Library/Fonts/'+face,size,index=int(face=='HelveticaNeue.ttc'))
 labels=Image.new('RGBA',(2160,3600))
 d=ImageDraw.Draw(labels)
-def center(x,y,txt,size,col=ink,face=11):
+def center(x,y,txt,size,col,face):
     f=font(size,face);l,t,r,b=d.textbbox((0,0),txt,font=f)
     d.text((round(x-(r+l)/2),round(y-(b+t)/2)),txt,col,font=f)
-center(1080,200,'触碰音乐',202,ink,11)
 center(1080,1124,'HaptiDeck',275,ink,'HelveticaNeue.ttc')
 center(1080,1825,repository,85,'#ABA9FF','HelveticaNeue.ttc')
 clear=(0,0,0,0)
@@ -42,7 +40,6 @@ for sign in (-1,1):
     d.line((1307+sign*33,1334,1307+sign*50,1304),slate,7)
     dot(1307+sign*50,1304,3,slate)
     dot(1307+sign*34,1363,7)
-center(1080,2290,'任意一首歌',103,ink,11)
 # Cursor tip at (940, 2480). Kept sharp on top of the transport.
 arrow=[(940+u,2480+v) for u,v in [(0,0),(15,131),(47,100),(76,156),(101,142),(70,88),(115,83)]]
 d.polygon(arrow,ink)

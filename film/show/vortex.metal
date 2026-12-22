@@ -10,18 +10,18 @@ float rect(float2 p,float2 r,float corner){
 float glow(float d,float size){return exp(-d*d/(size*size));}
 float arc(float r,float radius,float w){return aa(abs(r-radius)-w);}
 constant float3 ink=float3(.09,.075,.155);
-// A generic desktop player occupies the panel's place for the first beat.
+// Keep playback visible through the first controller gesture.
 // Its playhead, rotating record and button share the track's downbeat at f=0.
 float triangleIcon(float2 v,float size){
     return aa(max(-v.x-.63*size,abs(v.y)*.88+.5*v.x-.52*size));
 }
-float3 transport(float3 bg,float2 p,float f,float alpha,texture2d<float> type){
+float3 transport(float3 bg,float2 p,float f,float alpha,bool portrait,constant float *s,texture2d<float> type){
     float enter=smoothstep(-18.f,-7.f,f);
     float down=glow(f+1.,2.5);
     float play=smoothstep(-1.f,1.f,f);
     float elapsed=max(f,0.f);
-    float2 v=(p-float2(0,100*(1-enter)-115*(1-alpha)))/(.74+.26*enter+.025*glow(f+7,3.6));
-    float box=rect(v,float2(776,432),89);
+    float2 v=(p-float2(0,42*(1-enter)-76*(1-alpha)))/(.94+.06*enter+.025*glow(f+7,3.6));
+    float box=rect(v,float2(776,portrait?550:432),89);
     float3 c=mix(bg,float3(.35,.29,1),.22*glow(box,117)*alpha);
     if(box>2)return c;
     float3 sky=float3(.35,.79,1),pink=float3(.99,.23,.72);
@@ -30,7 +30,7 @@ float3 transport(float3 bg,float2 p,float f,float alpha,texture2d<float> type){
     win+=float3(.069,.023,.085)*glow(length(v-float2(720,343)),340);
     win+=.29*glow(box,3.5);
     // Record sleeve, with an iridescent pressed disc and a cut-out note.
-    float2 record=v+float2(411,0);
+    float2 record=portrait ? (v+float2(396,178))/.91 : v+float2(411,0);
     float sleeve=rect(record,float2(309),48);
     if(sleeve<1){
         float a=atan2(record.y,record.x),r=length(record);
@@ -49,16 +49,26 @@ float3 transport(float3 bg,float2 p,float f,float alpha,texture2d<float> type){
         art=mix(art,float3(1),mark);
         win=mix(win,art,aa(sleeve));
     }
+    // Mirror the live bands around a spine in place of track metadata.
     float2 b=v-float2(309,0);
-    if(abs(b.y+177)<82 && abs(b.x)<355)
-        win=over(win,type.sample(px,b+float2(1080,2467)));
-    float2 rail=b-float2(0,-14);
+    float2 barsAt=b+float2(0,portrait ? 235:177);
+    if(abs(barsAt.y)<134 && abs(barsAt.x)<308){
+        int rib=clamp(int(round(barsAt.x/20)), -15,15);
+        float band=s[16+int(round((rib+15)*55.f/30))];
+        float height=8+smoothstep(0.f,6.f,16.f-abs(float(rib)))*
+            (26+16*sin(1.61*rib+.4)+11*cos(.51*rib)+play*(65*band+13*sin(.83*rib-.28*f)));
+        float line=aa(rect(barsAt-float2(rib*20,0),float2(5.9,max(8.f,height)),5.9));
+        float3 tone=mix(sky,float3(.81,.60,1),saturate(barsAt.x/600+.5));
+        win=mix(win,tone,.32*aa(abs(barsAt.y)-2.5));
+        win=mix(win,mix(tone,float3(1),.21),line);
+    }
+    float2 rail=b-float2(0,portrait ? -47:-14);
     float x=-301+elapsed*4.2;
     win=mix(win,float3(.36,.34,.52),aa(rect(rail,float2(301,6),6)));
     win=mix(win,sky,aa(rect(rail,float2(301,6),6))*aa(rail.x-x));
     win=mix(win,float3(1),aa(length(rail-float2(x,0))-13));
-    float2 button=b-float2(0,177);
-    float2 side=float2(abs(button.x)-238,button.y);
+    float2 button=portrait ? (v-float2(0,291))/1.30:b-float2(0,177);
+    float2 side=float2(abs(button.x)-(portrait?283:238),button.y);
     float skip=max(triangleIcon(side,37),aa(rect(side-float2(39,0),float2(5,33),4)));
     win=mix(win,float3(.92,.93,1),skip);
     float radius=length(button);
@@ -66,8 +76,8 @@ float3 transport(float3 bg,float2 p,float f,float alpha,texture2d<float> type){
     win=mix(win,float3(.96,.97,1),aa(radius-(114-15*down)));
     float bars=aa(rect(float2(abs(button.x)-22,button.y),float2(12,42),4));
     win=mix(win,ink,mix(triangleIcon(button-float2(1,0),55),bars,play));
-    win+=sky*(1-smoothstep(0.,18.,elapsed))*play*arc(radius,111+elapsed*10,4);
-    float2 cursor=button-float2(23,25)-float2(186,106)*(1-smoothstep(-16.f,-2.f,f));
+    win+=sky*(1-smoothstep(0.,16.,elapsed))*play*arc(radius,111+elapsed*3.6,4);
+    float2 cursor=(button-float2(21,19)-float2(164,41)*(1-smoothstep(-16.f,-2.f,f)))/.78;
     if(all(cursor>float2(-13)) && all(cursor<float2(145,173)))
         win=over(win,type.sample(px,cursor+float2(940,2480)),1-smoothstep(1.f,9.f,f));
     return mix(c,win,alpha*aa(box));
@@ -82,7 +92,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float2 canvasCenter=portrait ? float2(1080,1920):float2(1920,1080);
     bool dual=f<474,joy=f>=474 && f<758;
     float start=smoothstep(-1.f,2.f,f);
-    float player=1-smoothstep(19.f,28.f,f);
+    float dismiss=portrait ? 73.f:61.f;
+    float player=1-smoothstep(dismiss,dismiss+10,f);
     float beat=max(f,0.f)*152/3600;
     uint pressed=uint(s[80]);
     float pitch=s[81],room=s[82];
@@ -91,7 +102,6 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float3 hue=lamp/max(.02,power);
 
     float lift=smoothstep(35.f,62.f,f);
-    float title=1-smoothstep(29.f,48.f,f);
     bool loopSection=f>=758 && beat<36.2;
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
     float tick=fract(beat),sub=fract(4*beat);
@@ -100,10 +110,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float live=1-outro;
     float kick=s[96]*live,hit=s[97]*live,side=s[99]*live;
     float trip=s[104],echo=s[105],jump=s[106],loop=s[107];
-    float2 center=float2(2720,mix(1126.f,947.f,lift));
-    if(portrait)center=float2(1080,mix(1190.f,1040.f,lift));
-    float zoom=dual ? .985+.13*lift+.04*shock : 1.215;
-    if(portrait)zoom=dual ? 1.04+.093*lift+.04*shock:1.12;
+    float2 center=float2(2720,mix(987.f,947.f,lift));
+    if(portrait)center=float2(1080,mix(978.f,1040.f,lift));
+    float zoom=dual ? 1.08+.035*lift+.04*shock : 1.215;
+    if(portrait)zoom=dual ? 1.087+.046*lift+.04*shock:1.12;
     // Punch in on the controller alone. The UI and the spectrum stay locked.
     float closeup=smoothstep(320.f,336.f,f)*(1-smoothstep(368.f,385.f,f));
     zoom+=closeup*(portrait?.066:.12);
@@ -200,12 +210,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         c=mix(c,front,energy*crowd*.86);
         c+=.23*energy*tint*crowd;
 
-        {
-            // Protect the opening title and live spectrum from passing crests.
-            float top=title*glow((p.y-282)/205.,1.);
-            float bottom=glow((p.y-1910)/154.,1.);
-            c=mix(c,float3(.055,.038,.14),.57*max(top,bottom));
-        }
+        float scopeY=portrait ? mix(1775.f,1920.f,1-player):1902.f;
+        c=mix(c,float3(.055,.038,.14),.57*glow((p.y-scopeY)/154.,1.));
         float2 local=(p-center)/zoom+float2(1024,720);
         bool left=local.x<1024;
         float age=left?s[14]:s[15];
@@ -335,16 +341,12 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             float2 tip=origin-float2(0,126+10*pull);
             c=mix(c,mix(purple,aqua,pull),aa(abs(tip.y+.81*abs(tip.x))-6)*aa(abs(tip.x)-35));
         }
-        if(title>0){
-            float2 label=p-float2(center.x-1080,(portrait ? 164:94)-40*(1-title));
-            if(label.y>0 && label.y<400)c=mix(c,float3(.969,.958,1),type.sample(px,label).a*title*opacity);
-        }
         // A real SwiftUI panel with its native waveform, phase and filter strip.
         float scale=portrait ? 1.19:(dual?.922:1.f);
         float2 size=float2(1392,portrait ? 982:(dual?2032:1384));
         float2 x=(p-(portrait ? float2(1080,2755):float2(931,1080)))/scale;
         float box=rect(x,.5*size,76);
-        float reveal=smoothstep(27.f,36.f,f);
+        float reveal=smoothstep(dismiss+9,dismiss+17,f);
         if(box<380 && reveal>0){
             float sd=rect(x-float2(0,68),.5*size,76);
             c=mix(c,ink,(.152*glow(max(sd,0.f),124)+.088*glow(max(box,0.f),22))*opacity*reveal);
@@ -359,8 +361,11 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                 c=over(c,panel,opacity*aa(box)*reveal);
             }
         }
-        if(player>0)c=transport(c,x*(portrait?.91:1.17),f,player,type);
-        float2 spec=p-float2(center.x,portrait ? 1920:1902);
+        if(player>0){
+            float2 playerPoint=portrait ? (p-float2(1080,2565))/1.11:x*1.07;
+            c=transport(c,playerPoint,f,player,portrait,s,type);
+        }
+        float2 spec=p-float2(center.x,scopeY);
         if(abs(spec.x)<784 && abs(spec.y)<178){
             int idx=clamp(int(abs(spec.x)/14),0,55);
             float value=s[16+idx]*start;

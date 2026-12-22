@@ -1,12 +1,12 @@
-# HaptiDeck · 触碰音乐
+# HaptiDeck 宣传片
 
 [4K 60 fps 成片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4) · [无声版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K-Silent.mp4) · [三个 Blender 场景](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-Blender.zip)
 
 | 时间 | 手柄动作 | 声音与画面 |
 | --- | --- | --- |
 | 0–0.30 秒 | 打开播放器 | 播放器与 DualSense 同屏，光标移到播放键 |
-| 0.30–1.09 秒 | 开始播放 | 波形和灯条亮起，握把向外发出冲击波，切入 HaptiDeck 面板 |
-| 1.09–2.67 秒 | DualSense · △、○ | 三连切片把背景分成三段，长回声带出同心波纹 |
+| 0.30–1.09 秒 | 开始播放 | 播放器频谱随音乐跳动，灯条亮起，握把向外发出冲击波 |
+| 1.09–2.67 秒 | DualSense · △、○ | 三连切片时播放器仍在画面中，随后切入 HaptiDeck 面板，长回声带出同心波纹 |
 | 2.67–4.25 秒 | R2 | 按压升调，松开复原 |
 | 4.25–5.83 秒 | 触摸板 | 往返搓碟，漩涡反转 |
 | 5.83–6.62 秒 | DualSense 双握把 | 左、右、双侧冲击和回弹，光圈沿握把轮廓向外扩散 |
@@ -15,7 +15,7 @@
 | 12.93–17.67 秒 | Switch Pro · R、右摇杆 | 四分之一拍循环、低通扫频与释放 |
 | 17.67–20 秒 | 片尾 | 平台图标和手柄名称，仓库地址取自项目 README |
 
-开场是通用播放器动画。原创配乐为 152 BPM、48 kHz 立体声。Swift 写入模拟输入，调用应用的混音引擎、触感分析和灯效算法。每拍的实际低频和瞬态强度驱动波纹位移及回弹。波形和按键序列来自 Mac 面板，灯条辉光根据可见的发光区域合成。握把特写按两拍编排四次冲击，分析出的左右震动强度调节冲击幅度。光圈、残影及放大的位移为影片特效。
+开场的通用播放器从第一帧开始显示，横版保留约 1.48 秒，竖版保留约 1.68 秒。原创配乐为 152 BPM、48 kHz 立体声。Swift 写入模拟输入，调用应用的混音引擎、触感分析和灯效算法。每拍的实际低频和瞬态强度驱动波纹位移及回弹。波形和按键序列来自 Mac 面板，灯条辉光根据可见的发光区域合成。握把特写按两拍编排四次冲击，分析出的左右震动强度调节冲击幅度。光圈、残影及放大的位移为影片特效。
 
 ![Switch Pro 片段](../../docs/switch-pro.jpg)
 
@@ -38,7 +38,7 @@ Switch Pro 的 R 键、右摇杆和壳体独立绑定。Blender 和 Metal 使用
 
 ## 在 Mac 上重建
 
-需要 Blender 5.3、Swift、Metal、Opus、ffmpeg、fontconfig、Python 3、NumPy、Pillow 和系统字体。将 v0.10.0 的 Undertone-DualSense.blend 放至 .build/ds，或依照原版建模记录生成。使用登录的桌面会话，在仓库根目录执行。
+需要 Blender 5.3、Swift、Metal、Opus、ffmpeg、Python 3、NumPy、Pillow 和系统字体。将 v0.10.0 的 Undertone-DualSense.blend 放至 .build/ds，或依照原版建模记录生成。使用登录的桌面会话，在仓库根目录执行。
 
 ```sh
 mkdir -p .build/show

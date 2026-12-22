@@ -1,12 +1,12 @@
 # HaptiDeck
 
-**触碰音乐**　·　[github.com/chenhe20/HaptiDeck](https://github.com/chenhe20/HaptiDeck)
+[github.com/chenhe20/HaptiDeck](https://github.com/chenhe20/HaptiDeck)
 
 [MIT 开源](LICENSE) · [第三方许可与模型署名](THIRD_PARTY.md)
 
 **让手柄跟着音乐震动。** 底鼓产生短促冲击，808 滑音改变左右握把的重心。连接手柄后照常放歌，也可以用摇杆滑音、肩键切片、触摸板搓碟。
 
-[下载 v0.11.1 测试版](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.11.1)　·　[触碰音乐 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4)　·　[无声版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K-Silent.mp4)　·　[更新记录](CHANGELOG.md)
+[下载 v0.11.1 测试版](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.11.1)　·　[宣传片 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4)　·　[无声版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K-Silent.mp4)　·　[更新记录](CHANGELOG.md)
 
 [![HaptiDeck · 音乐触感演示](docs/motion.jpg)](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4)
 

@@ -3,7 +3,7 @@
 ## 未发布
 
 - Mac 波形面板改用 8 点小圆角和纯色底，移除描边。
-- 宣传片从播放器点播开始，加入 DualSense 双握把震动特写，保留深色光场，片尾显示平台图标和手柄名称。
+- 宣传片从播放器点播开始，用动态频谱代替歌名，加入 DualSense 双握把震动特写，保留深色光场，片尾显示平台图标和手柄名称。
 
 ## [0.11.1](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.11.1) · 2026-12-22 · Build 18
 
@@ -16,7 +16,7 @@
 - Undertone 更名为 HaptiDeck。应用标识保持不变。Windows 和 Android 同步更名。
 - Mac 使用石墨底色、冰蓝开关、蓝紫波形。菜单栏图标区分暂停、等待和连接。鼠标操作隐藏焦点框，Tab 键保留焦点指示。
 - DualSense、Switch Pro、Joy-Con 可在 Mac 显示最近六次按键和演奏效果。Switch 2 Pro 仍限实验性触感。
-- [触碰音乐](film/show/README.md) 更新 Switch Pro 外壳、肩键、摇杆与材质，加入实时按键提示和开源片尾。
+- [宣传片](film/show/README.md) 更新 Switch Pro 外壳、肩键、摇杆与材质，加入实时按键提示和开源片尾。
 
 ## [0.10.1](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.10.1) · 2026-12-22 · Build 16
 
