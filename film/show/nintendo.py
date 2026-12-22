@@ -311,8 +311,7 @@ def cross(x,y,z):
     for i in range(4):
         angle=i*pi/2
         solid('Direction',[(x+.275*cos(angle)+.034*cos(angle+2*pi*j/3),y+.275*sin(angle)+.034*sin(angle+2*pi*j/3)) for j in range(3)],z+.139,.005,silver,.001)
-def branding():
-    x=0;y=1.38;z=.555
+def branding(logo=logo,tint=tint,z=.555,y=1.38):
     for a in [-1,1]:
         # Curved split emblem.
         outline=[(.02,.21),(.096,.21)]+[(.095+.115*cos(u),.095+.115*sin(u)) for u in np.linspace(pi/2,0,12)]
@@ -321,8 +320,52 @@ def branding():
         if a<0:
             solid('Counter',[(a*(.019+u*.741),y+v*.803) for u,v in shape],z+.004,.004,tint,.001)
         cyl('Dot',(.108*a,y+(.077 if a<0 else -.022),z+.009),.039,.005,logo if a<0 else tint,.001)
-    label('N I N T E N D O',(0,1.032,z),.088,logo,1.162)
-    label('SWITCH',(0,.937,z),.149,logo,1.08)
+    label('N I N T E N D O',(0,y-.348,z),.088,logo,1.162)
+    label('SWITCH',(0,y-.443,z),.149,logo,1.08)
+def joyGrip():
+    global root
+    root=null('Joy-Con Grip')
+    # Detachable yoke. The two vertical channels are spaced for the existing rails.
+    face=polymer('Grip fascia',(.021,.023,.028),.49,180)
+    printMat=polymer('Grip marking',(.36,.39,.43),.48)
+    box('Grip spine',(0,0,-.16),(2.01,3.834,.744),black,.093)
+    box('Grip face',(0,0,.196),(1.99,3.821,.083),face,.034)
+    box('Back crossbar',(0,.29,-.541),(4.25,1.78,.51),black,.236)
+    # Each ring follows the palm from the narrow shoulder into the flared heel.
+    # height, horizontal centre, half-width, depth centre, half-depth
+    sections=[
+        (1.54,1.77,.03,-.50,.045),(1.53,1.78,.32,-.51,.16),
+        (1.42,1.86,.55,-.54,.25),(1.21,1.91,.66,-.57,.31),
+        (.91,1.94,.75,-.60,.37),(.55,1.97,.80,-.64,.43),
+        (.16,1.98,.865,-.66,.51),(-.33,2.02,.89,-.69,.59),
+        (-.94,2.10,.88,-.76,.63),(-1.38,2.21,.80,-.84,.62),
+        (-1.72,2.30,.694,-.90,.57),(-1.94,2.38,.58,-.94,.49),
+        (-2.10,2.44,.414,-.98,.37),(-2.17,2.49,.26,-.99,.24),
+        (-2.195,2.49,.12,-.99,.11),(-2.20,2.49,.025,-.99,.025)]
+    for sign in (-1,1):
+        box('Grip slide',(.952*sign,0,-.012),(.136,3.775,.45),well,.034)
+        box('Guide lip',(.983*sign,0,.198),(.041,3.77,.065),rim,.014)
+        box('Indicator recess',(.861*sign,0,.237),(.082,.589,.009),well,.004)
+        for j in range(4):
+            cyl('Light pipe',(.861*sign,.201-.134*j,.244),.029,.012,green if j==0 else rim,.003)
+        vertices=[];faces=[];N=48
+        for j,(y,cx,w,cz,d) in enumerate(sections):
+            for i in range(N):
+                t=2*pi*i/N
+                x=math.copysign(abs(cos(t))**.82,cos(t))
+                z=math.copysign(abs(sin(t))**.82,sin(t))
+                vertices.append((sign*(cx+w*x),y,cz+d*z+.053*x))
+                if j:
+                    k=j*N+i;l=j*N+(i+1)%N
+                    faceLoop=(k-N,l-N,l,k)
+                    faces.append(faceLoop if sign==1 else faceLoop[::-1])
+        faces.extend([tuple(range(N))[::-sign],tuple(range(len(vertices)-N,len(vertices)))[::sign]])
+        mesh('Grip palm',vertices,faces,grip,2)
+        # Fine mould split on the outward edge.
+        curve('Palm parting line',[(sign*(cx+w),y,cz+.053) for y,cx,w,cz,d in sections[2:-2]],.008,well)
+    branding(printMat,face,.245,.28)
+    root=None
+
 def pro():
     global root
     root=null('Pro Controller')
@@ -353,6 +396,11 @@ gloss=polymer('Optical window',(.004,.006,.012),.11)
 dark=well
 if joy:
     hands=[joybody(i) for i in [-1,1]]
+    if os.getenv('GRIP')=='1':
+        joyGrip()
+        for hand,side in zip(hands,(-1,1)):
+            hand.location=(side*1.624,0,0)
+            hand.rotation_euler=(0,0,0)
 else:
     hand,right=pro()
 def aim(q,target):q.rotation_euler=(Vector(target)-q.location).to_track_quat('-Z','Y').to_euler()

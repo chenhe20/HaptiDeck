@@ -113,6 +113,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     bool joy=edit ? s[113]==1:f>=474 && f<758;
     bool groove=extended && s[126]>.5;
     bool punch=groove && s[127]>0;
+    bool mounted=punch && joy && f>=858 && f<995;
     float macro=groove ? smoothstep(57.f,74.f,f)*(1.-smoothstep(116.f,135.f,f)):edit ? smoothstep(38.f,53.f,f)*(1-smoothstep(108.f,121.f,f)):0.;
     float finale=extended ? smoothstep(982.f,995.f,f):edit ? smoothstep(648.f,663.f,f):0.;
     float start=smoothstep(-1.f,2.f,f);
@@ -163,6 +164,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                 .82*smoothstep(706.f,726.f,f)*(1.-smoothstep(751.f,780.f,f));
             zoom+=(groove ? .075:alternate ? .122:.24)*detail;
             center+=(alternate && f>=(groove ? 700:758) ? float2(61,74):float2(groove ? 5:alternate ? -70:-234,121))*detail;
+        }
+        if(mounted){
+            zoom=(portrait ? 1.16:1.14)+.032*shock;
+            if(!portrait)center.x+=38*(1-finale);
         }
         zoom+=.046*finale;
     }
@@ -465,10 +470,21 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         if(extended ? (f>=858 && f<990):edit ? (f>=564 && f<663):(beat>36.2 && beat<41.95)){
             float2 origin=local-float2(s[78],s[79]);
             float r=length(origin);
-            c=mix(c,aqua,.52*pull*glow(r-92,28));
-            c=mix(c,mix(purple,aqua,pull),arc(r,95,6));
-            float2 tip=origin-float2(0,126+10*pull);
-            c=mix(c,mix(purple,aqua,pull),aa(abs(tip.y+.81*abs(tip.x))-6)*aa(abs(tip.x)-35));
+            if(mounted){
+                // Follow the smaller moving cap until the filter opens.
+                float amount=smoothstep(0.f,.20f,pull);
+                float3 ray=mix(aqua,float3(.84,.89,1.),1.-pull);
+                float u=fract(beat);
+                c+=ray*amount*(.37*glow(r-88,23)+.68*arc(r,91,5));
+                c+=ray*(1.-u)*amount*.54*arc(r,96+97*u,3);
+                float2 tip=origin-float2(0,106+23*pull);
+                c=mix(c,ray,amount*aa(abs(tip.y+.74*abs(tip.x))-5)*aa(abs(tip.x)-27));
+            }else{
+                c=mix(c,aqua,.52*pull*glow(r-92,28));
+                c=mix(c,mix(purple,aqua,pull),arc(r,95,6));
+                float2 tip=origin-float2(0,126+10*pull);
+                c=mix(c,mix(purple,aqua,pull),aa(abs(tip.y+.81*abs(tip.x))-6)*aa(abs(tip.x)-35));
+            }
         }
         // A real SwiftUI panel with its native waveform, phase and filter strip.
         float scale=portrait ? 1.19:(dual?.922:1.f);
@@ -482,6 +498,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         float box=rect(x,.5*size,76);
         float reveal=smoothstep(dismiss+9,dismiss+17,f);
         if(edit)reveal=smoothstep(37.f,48.f,f)*(1-finale);
+        if(mounted)reveal*=1.-smoothstep(977.f,984.f,f);
         if(box<380 && reveal>0){
             float sd=rect(x-float2(0,68),.5*size,76);
             c=mix(c,ink,(.152*glow(max(sd,0.f),124)+.088*glow(max(box,0.f),22))*opacity*reveal);

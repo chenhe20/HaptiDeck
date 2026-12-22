@@ -55,3 +55,9 @@ R 键只循环一次。Joy-Con 方向键上、右依次升八度和五度。Swit
 | 11.05–11.45 秒 | Switch Pro R | 四分之一拍循环四次，松开恢复原曲 |
 
 波形上的高亮和手柄光环从实际按下帧开始计时。第 14.6 秒起沿用 Groove 的音频。
+
+## Grip · 20 秒
+
+运行 `GRIP=1 bash film/encore/groove.sh` 生成 `.build/grip/HaptiDeck-Grip-9x16.mp4` 与 `.build/grip/HaptiDeck-Grip-4K.mp4`。加 `PREVIEW=1` 检查切换前后的八帧。
+
+15.70–16.88 秒，Joy-Con 装入握把，右摇杆接续 Switch Pro 的低通动作。红蓝手柄与握把共用一个运动轴，右摇杆的倾角和光圈位置由低通参数与模型坐标驱动。第 1013 帧（从 0 开始）切回 DualSense。音乐、总时长和片尾沿用 Punch。

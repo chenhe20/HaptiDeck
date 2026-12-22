@@ -39,4 +39,7 @@ else:
 s[568:995,8:10]=0
 s[568:995,9]=((7/12 if punch else .50)*np.sin(np.pi*progress(30.5,32))**2)[568:995]
 s[858:990,5]=np.fromfile(Path('.build/show/original.bin'),'<f4').reshape(1200,16)[858:990,5]
+if punch and os.getenv('GRIP')=='1':
+    # Hand the same right-stick sweep to the mounted pair on beat 39.
+    s[at(39):995,0]=1
 s.tofile(score)

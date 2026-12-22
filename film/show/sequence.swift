@@ -62,7 +62,7 @@ private var demoPage=0
             let level:Float
             if punch {
                 if key==PadKey.triangle.mask || key==PadKey.r1.mask {level=0.29}
-                else if pad == .joy {level=0.265}
+                else if pad == .joy && f<858 {level=0.265}
                 else if pad == .classic && f<858 {level=0.19}
                 else {level=amount}
             } else if groove {

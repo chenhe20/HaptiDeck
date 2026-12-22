@@ -77,6 +77,12 @@ if K=='Joy-Con':
         for name in names:O[name].parent=actuator
         joyKeys.append(actuator)
     roots=hands+joyKeys
+    grip=O.get('Joy-Con Grip')
+    if grip:
+        carrier=empty('Grip motion')
+        for q in hands+[grip]:q.parent=carrier
+        thumb=O['Gimbal.001']
+        roots.extend([carrier,grip,thumb])
 elif K=='DualSense':
     root=empty('Touch deck · inertia')
     for q in list(s.objects):
@@ -173,9 +179,25 @@ for f in range(start,stop):
     amp=max(row[12:14]);shock=(l+r)*.62
     t=(f-start)/60
     if K=='Joy-Con':
+        mounted=grip and encore and 858<=f<995 and cues[f,0]==1
+        if grip:
+            # Park the grip outside the camera and shadow volumes during split play.
+            grip.location.z=0 if mounted else -50
+            carrier.location=(0,0,0);carrier.rotation_euler=(0,0,0)
+            thumb.rotation_euler.x=0
+        if mounted:
+            pull=row[7]
+            u=ramp(1-pull)
+            carrier.rotation_euler=(-.175+.20*u+.077*shock,.26-.47*u,.065-.127*u+.039*(r-l))
+            carrier.location=(.05*sin(t*3),.05+.12*shock,-.19+.27*pull+.19*shock)
+            thumb.rotation_euler.x=.57*pull
         # Separate spin axes expose the recessed rails. Each side receives
         # only its own motor envelope, including the inertial return stroke.
         for j,q in enumerate(hands):
+            if mounted:
+                q.rotation_euler=(0,0,0)
+                q.location=((2*j-1)*1.624,0,0)
+                continue
             side=2*j-1;beat=osc[j][f];u=t*2.1+j*.80
             entry=1-ramp(t/.45);release=ramp((t-4.12)/.62)
             yaw=side*(.25+.49*cos(u)+.46*entry-.73*release+.25*beat)
@@ -248,6 +270,8 @@ for f in range(start,stop):
     matrices.append(np.asarray([a.matrix_world for a in objs],dtype='<f4').transpose(0,2,1).copy())
     if K=='Joy-Con':
         points=[project(q,(0,-.81,.25)) for q in hands]
+        if mounted:
+            points.extend([project(O['Gimbal'],(0,0,.319)),project(thumb,(0,0,.319))])
         cap=project(joyKeys[2],(.255,-.101,.38)) if key==32 else project(joyKeys[0],(-.038,.192,.38))
         targets.append(cap+project(joyKeys[1],(.328,.956,.38)))
     elif K=='DualSense':
