@@ -2,17 +2,19 @@
 
 **让手柄跟着音乐震动。** 底鼓产生短促冲击，808 滑音改变左右握把的重心。连接手柄后照常放歌，也可以用摇杆滑音、肩键切片、触摸板搓碟。
 
-[下载 v0.9.0 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.9.0)　·　[20 秒短片](https://github.com/chenhe20/undertone/releases/download/v0.9.0/Undertone.mp4)　·　[更新记录](CHANGELOG.md)
+[下载 v0.10.0 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.10.0)　·　[20 秒短片](https://github.com/chenhe20/undertone/releases/download/v0.10.0/Undertone-DualSense.mp4)　·　[更新记录](CHANGELOG.md)
 
-[![Undertone · 音乐触感演示](docs/cover.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.9.0/Undertone.mp4)
+[![Undertone · 音乐触感演示](docs/dualsense.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.10.0/Undertone-DualSense.mp4)
+
+[Switch Pro 与 Joy-Con 配对和按键](docs/nintendo.md)　·　[Blender 模型与实拍参照](film/dualsense/SOURCES.md)
 
 ## 选择平台
 
 | 平台 | 系统播放时 | 手柄交互 | 安装 |
 | --- | --- | --- | --- |
-| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch 2 Pro 触感为实验功能 | 解压后打开 Undertone.app，点击菜单栏波形图标，允许系统音频录制。仅本地签名，未公证 |
-| Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 Undertone.exe。关窗后在托盘右键暂停或退出。未签名 |
-| Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统提供的手柄震动，实验性 DualSense USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
+| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch Pro 和 Joy-Con 支持 HD 震动及 DJ，Switch 2 Pro 保留实验性触感 | 解压后打开 Undertone.app，点击菜单栏波形图标，允许系统音频录制。仅本地签名，未公证 |
+| Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 Undertone.exe。关窗后在托盘右键暂停或退出。未签名 |
+| Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统提供的手柄震动，实验性 DualSense / Switch Pro USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
 
 **Windows 和 Android 的系统采集只驱动触感。** 改变音乐请使用应用内播放。Windows 可直接打开包内的 Beat.wav，支持 96 MB 以内 WAV。Android 选择 32 MB 以内的双声道 PCM16 WAV，采样率 16–96 kHz。播放会循环，停止后才能切回系统声音。
 
@@ -21,10 +23,11 @@
 | 型号 | macOS | Windows | Android |
 | --- | --- | --- | --- |
 | DualSense | 关机后按住 Create + PS，快闪后在蓝牙设置配对。已有人手确认无线短脉冲和系统混音 | 先在系统蓝牙里配对或接 USB。SDL3 增强报告和兼容震动路径待实机验证 | 蓝牙取决于系统是否暴露手柄振动器。USB OTG 接入后在开启前授权。HID 接口被占用时回退到系统振动器 |
-| Switch Pro | 未接入 | SDL3 识别且提供震动时可用，未实测 | 依赖系统手柄振动器，未实测 |
+| Switch Pro | 蓝牙 HID、独立左右 HD 震动、系统混音 | SDL3 HIDAPI、兼容震动、本地混音 | 蓝牙系统振动器，实验性 USB OTG |
+| Joy-Con L / R | 单只或双只，蓝牙自动分左右、断开后合并 | 单只或双只，独立输出和按键合并 | 各自的系统振动器，单只折叠或双只分声道 |
 | Switch 2 Pro | 选择型号后长按 SYNC，临时 BLE 会话，未实测 | 无专用协议，兼容性未确认 | 无专用协议，兼容性未确认 |
 
-Windows 与 Android 将波形转换成马达强度。Windows 使用第一个能打开的 SDL 手柄。Android 优先已授权且可写的 USB DualSense，再找系统可震动的手柄。手机回退默认关闭，界面显示实际选择的输出。三端未做同一硬件上的延迟对比。
+**初代 Switch Pro 和 Joy-Con 暂未实机验收。** Windows 使用第一个能打开的 SDL 手柄，若为 Joy-Con 则额外查找另一侧。Android 优先已授权且可写的 USB 手柄，再找系统可震动的手柄。手机回退默认关闭，界面显示实际选择的输出。三端未做同一硬件上的延迟对比。
 
 ## 演奏
 
@@ -57,6 +60,6 @@ Android 只在应用前台接收按键，键位和模拟轴取决于系统映射
 | Android | JDK 21、SDK 36、NDK 29.0.14206865、CMake 4.1.2 | `cd android && ./gradlew assembleDebug`，输出 build/outputs/apk/debug |
 | 共享引擎 | C++17、zlib | `c++ -std=c++17 -O2 portable/check.cpp Sources/Engine.cpp -lz -o /tmp/ut-check && /tmp/ut-check` |
 
-版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.9.0`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在私有 GitHub Release，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
+版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.10.0`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在私有 GitHub Release，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
 
-[技术调研](docs/research.md) · [WaveBird 许可](WaveBird-LICENSE.txt) · [宣传片制作](film/README.md) · [SDL](https://github.com/libsdl-org/SDL) 和 [Opus](https://opus-codec.org/) 许可随各自安装包分发。
+[技术调研](docs/research.md) · [WaveBird 许可](WaveBird-LICENSE.txt) · [DualSense 宣传片](film/dualsense/SOURCES.md) · [初版概念片](film/README.md) · [SDL](https://github.com/libsdl-org/SDL) 和 [Opus](https://opus-codec.org/) 许可随各自安装包分发。

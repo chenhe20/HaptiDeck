@@ -2,7 +2,12 @@
 from PIL import Image,ImageDraw,ImageFont,ImageFilter,ImageChops
 from functools import lru_cache
 import os,sys,numpy as np,subprocess,math
-P='.build/film/'
+original='.build/film/'
+ds='--dualsense' in sys.argv
+if ds:sys.argv.remove('--dualsense')
+P='.build/ds/' if ds else original
+def renderpath(f):
+    return P+('final%03d.png'%f if ds and f>=340 else 'f%03d.png'%f)
 W,H=1280,720
 ink='#0b0d17';purple='#5f54df'
 @lru_cache(None)
@@ -51,7 +56,7 @@ def stamp(d,f):
 @lru_cache(None)
 def music():
     import wave
-    with wave.open(P+'music.wav','rb') as fp:
+    with wave.open(original+'music.wav','rb') as fp:
         return np.frombuffer(fp.readframes(fp.getnframes()),dtype='<i2').reshape((-1,2)).astype(float)/32768
 def panel(f):
     ui=Image.open('docs/mac.png').convert('RGBA')
@@ -95,6 +100,9 @@ def scene(f):
         t=min(1,(f-420)/12);y=337+22*(1-t)**3
         mark(d,324,y+1,53,ink,f)
         text(d,(414,y-73),'Undertone',116,ink,1,tracking=-4)
+        if ds:
+            text(d,(640,654),'PS5 Controller  /  Taohid Animation  /  adapted from Sketchfab  /  CC BY 4.0',16,'#505262',0,'mm')
+            text(d,(640,679),'creativecommons.org/licenses/by/4.0',14,'#505262',0,'mm')
         if f>428:text(d,(640,451),'macOS     /     Windows     /     Android',27,'#44495c',0,'mm')
     else:
         im=paper('#e4e3ff' if f<100 or f>=340 else '#f8eff5' if f<140 or f>=230 else '#e6f5ff').copy()
@@ -105,7 +113,7 @@ def scene(f):
             for j in range(6):
                 rad=256+34*j+hit*57
                 d.ellipse((846-rad,360-rad,846+rad,360+rad),'#eeefff' if j==0 else None,'#9d99ef',2)
-        obj=Image.open(P+'f%03d.png'%f).convert('RGBA')
+        obj=Image.open(renderpath(f)).convert('RGBA')
         assert obj.size==(W,H)
         if f>=340 or f<100:
             shadow=obj.getchannel('A').resize((320,180)).filter(ImageFilter.GaussianBlur(12)).resize((W,H)).point(lambda x:x*.14)
@@ -145,14 +153,17 @@ if __name__=='__main__':
     if len(sys.argv)>1:
         for f in map(int,sys.argv[1:]):scene(f).save(P+'p%03d.png'%f)
     else:
-        args=['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','24','-i','-','-i',P+'music.wav','-c:v','libx264','-threads','5','-preset','fast','-crf','15','-pix_fmt','yuv420p','-colorspace','bt709','-vf','scale=out_color_matrix=bt709','-c:a','aac','-b:a','224k','-movflags','+faststart',P+'Undertone.mp4']
+        credit=['-metadata','comment=PS5 Controller by Taohid Animation, adapted from https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6 via SafaElmali. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ . New rig, fitted geometry and materials.'] if ds else []
+        args=['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','24','-i','-','-i',original+'music.wav','-c:v','libx264','-threads','5','-preset','fast','-crf','15','-pix_fmt','yuv420p','-colorspace','bt709','-vf','scale=out_color_matrix=bt709','-c:a','aac','-b:a','224k','-movflags','+faststart',*credit,P+'Undertone.mp4']
         p=subprocess.Popen(args,stdin=subprocess.PIPE)
         for f in range(480):
-            if f in range(360,420):
+            if f in range(340,420):
                 import time
                 for j in range(150):
-                    if os.path.isfile(P+"f%03d.png"%f):break
+                    if os.path.isfile(renderpath(f)):
+                        if j>0:time.sleep(.2)
+                        break
                     time.sleep(1)
             frame=scene(f);p.stdin.write(frame.tobytes())
-            if f==407:frame.save('docs/cover.jpg',quality=94)
+            if f==407:frame.save('docs/dualsense.jpg' if ds else 'docs/cover.jpg',quality=94)
         p.stdin.close();sys.exit(p.wait())

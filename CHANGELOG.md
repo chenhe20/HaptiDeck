@@ -1,5 +1,11 @@
 # 更新记录
 
+## [0.10.0](https://github.com/chenhe20/undertone/releases/tag/v0.10.0) · 2026-12-22 · Build 15
+
+- Switch Pro、Joy-Con L / R 支持。Mac 加入蓝牙 HD 震动、左右配对和系统 DJ。Windows 新增按设备输出的 HD 指令及兼容震动回退。Android 新增左右振动器路由、摇杆合并和实验性 Switch Pro USB 通道。
+- [新版 20 秒短片](https://github.com/chenhe20/undertone/releases/download/v0.10.0/Undertone-DualSense.mp4)改用按实拍校正的 DualSense 模型。底模来自 Taohid Animation，详见[署名与改动](film/dualsense/SOURCES.md)。
+- Mac 242 项离线检查通过。[Windows 虚拟设备](https://github.com/chenhe20/undertone/actions/runs/51073925527)验证双 Joy-Con 加入、移除、单只输出和 Pro 停振。共享引擎验证 1024 档输入，Android 15 模拟器验证播放、混音和手机震动请求，JVM 检查设备筛选与分路。三端均待任天堂实体手柄测试。
+
 ## [0.9.0](https://github.com/chenhe20/undertone/releases/tag/v0.9.0) · 2026-12-22 · Build 14
 
 首个三平台私测版。
