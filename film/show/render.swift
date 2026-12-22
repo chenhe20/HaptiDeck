@@ -103,7 +103,10 @@ let out=texture(width,height,true)
 let ptr=UnsafeMutableRawPointer.allocate(byteCount:width*height*4,alignment:4096)
 let raw=Data(bytesNoCopy:ptr,count:width*height*4,deallocator:.none)
 let frames=CommandLine.arguments.count==1 ? Array(0..<1200):CommandLine.arguments.dropFirst().map{Int($0)!}
-for j in frames {
+let lead=Int(try bytes("lead.bin").withUnsafeBytes{$0.loadUnaligned(as:Int32.self)})
+for frame in frames {
+    precondition((0..<1200).contains(frame))
+    let j=max(frame-lead,0)
     try autoreleasepool {
         meters.withUnsafeBytes {meter.replace(region:MTLRegionMake2D(0,0,1248,380),mipmapLevel:0,withBytes:$0.baseAddress!+j*1248*380*4,bytesPerRow:1248*4)}
         let work=pool.makeCommandBuffer()!
@@ -113,7 +116,7 @@ for j in frames {
         enc.setTexture(resolved[0],index:0);enc.setTexture(resolved[1],index:1);enc.setTexture(resolved[2],index:2)
         for (i,t) in (inputs+[meter,out]).enumerated(){enc.setTexture(t,index:i+3)}
         anim.withUnsafeBytes {enc.setBytes($0.baseAddress!+j*512,length:512,index:0)}
-        var f=Float(j);enc.setBytes(&f,length:4,index:1)
+        var f=Float(frame-lead);enc.setBytes(&f,length:4,index:1)
         enc.dispatchThreads(MTLSize(width:width,height:height,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
         enc.endEncoding();work.commit();work.waitUntilCompleted()
         if let error=work.error {throw error}

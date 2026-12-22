@@ -10,6 +10,68 @@ float rect(float2 p,float2 r,float corner){
 float glow(float d,float size){return exp(-d*d/(size*size));}
 float arc(float r,float radius,float w){return aa(abs(r-radius)-w);}
 constant float3 ink=float3(.09,.075,.155);
+// A generic desktop player occupies the panel's place for the first beat.
+// Its playhead, rotating record and button share the track's downbeat at f=0.
+float triangleIcon(float2 v,float size){
+    return aa(max(-v.x-.63*size,abs(v.y)*.88+.5*v.x-.52*size));
+}
+float3 transport(float3 bg,float2 p,float f,float alpha,texture2d<float> type){
+    float enter=smoothstep(-18.f,-7.f,f);
+    float down=glow(f+1.,2.5);
+    float play=smoothstep(-1.f,1.f,f);
+    float elapsed=max(f,0.f);
+    float2 v=(p-float2(0,100*(1-enter)-115*(1-alpha)))/(.74+.26*enter+.025*glow(f+7,3.6));
+    float box=rect(v,float2(776,432),89);
+    float3 c=mix(bg,float3(.35,.29,1),.22*glow(box,117)*alpha);
+    if(box>2)return c;
+    float3 sky=float3(.35,.79,1),pink=float3(.99,.23,.72);
+    float3 win=float3(.058,.052,.126)+.064*(1-v.y/432);
+    win+=float3(.093,.062,.205)*glow(length(v+float2(340,40)),490);
+    win+=float3(.069,.023,.085)*glow(length(v-float2(720,343)),340);
+    win+=.29*glow(box,3.5);
+    // Record sleeve, with an iridescent pressed disc and a cut-out note.
+    float2 record=v+float2(411,0);
+    float sleeve=rect(record,float2(309),48);
+    if(sleeve<1){
+        float a=atan2(record.y,record.x),r=length(record);
+        float phi=a-.068*elapsed;
+        float3 edge=mix(sky,pink,.5+.5*sin(phi*2+sin(r*.018)));
+        float3 art=mix(edge,float3(.18,.11,.6),.37+.32*cos(r*.036+phi*3));
+        float gloss=powr(.5+.5*cos(2*a+1.1),6.f);
+        float3 vinyl=float3(.028,.019,.094)+edge*(.052+gloss*.52)*(.71+.29*cos(r*1.39));
+        vinyl+=edge*(.38*arc(r,279,2)+.24*arc(r,114,2)+.22*arc(r,264,1));
+        art=mix(art,vinyl,aa(r-284));
+        art=mix(art,edge,aa(r-101));
+        float2 note=record;
+        note.y+=.22*note.x;
+        float mark=max(aa(rect(note-float2(5,-35),float2(42,10),3)),aa(rect(float2(abs(note.x-5)-36,note.y),float2(6,42),3)));
+        mark=max(mark,aa(length(float2(abs(note.x+8)-36,(note.y-37)*1.23))-19));
+        art=mix(art,float3(1),mark);
+        win=mix(win,art,aa(sleeve));
+    }
+    float2 b=v-float2(309,0);
+    if(abs(b.y+177)<82 && abs(b.x)<355)
+        win=over(win,type.sample(px,b+float2(1080,2467)));
+    float2 rail=b-float2(0,-14);
+    float x=-301+elapsed*4.2;
+    win=mix(win,float3(.36,.34,.52),aa(rect(rail,float2(301,6),6)));
+    win=mix(win,sky,aa(rect(rail,float2(301,6),6))*aa(rail.x-x));
+    win=mix(win,float3(1),aa(length(rail-float2(x,0))-13));
+    float2 button=b-float2(0,177);
+    float2 side=float2(abs(button.x)-238,button.y);
+    float skip=max(triangleIcon(side,37),aa(rect(side-float2(39,0),float2(5,33),4)));
+    win=mix(win,float3(.92,.93,1),skip);
+    float radius=length(button);
+    win+=sky*.28*glow(radius-108,44);
+    win=mix(win,float3(.96,.97,1),aa(radius-(114-15*down)));
+    float bars=aa(rect(float2(abs(button.x)-22,button.y),float2(12,42),4));
+    win=mix(win,ink,mix(triangleIcon(button-float2(1,0),55),bars,play));
+    win+=sky*(1-smoothstep(0.,18.,elapsed))*play*arc(radius,111+elapsed*10,4);
+    float2 cursor=button-float2(23,25)-float2(186,106)*(1-smoothstep(-16.f,-2.f,f));
+    if(all(cursor>float2(-13)) && all(cursor<float2(145,173)))
+        win=over(win,type.sample(px,cursor+float2(940,2480)),1-smoothstep(1.f,9.f,f));
+    return mix(c,win,alpha*aa(box));
+}
 kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[texture(1)]],
                  texture2d<float> diffuser [[texture(2)]],texture2d<float> ui [[texture(3)]],
                  texture2d<float> type [[texture(4)]],texture2d<float> meter [[texture(5)]],
@@ -19,7 +81,9 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     bool portrait=output.get_width()<output.get_height();
     float2 canvasCenter=portrait ? float2(1080,1920):float2(1920,1080);
     bool dual=f<474,joy=f>=474 && f<758;
-    float beat=f*152/3600;
+    float start=smoothstep(-1.f,2.f,f);
+    float player=1-smoothstep(19.f,28.f,f);
+    float beat=max(f,0.f)*152/3600;
     uint pressed=uint(s[80]);
     float pitch=s[81],room=s[82];
     float3 lamp=float3(s[83],s[84],s[85]);
@@ -43,6 +107,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     // Punch in on the controller alone. The UI and the spectrum stay locked.
     float closeup=smoothstep(320.f,336.f,f)*(1-smoothstep(368.f,385.f,f));
     zoom+=closeup*(portrait?.066:.12);
+    zoom+=.083*glow(f-4,5.3)-.066*(1-start);
     float2 q=p-mix(center,canvasCenter,outro);
     if(portrait)q.y*=mix(.89,.68,outro);
     float3 purple=float3(.39,.17,.97),aqua=float3(.01,.70,.96);
@@ -74,7 +139,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     field=mix(field,rho+.047*sin(5*angle-k),echo*.89);
     float radius=.945+shock*.155-.25*pull+.137*push+.21*kick+.36*outro;
     float d=field-radius;
-    float envelope=glow(d,.34);
+
     float layers=field*(26+9*pull)-1.6*shock-phase*.61+1.42*sin(t*2)-2.07*kick;
     float l=abs(fract(layers)-.5);
     float fine=1-smoothstep(.034,.12,l);
@@ -188,6 +253,14 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c+=accent*strength*(.70*pressure+.60*drive*glow(dist,275));
             c=mix(c,float3(.93,.97,1),saturate(pressure-.94)*strength);
         }
+        if(f<36){
+            // A pair of pressure fronts moves from the grips on the first kick.
+            float age=clamp(f/36,0.f,1.f);
+            float band=dist-108-800*age;
+            float3 flash=left ? aqua:float3(.81,.35,1);
+            c+=flash*start*(1-age)*(.62*glow(band,44)+.95*glow(band,9)+.64*glow(band+56,5));
+            c*=.66+.34*start;
+        }
         c=padShade(local,pads,geom,c,opacity);
         if(closeup>0){
             float2 at=local/float2(2048,1440);
@@ -200,7 +273,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             float2 uv=local/float2(2048,1440);
             float3 nearGlow=diffuser.sample(blurSample,uv,level(3.4)).rgb;
             float3 wideGlow=diffuser.sample(blurSample,uv,level(5.7)).rgb;
-            float3 halo=nearGlow*1.95+wideGlow*3.8;
+            float3 halo=(nearGlow*1.95+wideGlow*3.8)*start;
             c=mix(c,hue,saturate(max(halo.x,max(halo.y,halo.z))*.77));
             c+=halo*.28;
         }
@@ -271,9 +344,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         float2 size=float2(1392,portrait ? 982:(dual?2032:1384));
         float2 x=(p-(portrait ? float2(1080,2755):float2(931,1080)))/scale;
         float box=rect(x,.5*size,76);
-        if(box<380){
+        float reveal=smoothstep(27.f,36.f,f);
+        if(box<380 && reveal>0){
             float sd=rect(x-float2(0,68),.5*size,76);
-            c=mix(c,ink,(.152*glow(max(sd,0.f),124)+.088*glow(max(box,0.f),22))*opacity);
+            c=mix(c,ink,(.152*glow(max(sd,0.f),124)+.088*glow(max(box,0.f),22))*opacity*reveal);
             if(box<1){
                 float2 pt=x+.5*size;
                 float4 panel=ui.sample(px,pt+float2(0,joy?0:dual?1384:3416));
@@ -282,13 +356,14 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                     float4 scope=meter.sample(px,v);
                     panel.rgb=over(panel.rgb,scope);
                 }
-                c=over(c,panel,opacity*aa(box));
+                c=over(c,panel,opacity*aa(box)*reveal);
             }
         }
+        if(player>0)c=transport(c,x*(portrait?.91:1.17),f,player,type);
         float2 spec=p-float2(center.x,portrait ? 1920:1902);
         if(abs(spec.x)<784 && abs(spec.y)<178){
             int idx=clamp(int(abs(spec.x)/14),0,55);
-            float value=s[16+idx];
+            float value=s[16+idx]*start;
             // Read the live cutoff on the same logarithmic axis as the mirrored FFT.
             float edge=s[10]<0 ? clamp(log2(abs(s[10])/35.16)/8.86,0.f,1.f)*784:784;
             float lit=1-smoothstep(edge-12,edge+20,abs(spec.x));

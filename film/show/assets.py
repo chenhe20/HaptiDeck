@@ -42,12 +42,31 @@ for sign in (-1,1):
     d.line((1307+sign*33,1334,1307+sign*50,1304),slate,7)
     dot(1307+sign*50,1304,3,slate)
     dot(1307+sign*34,1363,7)
+center(1080,2290,'任意一首歌',103,ink,11)
+# Cursor tip at (940, 2480). Kept sharp on top of the transport.
+arrow=[(940+u,2480+v) for u,v in [(0,0),(15,131),(47,100),(76,156),(101,142),(70,88),(115,83)]]
+d.polygon(arrow,ink)
+d.line(arrow+[arrow[0]],'#12122C',9,joint='curve')
 center(1080,2850,'R2',63,'white','HelveticaNeue.ttc')
 center(1080,3200,'R',76,'white','HelveticaNeue.ttc')
 store('labels',labels)
 data=np.fromfile('controls.bin','<f4').reshape(1200,12)
 aud=np.fromfile('output.f32','<f4').reshape(-1,2)
 assert np.isfinite(aud).all() and np.max(abs(aud))<=1
+# The player opens before the downbeat. Write the offset once for both
+# render.swift and the sound mix so playback and feedback start together.
+lead=18
+np.array([lead],'<i4').tofile('lead.bin')
+t=np.arange(lead*800)/48000
+u=t/t[-1]
+rise=np.sin(np.pi*u/2)**3
+air=np.random.default_rng(12).normal(size=len(t))
+air=np.convolve(air,np.hanning(23)/7,'same')
+whoosh=(.09*air+.058*np.sin(2*np.pi*(97*t+680*t*t)))*rise
+dt=np.maximum(t-(lead-2)/60,0.)
+click=.24*np.sin(2*np.pi*1430*dt)*np.exp(-dt*210)
+intro=(whoosh+click)*np.minimum(1,(t[-1]-t)*200)
+np.vstack([np.column_stack([intro,intro]),aud[:-len(t)]]).astype('<f4').tofile('film.f32')
 wave=np.zeros((1200,128),'f')
 peaks=np.zeros(2);age=np.zeros(2)+50
 for j,row in enumerate(data):
