@@ -344,6 +344,21 @@ final class Model: ObservableObject {
             if i==1 {model.meter.history=turn;shot("stick-pair")}
         }
         model.meter.history=turn;shot("stick-six")
+        func stickStrip(_ pad:Pad)->[NSColor] {
+            model.pad=pad
+            let rep=shot("stick-six-"+pad.rawValue)
+            let scale=rep.pixelsWide/348
+            var pixels=[NSColor]()
+            for y in 68*scale..<92*scale {
+                for x in 30*scale..<198*scale {pixels.append(rep.colorAt(x:x,y:y)!)}
+            }
+            return pixels
+        }
+        let proStrip=stickStrip(.classic)
+        precondition(Set(proStrip).count>8,"Empty stick strip")
+        for pad in [Pad.pro,.joy,.joy2] {
+            precondition(stickStrip(pad)==proStrip,"Stick strip differs from Switch Pro on "+pad.rawValue)
+        }
         model.pad = .joy2
         var wrists=PlayHistory()
         let hands:[SwitchSide]=[.right,.right,.right,.left,.right,.left]

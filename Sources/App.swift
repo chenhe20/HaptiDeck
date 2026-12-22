@@ -236,14 +236,12 @@ struct PadGlyph:View {
                 .overlay(Circle().strokeBorder(lineWidth:1.55).frame(width:10,height:10))
         }
     }
-    @ViewBuilder private func motion(_ mark:GestureMark)->some View {
-        switch mark {
-        case let .stick(left,d):
-            // The index is part of the cap, never a second arrow glyph.
-            ZStack {
-                Circle().fill(paint).frame(width:15,height:15)
-                Text(left ? "L":"R").font(.system(size:10,weight:.bold,design:.rounded))
-                    .foregroundStyle(graphite)
+    private func stickCap(_ left:Bool,direction:Int?=nil)->some View {
+        ZStack {
+            Circle().fill(paint).frame(width:15,height:15)
+            Text(left ? "L":"R").font(.system(size:10,weight:.bold,design:.rounded))
+                .foregroundStyle(graphite)
+            if let d=direction {
                 Path { p in
                     p.move(to:CGPoint(x:6.5,y:3.75))
                     p.addLine(to:CGPoint(x:10,y:0))
@@ -252,29 +250,18 @@ struct PadGlyph:View {
                 }
                 .frame(width:20,height:24)
                 .rotationEffect(.degrees(Double(d)*90))
-            }.frame(width:24,height:20)
+            }
+        }.frame(width:24,height:20)
+    }
+    @ViewBuilder private func motion(_ mark:GestureMark)->some View {
+        switch mark {
+        case let .stick(left,d):
+            stickCap(left,direction:d)
         case let .swipe(right):
             RoundedRectangle(cornerRadius:3.5).strokeBorder(lineWidth:1.4).frame(width:23,height:15)
                 .overlay(Image(systemName:right ? "arrow.right":"arrow.left").font(.system(size:10,weight:.bold)))
         case let .wrist(left):
-            // Flat rail, rounded outer shell and opposite stick positions.
-            // A single silhouette per hit leaves space between fast repeats.
-            Canvas { ctx,_ in
-                let shell=UnevenRoundedRectangle(topLeadingRadius:left ? 5:1,
-                    bottomLeadingRadius:left ? 5:1,bottomTrailingRadius:left ? 1:5,
-                    topTrailingRadius:left ? 1:5,style:.circular)
-                    .path(in:CGRect(x:0.75,y:0.75,width:10.5,height:18.5))
-                if latest {ctx.fill(shell,with:.color(ice))}
-                ctx.stroke(shell,with:.color(paint),lineWidth:1.3)
-                let ink:Color=latest ? graphite:paint
-                func dot(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat) {
-                    ctx.fill(Path(ellipseIn:CGRect(x:x-r,y:y-r,width:2*r,height:2*r)),with:.color(ink))
-                }
-                dot(6,left ? 6.25:13.75,2.05)
-                let y:CGFloat=left ? 13.5:6.5
-                dot(6,y-2,0.85);dot(6,y+2,0.85)
-                dot(4,y,0.85);dot(8,y,0.85)
-            }.frame(width:12,height:20)
+            stickCap(left)
         case let .tilt(verb):
             Image(systemName:verb ? "rotate.left":"rotate.right").font(.system(size:15,weight:.semibold))
         }
