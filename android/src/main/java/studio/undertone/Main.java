@@ -129,7 +129,8 @@ public class Main extends Activity {
         add(bar, 42, 0);
         handset = toggle("无手柄时使用手机震动", phone, (v, on) -> phone = on);
         UsbManager mgr = getSystemService(UsbManager.class);
-        if (Output.find(mgr) != null) {
+        UsbDevice wired = Output.find(mgr);
+        if (wired != null && wired.getVendorId() == 0x54c) {
             toggle("灯光", light, (v, on) -> light = on);
             toggle("自适应扳机", trigger, (v, on) -> trigger = on);
         }
@@ -254,6 +255,8 @@ public class Main extends Activity {
     };
     protected void onResume() {
         super.onResume();
+        getSystemService(android.hardware.input.InputManager.class)
+            .registerInputDeviceListener(disconnect, ui);
         ui.post(refresh);
     }
     protected void onPause() {
@@ -261,8 +264,19 @@ public class Main extends Activity {
         held = 0;
         axes = new float[6];
         taps.set(0);
+        getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener(disconnect);
         super.onPause();
     }
+    final android.hardware.input.InputManager.InputDeviceListener disconnect =
+        new android.hardware.input.InputManager.InputDeviceListener() {
+            public void onInputDeviceRemoved(int id) {
+                held = 0;
+                taps.set(0);
+                axes = new float[6];
+            }
+            public void onInputDeviceAdded(int id) {}
+            public void onInputDeviceChanged(int id) {}
+        };
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (!running
             || !e.isFromSource(InputDevice.SOURCE_GAMEPAD) && !e.isFromSource(InputDevice.SOURCE_DPAD))
@@ -287,7 +301,12 @@ public class Main extends Activity {
     }
     public boolean onGenericMotionEvent(MotionEvent e) {
         if (running && e.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            axes = new float[] {axis(e, 0), -axis(e, 1), axis(e, 11), -axis(e, 14), axis(e, 17), axis(e, 18)};
+            InputDevice device = e.getDevice();
+            int kind = device == null ? 0 : Nintendo.kind(device.getVendorId(), device.getProductId());
+            axes = Nintendo.axes(
+                kind, axes, axis(e, 0), -axis(e, 1), axis(e, 11), -axis(e, 14), axis(e, 17), axis(e, 18));
+            if (kind == Nintendo.RIGHT)
+                return true;
             float x = axis(e, 15), y = axis(e, 16);
             held = (held & ~240) | (y < 0 ? 16 : 0) | (x > 0 ? 32 : 0) | (y > 0 ? 64 : 0) | (x < 0 ? 128 : 0);
             return true;

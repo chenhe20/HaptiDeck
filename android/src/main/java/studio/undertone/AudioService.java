@@ -17,7 +17,7 @@ public class AudioService extends Service {
     static native long create(int rate);
     static native void destroy(long handle);
     static native void process(long handle, short[] data, int frames, boolean local, float level, int taps,
-        int held, float[] axes, boolean light, boolean trigger, float[] stats, byte[] packet);
+        int held, float[] axes, boolean light, boolean trigger, float[] stats, byte[] packet, byte[] hd);
     static volatile String route = "等待开启";
     static volatile boolean running, local;
     static volatile float peak, phase, wet, level = .8f;
@@ -189,7 +189,7 @@ public class AudioService extends Service {
                         throw new IOException();
                 }
                 process(handle, data, n / 2, local, level, taps.getAndSet(0), held, axes, light, trigger,
-                    status, out.packet);
+                    status, out.packet, out.hd);
                 if (local && track.write(data, 0, n, AudioTrack.WRITE_BLOCKING) != n)
                     throw new IOException();
                 if (quit)
