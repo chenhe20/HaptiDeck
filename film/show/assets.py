@@ -77,11 +77,28 @@ for j,row in enumerate(data):
     for i in range(56):
         v=spec[edge[i]:max(edge[i]+1,edge[i+1])].max()
         wave[j,16+i]=max(wave[j-1,16+i]*.84,np.log1p(v)/6.5)
-for name,a,b in [('DualSense',0,474),('Joy-Con',474,758),('Switch-Pro',758,1100)]:
-    wave[a:b,72:80]=np.fromfile('../kine/'+name+'.marks','<f4').reshape(-1,8)
-wave[:,80:86]=np.fromfile('actions.bin','<f4').reshape(1200,6)
-wave[:474,86:96]=np.fromfile('../kine/DualSense.targets','<f4').reshape(474,10)
-wave[474:758,86:90]=np.fromfile('../kine/Joy-Con.targets','<f4').reshape(284,4)
+encore=os.environ.get('ENCORE')=='1'
+if encore:
+    cues=np.fromfile('score.bin','<f4').reshape(1200,16)
+    wave[:,80:86]=np.fromfile('actions.bin','<f4').reshape(1200,6)
+    wave[:,112]=1
+    wave[:,113]=cues[:,0]
+    wave[:,114:122]=cues[:,6:14]
+    for kind,(name,a,b) in enumerate([('DualSense',0,840),('Joy-Con',284,711),('Switch-Pro',474,758)]):
+        active=np.flatnonzero(cues[a:b,0]==kind)
+        def load(ext):return np.fromfile('../kine/'+name+'.'+ext,'<f4').reshape(b-a,-1)[active]
+        wave[a+active,72:80]=load('marks')
+        if kind<2:
+            targets=load('targets')
+            wave[a+active,86:86+targets.shape[1]]=targets
+    wave[:840,108:112]=np.fromfile('../kine/DualSense.bursts','<f4').reshape(840,4)
+    # The pre-roll uses a separate light-off state in render.swift.
+else:
+    for name,a,b in [('DualSense',0,474),('Joy-Con',474,758),('Switch-Pro',758,1100)]:
+        wave[a:b,72:80]=np.fromfile('../kine/'+name+'.marks','<f4').reshape(-1,8)
+    wave[:,80:86]=np.fromfile('actions.bin','<f4').reshape(1200,6)
+    wave[:474,86:96]=np.fromfile('../kine/DualSense.targets','<f4').reshape(474,10)
+    wave[474:758,86:90]=np.fromfile('../kine/Joy-Con.targets','<f4').reshape(284,4)
 # Detect the kick attack from the mixed track within each beat. Feed a
 # damped return stroke and two expanding waves, never a global brightness cut.
 beat=3600/152
@@ -111,5 +128,5 @@ mask=wave[:,80].astype(int)
 for col,bit in enumerate([3,2,4,9],104):
     key=((mask>>bit)&1).astype(float)
     wave[:,col]=np.convolve(key,np.hanning(13)/6,'same')
-wave[:474,108:112]=np.fromfile('../kine/DualSense.bursts','<f4').reshape(474,4)
+if not encore:wave[:474,108:112]=np.fromfile('../kine/DualSense.bursts','<f4').reshape(474,4)
 wave.tofile('animation.bin')

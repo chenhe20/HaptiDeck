@@ -1,0 +1,24 @@
+# HaptiDeck · Encore
+
+15 秒，60 fps。保留 [20 秒版](../show/README.md) 和默认构建入口。新剪辑单独写入 `.build/encore/`。
+
+| 时间 | 画面与声音 |
+| --- | --- |
+| 0–1.09 s | 播放器启动，静止的灯条点亮，低音驱动左右握把和粒子 |
+| 1.09–2.27 s | 触摸板来回搓碟，触点位置和回放速度取自同一条运动曲线 |
+| 2.27–5.03 s | 原声恢复，握把回弹，三连切片和 R2 升调 |
+| 5.03–8.20 s | Joy-Con 左底鼓、右边击、合击与接力切片 |
+| 8.20–11.35 s | Switch Pro 肩键循环和右摇杆低通 |
+| 11.35–15 s | 三款手柄切换，DualSense 重现开场双击，片尾回声 |
+
+Swift 将编排的触控、按键和体感击打事件送入应用的混音器、JoyDrums 和触感分析器。界面取自 SwiftUI 面板，播放控件、触摸板上的波形、粒子和光圈为演示动画。模型及许可见 [来源记录](../show/README.md#模型与参考)。
+
+按 20 秒版文档生成三个 Blender 场景后，在仓库根目录执行以下命令。默认生成原创配乐。也可向 prepare.sh 传入 20 秒 48 kHz 立体声 f32le 的本地音轨，开头对齐 152 BPM 的第一拍。脚本只改动音轨副本。
+
+```sh
+bash film/encore/prepare.sh
+bash film/encore/render.sh
+python3 film/encore/verify.py
+```
+
+输出为 `HaptiDeck-Encore-9x16.mp4` 和 `HaptiDeck-Encore-4K.mp4`。只改着色器时可用 `SKIP_RIG=1 bash film/encore/render.sh`。

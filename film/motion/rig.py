@@ -3,8 +3,13 @@ from pathlib import Path
 import bpy as B, numpy as np, sys, math
 from math import pi,sin,cos,exp
 from mathutils import Vector,Matrix,Euler
+import os
 K=sys.argv[-1]
 start,stop={'DualSense':(0,474),'Joy-Con':(474,758),'Switch-Pro':(758,1100)}[K]
+encore=os.getenv("ENCORE")=="1"
+if encore:
+    start,stop={'DualSense':(0,840),'Joy-Con':(284,711),'Switch-Pro':(474,758)}[K]
+    cues=np.fromfile('.build/show/score.bin','<f4').reshape(-1,16)
 P=Path('.build/kine').resolve()
 s=B.context.scene
 s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
@@ -171,6 +176,11 @@ for f in range(start,stop):
             yaw=side*(.25+.49*cos(u)+.46*entry-.73*release+.25*beat)
             q.rotation_euler=(-.30+.27*sin(u*.84)+.32*beat,yaw,side*(.106+.098*sin(u)-.194*entry+.081*beat))
             q.location=(side*(1.427+.143*cos(t*2.8)+.265*beat-.247*entry),.22*sin(u+.42)+.24*beat-.03,.37*cos(u*1.24)+.58*beat-.92*entry)
+            if encore:
+                # Each wrist raises, strikes downward, then recoils along its own arc.
+                swing=float(cues[f,8+j])
+                q.rotation_euler=(-.16+.69*swing+.065*sin(u),side*(.18+.21*cos(u)+.19*swing),side*(.15+.048*sin(u)+.10*swing))
+                q.location=(side*(1.43+.105*sin(u)-.09*swing),.055*sin(u)-.65*swing,.14*cos(u)+.41*swing)
             # Maintain a visible gap even on the strongest return stroke.
             inward=max(-side*(q.rotation_euler.to_matrix()@Vector((x,y,z))).x
                        for x in (-.75,.75) for y in (-1.94,1.94) for z in (-.29,.29))
@@ -182,8 +192,10 @@ for f in range(start,stop):
         # then let both grips ring down. Animate one rigid housing in 3D.
         carriers=[0.,0.]
         levels=[0.,0.]
-        for index,(a,b) in enumerate([(1,.12),(.12,1),(1,1),(.79,.79)]):
-            hit=round((14+index*.5)*3600/152)
+        hits=[(round((14+i*.5)*3600/152),a,b) for i,(a,b) in enumerate([(1,.12),(.12,1),(1,1),(.79,.79)])]
+        if encore:
+            hits=[(i,*cues[i,14:16]) for i in range(max(0,f-19),f+1) if cues[i,14:16].any()]
+        for hit,a,b in hits:
             dt=(f-hit)/60
             if not 0<=dt<.32:continue
             for j,weight in enumerate((a,b)):
@@ -198,6 +210,9 @@ for f in range(start,stop):
         ang=Euler((-.08+.1*sin(t*2.75)+.11*shock+.59*pitch+bump,
                    -.225*sin(1.64*t)+.19*scratch+.37*room-.16*pitch,
                    .054*sin(t*2.7)-.095*scratch-.21*room+roll))
+        if encore:
+            ang.x+=.027*(carriers[0]+carriers[1])
+            ang.z+=.024*(carriers[0]-carriers[1])
         root.rotation_euler=(ang.to_matrix()@Matrix.Rotation(-pi/2,3,'X')).to_euler()
         root.location=(.065*scratch+.49*roll,.032+.084*shock+.051*sin(t*2.5)+bump,.17+.27*sin(t*2.8)+.23*amp+bump)
         roots[1].rotation_euler.x=-.26*row[12]

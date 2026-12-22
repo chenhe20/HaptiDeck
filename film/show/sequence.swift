@@ -25,28 +25,39 @@ private var demoPage=0
         var phase:Float=0
         var pressLog=PlayHistory(),edges=EdgeBuffer(),lamps=LightShow()
         var actions=[Float]()
+        let short=ProcessInfo.processInfo.environment["ENCORE"]=="1"
+        let score=short ? try Data(contentsOf:file("score.bin")).withUnsafeBytes{Array($0.bindMemory(to:Float.self))} : []
+        let kit=JoyDrums()
+        var drumPlay=Options.initial(for:.joy).play
+        drumPlay.volume=0.94
+        var drumInput=PadInput(),voiceClock=0
+        var lastPad:Pad?
         for f in 0..<1200 {
+            func cue(_ column:Int)->Float {score[16*f+column]}
             let beat=Float(f)*152/3600
-            let pad:Pad=f<474 ? .sony:f<758 ? .joy:.classic
+            let pad:Pad=short ? [Pad.sony,.joy,.classic][Int(cue(0))] : (f<474 ? .sony:f<758 ? .joy:.classic)
+            let change=pad != lastPad
+            lastPad=pad
             func active(_ from:Float,_ to:Float)->Bool {beat>=from && beat<to}
             func arch(_ from:Float,_ to:Float)->Float {
                 active(from,to) ? sin(.pi*(beat-from)/(to-from)):0
             }
-            let fx=active(10,14)
+            let fx=short ? abs(cue(3))>0.018 : (active(10,14))
             let a=Float.pi*(beat-10)
-            let touch=fx ? cos(a)*0.62:0
-            let pos=fx ? sin(a):0
-            let down=active(32.25,33.9) || active(34.25,35.9)
-            let filter=0.974*arch(36.25,41.75)
-            let pitch=0.88*arch(6,9.25)
-            let room=0.91*arch(16,19.6)
+            let touch=short ? cue(3) : (fx ? cos(a)*0.62:0)
+            let pos=short ? cue(2) : (fx ? sin(a):0)
+            let down=short ? cue(1)==512 : (active(32.25,33.9) || active(34.25,35.9))
+            let filter=short ? cue(5) : (0.974*arch(36.25,41.75))
+            let pitch=short ? cue(4) : (0.88*arch(6,9.25))
+            let room=short ? 0 : (0.91*arch(16,19.6))
             var key:UInt32=0
             if active(2,3.18) {key=PadKey.triangle.mask}
             if active(4,4.95) || active(27,28.5) {key=PadKey.circle.mask}
             if active(16,19.6) {key=PadKey.l3.mask}
             if active(23,24) || active(25,25.66) {key=PadKey.up.mask}
             if down {key=PadKey.r1.mask}
-            if [0,474,758].contains(f) {pressLog=PlayHistory();edges=EdgeBuffer()}
+            if short {key=UInt32(cue(1))}
+            if change {pressLog=PlayHistory();edges=EdgeBuffer()}
             var raw=PadInput()
             raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room
             edges.read(key,0,raw.right,Double(f)/60)
@@ -54,14 +65,31 @@ private var demoPage=0
             // Hide the last scratch hint during the haptic close-up. Keep the
             // input history in place as the track plays without a DJ gesture.
             var display=raw
-            display.live = !active(14,16)
+            display.live = short ? (fx || key != 0 || pitch>0) : !active(14,16)
             pressLog.update(display,raw,PlayOptions(dj:true,keys:true),remix:true,now:Double(f)/60,nintendo:pad != .sony)
             r.history=pressLog
+            if short {
+                for i in 0...1 where cue(6+i)>0 {
+                    drumInput.joyHits.append(JoyHit(side:i==0 ? .left:.right,power:Double(cue(6+i)),time:Double(f)/60))
+                }
+            }
             src.withUnsafeBufferPointer {ip in
                 dst.withUnsafeMutableBufferPointer {op in
                     for chunk in 0..<4 {
+                        var drumCut:UInt32=0
+                        // JoyDrums supplies 20 ms of samples per call. Feed the original
+                        // 15 kHz voice bus in real time, independent of video frame rate.
+                        if short && f*800+chunk*200>=voiceClock {
+                            let now=Double(f*800+chunk*200)/48000
+                            var grip=Grip(h)
+                            let hit=kit.render(drumInput,play:drumPlay,now:now,grip:&grip,intensity:0.9)
+                            drumInput.joyHits=[]
+                            drumCut=hit.cut
+                            utRemixVoice(mix,hit.notes,Int32(hit.notes.count))
+                            voiceClock+=960
+                        }
                         utDeck(mix,touch,room,0)
-                        utRemixControl(mix,key & ~previous & ~PadKey.l3.mask,key & ~PadKey.l3.mask,0,0,0,-filter,0,pitch,amount,152)
+                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,0,0,0,-filter,0,pitch,short && pad == .joy ? 0.27:amount,152)
                         previous=key
                         let i=f*1600+chunk*400
                         let p=op.baseAddress!+i
@@ -78,7 +106,8 @@ private var demoPage=0
             r.rgb=lamps.rgb(g,enabled:true,now:Double(f)/60,wet:Double(r.scope.wet))
             actions += [Float(key),pitch,room]+r.rgb.map{Float($0)/255}
             r.performance=fx ? "搓碟":down ? "循环":filter>0 ? "低通":"混音中"
-            if [0,474,758].contains(f) {
+            if short {r.gesture=pad == .joy ? kit.label:"";r.performance=r.status}
+            if change {
                 demoPage=pad == .sony ? 2:0
                 model.pad=pad;model.options=Options.initial(for:pad)
                 model.options.intensity=0.86;model.options.play.volume=Double(amount)
@@ -94,10 +123,10 @@ private var demoPage=0
                 let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:4*Int(rect.width),pixelsHigh:4*Int(rect.height),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
                 rep.size=rect.size
                 view.cacheDisplay(in:rect,to:rep)
-                try rep.representation(using:.png,properties:[:])!.write(to:file("panel\(f).png"))
+                try rep.representation(using:.png,properties:[:])!.write(to:file("panel\(pad == .sony ? 0:pad == .joy ? 474:758).png"))
             }
             model.meter=r
-            phase += (fx ? touch*0.35:down ? 0.062:0.015)
+            phase += short ? (fx ? touch*0.31:down ? 0.063:0.013) : (fx ? touch*0.35:down ? 0.062:0.015)
             controls += [g.left,g.right,g.impact,g.input,pos,touch,down ? 1:0,filter,phase,r.scope.wet,r.scope.cutoff,g.bass]
             try autoreleasepool {
                 let meter=ImageRenderer(content:panel.meter.frame(width:312).environment(\.colorScheme,.dark).foregroundStyle(Color.white))
