@@ -340,10 +340,21 @@ int utReadLive(UTBus *b,UTFrame *out,int n,int wait){
     return read;
 }
 void utFlush(UTBus *b){b->tail.store(b->head.load());b->primed=false;}
+#ifndef _WIN32
 #include <zlib.h>
+#endif
 void utChecksum(uint8_t *report,int n){
     const uint8_t hidOutput=0xa2;
+#ifdef _WIN32
+    uint32_t value=~0u;
+    for(int i=-1;i<n-4;i++){
+        value^=i<0 ? hidOutput : report[i];
+        for(int j=0;j<8;j++) value=(value>>1)^((value&1)?0xedb88320u:0u);
+    }
+    value=~value;
+#else
     auto value=crc32(crc32(0,&hidOutput,1),report,n-4);
+#endif
     for(int i=0;i<4;i++)report[n-4+i]=uint8_t(value>>(8*i));
 }
 #include "Remix.hpp"

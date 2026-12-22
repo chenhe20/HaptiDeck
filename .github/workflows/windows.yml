@@ -1,0 +1,27 @@
+name: Windows
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile x64
+        shell: bash
+        run: |
+          export PATH="/c/msys64/ucrt64/bin:$PATH"
+          windows/build.sh
+      - name: Check DSP and play WAV through a dummy audio endpoint
+        shell: pwsh
+        run: |
+          .\.build\check.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location .build/windows
+          $env:SDL_AUDIO_DRIVER='dummy'
+          $p = Start-Process .\Undertone.exe -ArgumentList '--smoke' -PassThru -Wait
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Undertone-Windows-x64
+          path: .build/windows/
