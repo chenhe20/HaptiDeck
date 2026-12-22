@@ -12,7 +12,7 @@ final class PadSensors implements AutoCloseable {
     private static final class Lane implements SensorEventListener {
         SensorManager manager;
         int id = -1;
-        float rate = -1, gravity = 1;
+        float rate = -1, gravity = 1, angle = -10;
         synchronized void attach(InputDevice device) {
             if (device != null && id == device.getId())
                 return;
@@ -20,7 +20,7 @@ final class PadSensors implements AutoCloseable {
                 manager.unregisterListener(this);
             manager = null;
             id = -1;
-            rate = -1;
+            rate = -1;angle=-10;
             gravity = 1;
             if (device == null)
                 return;
@@ -43,8 +43,10 @@ final class PadSensors implements AutoCloseable {
             float v = (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
             if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE)
                 rate = Math.max(rate, v * 57.29578f);
-            else
+            else {
                 gravity = v / 9.80665f;
+                angle=gravity>.67f&&gravity<1.36f ? (float)Math.atan2(a[0],a[2]):-10;
+            }
         }
         public void onAccuracyChanged(Sensor s, int accuracy) {}
     }
@@ -52,10 +54,10 @@ final class PadSensors implements AutoCloseable {
         InputDevice[] found = new InputDevice[3];
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice pad = InputDevice.getDevice(id);
-            if (pad == null || pad.isVirtual())
+            if (!Output.accept(pad) || pad.isVirtual())
                 continue;
             int kind = Nintendo.kind(pad.getVendorId(), pad.getProductId());
-            if (kind != 0)
+            if (kind != 0 || pad.getVendorId()==0x054c)
                 found[kind == Nintendo.LEFT ? 0 : kind == Nintendo.RIGHT ? 1 : 2] = pad;
         }
         for (int i = 0; i < 3; i++) lanes[i].attach(found[i]);
@@ -70,6 +72,7 @@ final class PadSensors implements AutoCloseable {
             synchronized (lane) {
                 values[i * 2] = lane.rate;
                 values[i * 2 + 1] = lane.gravity;
+                if(i<2)values[6+i]=lane.angle<-4?-10:i==0?lane.angle:-lane.angle;
                 lane.rate = -1;
             }
         }

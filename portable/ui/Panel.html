@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>HaptiDeck</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      :root {
+        color-scheme: dark;
+        --paper: #18191f;
+        --scope: #11121a;
+        --ice: #a5c5ff;
+        --lilac: #bca8ff;
+        --dim: #9c9da3;
+        --white: #e5e5e9;
+        --rule: #ffffff20;
+        --row: 30px;
+        --gap: 8px;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--white);
+        font:
+          500 13px/1.35 "Segoe UI",
+          "Microsoft YaHei UI",
+          system-ui,
+          sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #panel {
+        margin: auto;
+        width: 100%;
+        max-width: 440px;
+        padding: 16px 18px;
+        display: grid;
+        gap: 14px;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        outline: none;
+        margin: 0;
+        cursor: pointer;
+      }
+      button {
+        border: 0;
+        background: none;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 26px;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 1px solid var(--ice);
+        outline-offset: 2px;
+      }
+      button:disabled,
+      select:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        display: block;
+      }
+      #panel > * {
+        min-width: 0;
+      }
+      .stack {
+        display: grid;
+        gap: var(--gap);
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .row,
+      header,
+      footer,
+      .line,
+      .pair,
+      .actions,
+      .seg,
+      .status,
+      .pick,
+      .label,
+      .right {
+        display: flex;
+        align-items: center;
+      }
+      .row,
+      footer,
+      header,
+      .pair,
+      .line,
+      .actions {
+        justify-content: space-between;
+      }
+      .row {
+        min-height: var(--row);
+        column-gap: 7px;
+      }
+      .label {
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .right {
+        gap: 8px;
+      }
+      .muted,
+      .nav,
+      header button {
+        color: var(--dim);
+      }
+      .nav {
+        justify-content: space-between;
+        width: 100%;
+        min-height: 28px;
+        font-weight: 500;
+      }
+      .nav .label {
+        gap: 7px;
+      }
+      .accent,
+      .status button,
+      .history strong {
+        color: var(--ice);
+      }
+      .seg {
+        background: #0004;
+        padding: 3px;
+        gap: 3px;
+        border-radius: 10px;
+      }
+      .seg button {
+        flex: 1;
+        min-height: 26px;
+        border-radius: 7px;
+        color: #bdbec4;
+      }
+      .seg .chosen {
+        background: #a5c5ff25;
+        color: var(--ice);
+        font-weight: 600;
+      }
+      .help {
+        width: 22px;
+        flex: none;
+        margin-left: 1px;
+        color: var(--dim);
+        min-height: 26px;
+      }
+      .help svg {
+        width: 14px;
+        height: 14px;
+      }
+      .help[aria-expanded="true"] {
+        color: var(--ice);
+      }
+      #hint {
+        position: fixed;
+        z-index: 7;
+        padding: 10px 12px;
+        border: 1px solid #ffffff1c;
+        background: #313440;
+        color: #fafaff;
+        font-size: 12px;
+        width: max-content;
+        max-width: min(272px, 90vw);
+        line-height: 1.6;
+        border-radius: 9px;
+        pointer-events: none;
+        box-shadow: 0 6px 22px #0006;
+      }
+      .switch {
+        width: 36px;
+        min-height: var(--row);
+        position: relative;
+        flex: none;
+      }
+      .switch:before,
+      .switch:after {
+        position: absolute;
+        content: "";
+        border-radius: 12px;
+      }
+      .switch:before {
+        width: 36px;
+        height: 20px;
+        background: #505157;
+      }
+      .switch:after {
+        width: 16px;
+        height: 16px;
+        left: 2px;
+        background: white;
+        transition: transform 0.13s;
+      }
+      .switch[aria-checked="true"]:before {
+        background: var(--ice);
+      }
+      .switch[aria-checked="true"]:after {
+        transform: translateX(16px);
+        background: #171d31;
+      }
+      .slider {
+        display: grid;
+        grid-template-columns: minmax(102px, auto) minmax(50px, 1fr) 53px;
+        gap: 7px;
+      }
+      input[type="range"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        min-width: 0;
+        height: var(--row);
+        background: linear-gradient(to right, var(--ice) var(--amount), #56575d var(--amount)) center/100% 4px
+          no-repeat;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 14px;
+        height: 14px;
+        background: white;
+        border-radius: 50%;
+        box-shadow: 0 1px 3px #0004;
+      }
+      output {
+        color: var(--dim);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .pick {
+        position: relative;
+        max-width: 66%;
+        background: #2a2b32;
+        border-radius: 6px;
+        min-width: 0;
+      }
+      .pick select {
+        min-width: 0;
+        border: 0;
+        background: none;
+        padding: 2px 24px 2px 10px;
+        appearance: none;
+        -webkit-appearance: none;
+        line-height: 20px;
+        width: 100%;
+      }
+      option {
+        background: #2a2b32;
+        color: #eee;
+      }
+      .pick svg {
+        position: absolute;
+        right: 6px;
+        width: 12px;
+        height: 14px;
+        pointer-events: none;
+      }
+      .pair {
+        gap: 14px;
+      }
+      .pair .row {
+        flex: 1;
+        min-width: 0;
+        color: var(--dim);
+      }
+      .pair .pick {
+        color: var(--white);
+        flex: 1;
+        max-width: none;
+      }
+      .cut {
+        height: 1px;
+        background: var(--rule);
+        border: 0;
+        width: 100%;
+        margin: 0;
+      }
+      .stack .cut {
+        margin: 4px 0;
+      }
+      footer {
+        gap: 8px;
+        min-height: 28px;
+      }
+      footer > span svg {
+        width: 21px;
+        height: 21px;
+      }
+      footer .gear {
+        margin-left: 12px;
+      }
+      footer .pick {
+        width: 124px;
+        max-width: 50%;
+      }
+      footer .link {
+        margin-left: auto;
+        color: var(--ice);
+        white-space: nowrap;
+      }
+      .gear {
+        width: 26px;
+        min-height: 28px;
+        color: #cccdd2;
+        position: relative;
+        flex: none;
+      }
+      .gear:before {
+        content: "";
+        position: absolute;
+        left: -7px;
+        height: 14px;
+        width: 1px;
+        background: var(--rule);
+      }
+      .gear {
+        margin-left: 6px;
+      }
+      header {
+        justify-content: flex-start;
+        gap: 10px;
+        height: 28px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      header button {
+        width: 26px;
+      }
+      .scope {
+        padding: 9px 12px;
+        border-radius: 8px;
+        background: var(--scope);
+      }
+      .history {
+        height: 21px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #dedfe9;
+        min-width: 0;
+        font-size: 12px;
+      }
+      .history strong {
+        margin-left: auto;
+        white-space: nowrap;
+        font-weight: 500;
+        font-size: 11px;
+      }
+      .history .key {
+        color: #cccdd6;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 15px;
+        min-width: 16px;
+        line-height: 1;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .key.round {
+        border: 1.5px solid currentColor;
+        border-radius: 50%;
+        font-size: 10px;
+      }
+      .key.shoulder {
+        border: 1.4px solid currentColor;
+        border-radius: 4px 4px 6px 6px;
+        font-size: 9px;
+        padding: 0 3px;
+      }
+      .history .key.last {
+        color: var(--ice);
+      }
+      .key.last.round,
+      .key.last.shoulder {
+        background: var(--ice);
+        color: #111522;
+        border-color: var(--ice);
+      }
+      .status {
+        min-height: 24px;
+        gap: 7px;
+        font-size: 12px;
+      }
+      .status button {
+        margin-left: auto;
+        min-height: 24px;
+        flex: none;
+      }
+      .status svg,
+      .history svg {
+        color: var(--ice);
+        width: 13px;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 50px;
+        margin-top: 6px;
+      }
+      .pill,
+      .test {
+        padding: 0 9px;
+        min-height: 24px;
+        border-radius: 6px;
+        background: #2a2b32;
+        white-space: nowrap;
+      }
+      .test {
+        color: var(--ice);
+        font-size: 12px;
+      }
+      .notice {
+        font-size: 12px;
+        color: var(--lilac);
+        overflow-wrap: anywhere;
+      }
+      .guide {
+        font-size: 13px;
+        line-height: 1.7;
+        color: #cbcbd3;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--scope);
+      }
+      #toast {
+        position: fixed;
+        bottom: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 10px;
+        background: #30303d;
+        color: white;
+        max-width: 92%;
+        width: max-content;
+        font-size: 12px;
+        padding: 10px 14px;
+        z-index: 9;
+        pointer-events: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (hover: hover) {
+        button:not(:disabled):hover {
+          color: var(--ice);
+        }
+        .pick:hover,
+        .test:hover {
+          background: #393b45;
+        }
+      }
+      @media (pointer: coarse) {
+        :root {
+          --row: 40px;
+          --gap: 6px;
+        }
+        body {
+          font-size: 14px;
+        }
+        #panel {
+          padding: 18px;
+          gap: 15px;
+        }
+        .seg button,
+        .nav,
+        .pick select,
+        header,
+        .link,
+        .gear,
+        .test,
+        .pill {
+          min-height: 36px;
+        }
+        .pick {
+          max-width: 62%;
+        }
+        .help {
+          min-height: 38px;
+        }
+        .slider {
+          grid-template-columns: minmax(94px, auto) minmax(50px, 1fr) 46px;
+        }
+        .history {
+          font-size: 13px;
+        }
+        .scope {
+          padding: 12px;
+        }
+        .switch:before {
+          width: 38px;
+          height: 22px;
+        }
+        .switch:after {
+          height: 18px;
+          width: 18px;
+          left: 1px;
+        }
+        .gear {
+          width: 32px;
+        }
+        .gear svg {
+          width: 19px;
+          height: 19px;
+        }
+      }
+      @media (max-width: 340px) {
+        #panel {
+          padding: 14px 11px;
+        }
+        .pair {
+          gap: 9px;
+        }
+        .label {
+          font-size: 12px;
+        }
+        footer {
+          gap: 5px;
+        }
+        .pick select {
+          padding-left: 6px;
+        }
+        .actions .help {
+          width: 17px;
+        }
+      }
+      @media (max-width: 314px) {
+        .actions,
+        .pair,
+        footer,
+        .right,
+        .line {
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .pair .row {
+          flex-basis: 100%;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        .slider {
+          grid-template-columns: auto 1fr 42px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="panel"></main>
+    <div id="hint" role="tooltip" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <script>
+      "use strict";
+      const panel = document.querySelector("#panel"),
+        hint = document.querySelector("#hint"),
+        toast = document.querySelector("#toast");
+      const android = !!window.HaptiDeck,
+        web = window.chrome && window.chrome.webview;
+      const post = (s) => {
+        if (android) HaptiDeck.send(s);
+        else if (web) web.postMessage(s);
+      };
+      const pads = ["DualSense", "Switch 2 Pro", "Joy-Con 2", "Switch Pro", "Joy-Con"];
+      // This order is shared with portable/Player.hpp. Store one profile per controller.
+      const defaults = [54, 1, 1, 80, 1, 1, 1, 1, 0, 3, 0, 55, 32, 94, 67, 72, 68, 78, 72, 45, 0];
+      let profiles = pads.map((_, i) => {
+        let a = defaults.slice();
+        if (i) a[12] = 65;
+        return a;
+      });
+      let pad = 0,
+        lang = 0,
+        phone = 0,
+        screen = "main",
+        tab = 0,
+        on = false,
+        local = false,
+        connected = false,
+        status = "",
+        ready = false;
+      let cfg = profiles[0],
+        english = false,
+        helpText = [],
+        sticky = null,
+        toastTimer;
+      const t = (zh, en) => (english ? en : zh);
+      const icon = (id, size = 16) =>
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        {
+          gear: '<path d="M9.7 2h4.6l.55 2.65 2 .85 2.3-1.45 2.8 3.25-1.45 2.3.85 2 2.1.45v3.8l-2.6.5-.85 1.95 1.25 2.3-2.8 2.8-2.3-1.4-2 .8-.45 2.5H10l-.55-2.5-2-.85-2.2 1.35-3-2.85 1.4-2.4-.8-1.9-2.6-.55V11l2.6-.5.8-1.95-1.4-2.3 3-2.95 2.2 1.35 2-.85Z" transform="translate(.2 -.4) scale(.95)"/><circle cx="12" cy="12" r="3.5"/>',
+          help: '<circle cx="12" cy="12" r="10"/><path d="M9 9a3.1 3.1 0 1 1 4.9 2.5Q12 12.5 12 14M12 17h.01"/>',
+          pad: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M7 5q5 1 10 0 4-1 5 6l1.5 7c.4 3-3 4-5 1l-2-3h-9l-3 4c-2 2-5 0-4-3L2 10Q3 4 7 5ZM6 8v2H4v1.6h2v2h1.6v-2h2V10h-2V8Zm9 2a1.25 1.25 0 1 0 .1 0Zm3-2a1.25 1.25 0 1 0 .1 0Z"/>',
+          right: '<path d="m9 5 7 7-7 7"/>',
+          back: '<path d="m15 4-8 8 8 8"/>',
+          pick: '<path d="m7 9 5-5 5 5M7 15l5 5 5-5" stroke-width="3"/>',
+          fine: '<path d="M2 5h4m5 0h11M2 12h12m5 0h3M2 19h6m5 0h9"/><circle cx="8.5" cy="5" r="2.3"/><circle cx="16.5" cy="12" r="2.3"/><circle cx="10.5" cy="19" r="2.3"/>',
+          note: '<path d="M9 17V5l10-2v4L9 9" fill="currentColor"/><ellipse cx="6" cy="18" rx="3" ry="2" fill="currentColor"/>',
+          pause: '<circle cx="12" cy="12" r="10"/><path d="M9 9v6m6-6v6"/>',
+        }[id] +
+        "</svg>";
+      function save() {
+        post("cfg " + [pad, lang, phone, ...profiles.flat()].join(","));
+      }
+      function button(id, text, cls = "", aria = "") {
+        return (
+          '<button class="' +
+          cls +
+          '" data-do="' +
+          id +
+          '" aria-label="' +
+          (aria || text) +
+          '">' +
+          text +
+          "</button>"
+        );
+      }
+      function label(text, tip) {
+        return (
+          '<span class="label">' +
+          text +
+          (tip
+            ? '<button class="help" aria-label="' +
+              text +
+              " · " +
+              t("说明", "Help") +
+              '" aria-expanded="false" data-hint="' +
+              (helpText.push(tip) - 1) +
+              '">' +
+              icon("help") +
+              "</button>"
+            : "") +
+          "</span>"
+        );
+      }
+      function sw(id, text, value, disabled = false) {
+        return (
+          '<button class="switch" role="switch" aria-label="' +
+          text +
+          '" data-do="' +
+          id +
+          '" aria-checked="' +
+          !!value +
+          '" ' +
+          (disabled ? "disabled" : "") +
+          "></button>"
+        );
+      }
+      function toggle(i, title, tip, disabled = false) {
+        return (
+          '<div class="row">' +
+          label(title, tip) +
+          sw("c" + i, title, cfg[i] && !disabled, disabled) +
+          "</div>"
+        );
+      }
+      function slider(i, title, tip, max = 100) {
+        let suffix = max === 300 ? " ms" : "%";
+        return (
+          '<div class="row slider">' +
+          label(title, tip) +
+          '<input type="range" min="0" max="' +
+          max +
+          '" step="' +
+          (max === 300 ? 5 : 1) +
+          '" value="' +
+          cfg[i] +
+          '" aria-label="' +
+          title +
+          '" data-index="' +
+          i +
+          '" style="--amount:' +
+          (cfg[i] / max) * 100 +
+          '%"><output>' +
+          cfg[i] +
+          suffix +
+          "</output></div>"
+        );
+      }
+      function pick(id, items, selected, title, disabled = false) {
+        return (
+          '<label class="pick"><select aria-label="' +
+          title +
+          '" data-select="' +
+          id +
+          '" ' +
+          (disabled ? "disabled" : "") +
+          ">" +
+          items
+            .map(
+              (v, i) =>
+                "<option " + (i === selected ? "selected" : "") + ' value="' + i + '">' + v + "</option>",
+            )
+            .join("") +
+          "</select>" +
+          icon("pick") +
+          "</label>"
+        );
+      }
+      function row(a, b) {
+        return '<div class="row">' + a + b + "</div>";
+      }
+      function jump(id, text) {
+        return button(
+          id,
+          '<span class="label">' + icon("fine") + text + "</span>" + icon("right"),
+          "nav",
+          text,
+        );
+      }
+      function header(text) {
+        return "<header>" + button("back", icon("back"), "", t("返回", "Back")) + text + "</header>";
+      }
+      const line = '<hr class="cut">',
+        isJoy = () => pad === 2 || pad === 4;
+      const heading = () => t("设置", "Settings"),
+        advanced = () => t("触感微调", "Fine-tune Haptics");
+      function meter() {
+        if (!on) return '<div class="status muted">' + icon("pause") + '<span id="status"></span></div>';
+        return '<div class="scope"><div class="history" id="trace"></div><canvas height="100" width="576"></canvas></div>';
+      }
+      function main() {
+        let html = meter();
+        if (!pad)
+          html +=
+            '<div class="seg">' +
+            [t("触感", "Haptics"), t("声光", "Sound & Light"), t("演奏", "Play")]
+              .map((v, i) => button("tab" + i, v, tab === i ? "chosen" : ""))
+              .join("") +
+            "</div>";
+        let rows = "";
+        const dj = t(
+          "左杆滑音，右杆滤波，肩键循环。混音使用本地音频。",
+          "Bend with the left stick, filter with the right and loop with bumpers during local playback.",
+        );
+        if (pad || tab === 0) {
+          rows += slider(
+            0,
+            t("震动强度", "Strength"),
+            t("调整两侧握把的震动力度。", "Set vibration strength in both grips."),
+          );
+          if (!pad)
+            rows += toggle(
+              1,
+              t("自适应扳机", "Adaptive Triggers"),
+              t(
+                "L2 随低音加重，R2 跟鼓点弹动。需支持扳机输出。",
+                "L2 follows bass, R2 follows beats on compatible outputs.",
+              ),
+            );
+          else if (isJoy()) {
+            rows +=
+              '<div class="actions">' +
+              toggle(4, "DJ", dj) +
+              toggle(
+                6,
+                t("体感", "Motion"),
+                t(
+                  "外翻展开声场，慢收留回声，快收落重拍。需双侧传感器和本地音乐。",
+                  "Roll outward to widen local audio. Return slowly for echo or quickly for a beat. Requires both sensors.",
+                ),
+              ) +
+              toggle(
+                7,
+                t("敲击", "Drums"),
+                t("下挥击鼓，左右手可分别选音色。", "Swing down to play a drum on each side."),
+                !cfg[6],
+              ) +
+              "</div>";
+            let tones = english
+              ? ["Kick", "Snare", "Rim", "Rim + hat", "Clap", "Hat", "Triplets", "Bell", "Woodblock"]
+              : ["底鼓", "军鼓", "边击", "边击＋镲", "拍手", "闭镲", "三连镲", "金属铃", "木鱼"];
+            if (cfg[6] && cfg[7])
+              rows +=
+                '<div class="pair">' +
+                [t("左手", "Left"), t("右手", "Right")]
+                  .map((v, i) => row("<span>" + v + "</span>", pick("c" + (8 + i), tones, cfg[8 + i], v)))
+                  .join("") +
+                "</div>";
+          } else rows += toggle(4, t("DJ 互动", "DJ Mix"), dj);
+          rows += jump("fine", advanced());
+        } else if (tab === 1) {
+          rows += toggle(
+            2,
+            t("灯光", "Light Bar"),
+            t("灯条跟随节奏和混音比例变色。", "Follow the beat and mix depth."),
+          );
+          if (cfg[2])
+            rows += slider(3, t("亮度", "Brightness"), t("调整灯条亮度。", "Set light bar brightness."));
+          rows += row(
+            label(
+              t("扬声器", "Speaker"),
+              t("当前驱动未提供手柄扬声器输出。", "This driver does not provide controller speaker output."),
+            ),
+            '<span class="muted">' + t("不可用", "Unavailable") + "</span>",
+          );
+        } else {
+          rows +=
+            toggle(4, t("DJ 互动", "DJ Mix"), dj) +
+            toggle(
+              5,
+              t("扳机乐器", "Trigger Instruments"),
+              t(
+                "播放本地音频时，L2 弹贝斯，R2 弹合成音。",
+                "Play bass with L2 and synth with R2 during local playback.",
+              ),
+            ) +
+            toggle(
+              6,
+              t("体感乐器", "Motion Instruments"),
+              t("甩腕敲击，需要手柄传感器。", "Swing to drum on controllers with motion sensors."),
+            );
+          if (cfg[6]) {
+            const title = t("音色", "Sound");
+            rows += row(
+              label(title, t("选择甩腕触发的声音。", "Choose a sound for wrist hits.")),
+              pick(
+                "c10",
+                english
+                  ? ["Drill · Hat", "Drill · Triplets", "Dry rim", "Layered clap", "Metal bell", "Woodblock"]
+                  : ["Drill · 短闭镲", "Drill · 三连镲", "干边击", "叠拍手", "暗色金属铃", "木鱼"],
+                cfg[10],
+                title,
+              ),
+            );
+            rows += slider(
+              11,
+              t("灵敏度", "Sensitivity"),
+              t("调高后轻挥即可触发。", "Raise to trigger lighter swings."),
+            );
+          }
+          if (cfg[4] || cfg[5] || cfg[6])
+            rows += slider(
+              12,
+              t("演奏音量", "Level"),
+              t("调整乐器和混音音量。", "Adjust instruments and mix depth."),
+            );
+        }
+        let jam = !pad && tab === 2 && !on;
+        html +=
+          '<div class="stack">' +
+          rows +
+          "</div>" +
+          line +
+          "<footer>" +
+          (jam ? "" : '<span class="accent">' + icon("pad") + "</span>") +
+          pick("pad", pads, pad, t("手柄", "Controller")) +
+          button("connect", connected ? t("已连接", "Connected") : t("连接", "Connect"), "link") +
+          (jam ? button("beat", t("自由试奏", "Jam"), "pill") : "") +
+          button("settings", icon("gear"), "gear", heading()) +
+          "</footer>";
+        return html;
+      }
+      function fine() {
+        const labels = english
+          ? ["Punch", "Bass", "Crispness", "Density", "Stereo", "Glide", "Trigger force"]
+          : ["鼓点冲击", "低音厚度", "清脆度", "节奏密度", "空间震动", "低音滑行", "扳机力度"];
+        const info = english
+          ? [
+              "Accentuate kick attacks.",
+              "Let bass notes linger.",
+              "Bring out small taps.",
+              "Raise to feel more beats.",
+              "Follow stereo position.",
+              "Follow bass pitch.",
+              "Set trigger resistance.",
+            ]
+          : [
+              "增强底鼓起音的冲击感。",
+              "调整低音尾音的震动力度。",
+              "增强高频震动和轻敲感。",
+              "调高后能感受到更多节拍。",
+              "跟随声音左右移动。",
+              "跟随低音音高变化。",
+              "调整扳机阻力。",
+            ];
+        return (
+          header(advanced()) +
+          '<div class="stack">' +
+          labels
+            .slice(0, !pad && cfg[1] ? 7 : 6)
+            .map((v, i) => slider(i + 13, v, info[i]))
+            .join("") +
+          "</div>"
+        );
+      }
+      function settings() {
+        const master = t("总开关", "Master Switch"),
+          language = t("语言", "Language"),
+          source = t("音源", "Source");
+        let rows =
+          row(master, sw("master", master, on)) +
+          line +
+          slider(
+            20,
+            t("触感延后", "Delay"),
+            t("震动早于声音时调高。", "Increase when vibration precedes audio."),
+            300,
+          );
+        if (!pad)
+          rows += row(
+            label(
+              t("蓝牙输出", "Bluetooth"),
+              t(
+                "由系统驱动选择可用输出。灯光和扳机需要兼容的连接方式。",
+                "The driver negotiates output. Light and trigger support depends on the connection.",
+              ),
+            ),
+            '<span class="muted">' + t("自动", "Auto") + "</span>",
+          );
+        rows += row(
+          label(
+            t("测试", "Test"),
+            t("播放测试节拍，验证震动和灯光。", "Use the included beat to test haptics and lighting."),
+          ),
+          button("beat", t("演奏节拍", "Play beat"), "test"),
+        );
+        rows += row(
+          label(
+            source,
+            t("系统声音驱动震动，打开 WAV 可实时混音。", "System audio drives haptics. Open a WAV to remix."),
+          ),
+          '<div class="right">' +
+            button("system", t("系统声音", "System"), local ? "pill" : "test") +
+            button("file", t("打开 WAV", "Open WAV"), local ? "test" : "pill") +
+            "</div>",
+        );
+        if (android && pad !== 1 && pad !== 2)
+          rows += row(
+            label(
+              t("手机震动", "Phone vibration"),
+              t("没有手柄时使用手机震动。", "Use the phone when no controller is available."),
+            ),
+            sw("phone", t("手机震动", "Phone vibration"), phone, on),
+          );
+        rows += row(
+          language,
+          pick("language", [t("跟随系统", "System Default"), "简体中文", "English"], lang, language),
+        );
+        rows +=
+          line +
+          row(
+            button("connect", t("连接手柄", "Connect Controller"), "muted"),
+            button("quit", t("退出 HaptiDeck", "Quit HaptiDeck"), "muted"),
+          );
+        return header(heading()) + '<div class="stack">' + rows + "</div>";
+      }
+      function connect() {
+        const ble = pad === 1 || pad === 2;
+        const guide = [
+          t(
+            "同时按住 Create 和 PS，灯条闪烁后在系统蓝牙中配对。",
+            "Hold Create and PS until the bar flashes, then pair in Bluetooth.",
+          ),
+          t("长按 USB-C 旁的 SYNC 键，直到指示灯滚动。", "Hold SYNC next to USB-C until the lights cycle."),
+          t(
+            "取下两只手柄，分别长按导轨内侧的 SYNC 键，直到指示灯滚动。",
+            "Detach both controllers and hold each inner SYNC button until the lights cycle.",
+          ),
+          t("长按顶部 SYNC 键，在系统蓝牙中配对。", "Hold the top SYNC button, then pair in Bluetooth."),
+          t(
+            "长按内侧 SYNC 键，在系统蓝牙中分别配对左右手柄。",
+            "Hold SYNC on each rail, then pair each side in Bluetooth.",
+          ),
+        ];
+        return (
+          header(t("连接手柄", "Connect Controller")) +
+          row(t("手柄", "Controller"), pick("pad", pads, pad, t("手柄", "Controller"))) +
+          '<div class="guide">' +
+          guide[pad] +
+          '</div><div id="status" class="status"></div>' +
+          row(
+            ble ? "" : button("bluetooth", t("蓝牙设置", "Bluetooth Settings"), "muted"),
+            button("start", on ? t("重新连接", "Reconnect") : t("开启音乐触感", "Start Haptics"), "test"),
+          )
+        );
+      }
+      function closeTip() {
+        if (sticky) sticky.setAttribute("aria-expanded", "false");
+        sticky = null;
+        hint.hidden = true;
+      }
+      function tip(b, pin) {
+        if (pin && sticky === b) {
+          closeTip();
+          return;
+        }
+        if (!pin && sticky) return;
+        closeTip();
+        if (pin) {
+          sticky = b;
+          b.setAttribute("aria-expanded", "true");
+        }
+        hint.textContent = helpText[+b.dataset.hint];
+        hint.hidden = false;
+        const r = b.getBoundingClientRect();
+        hint.style.left = Math.max(8, Math.min(innerWidth - hint.offsetWidth - 8, r.left - 35)) + "px";
+        hint.style.top =
+          (r.bottom + hint.offsetHeight + 8 > innerHeight ? r.top - 6 - hint.offsetHeight : r.bottom + 6) +
+          "px";
+      }
+      function notice(text) {
+        clearTimeout(toastTimer);
+        toast.textContent = text;
+        toast.hidden = false;
+        toastTimer = setTimeout(() => (toast.hidden = true), 3200);
+      }
+      function render() {
+        closeTip();
+        helpText = [];
+        english = lang === 2 || (!lang && !navigator.language.startsWith("zh"));
+        document.documentElement.lang = english ? "en" : "zh-Hans";
+        panel.innerHTML = { main, settings, fine, connect }[screen]();
+        update();
+      }
+      function go(page) {
+        screen = page;
+        scrollTo(0, 0);
+        render();
+      }
+      function command(id) {
+        if (id === "back") {
+          go("main");
+          return;
+        }
+        if (["settings", "connect", "fine"].includes(id)) {
+          go(id);
+          return;
+        }
+        if (id.startsWith("tab")) tab = +id.slice(3);
+        else if (id.startsWith("c")) cfg[+id.slice(1)] ^= 1;
+        else if (id === "phone") phone ^= 1;
+        else {
+          post(id === "master" ? (on ? "stop" : "start") : id);
+          if (["beat", "file", "system", "start"].includes(id)) go("main");
+          return;
+        }
+        save();
+        render();
+      }
+      panel.onclick = (e) => {
+        let b = e.target.closest("button");
+        if (b && b.dataset.hint != null) {
+          tip(b, true);
+          return;
+        }
+        closeTip();
+        if (b && b.dataset.do) command(b.dataset.do);
+      };
+      panel.onpointerover = (e) => {
+        const b = e.target.closest(".help");
+        if (b && e.pointerType === "mouse") tip(b, false);
+      };
+      panel.onpointerout = (e) => {
+        if (!sticky && e.target.closest(".help")) closeTip();
+      };
+      panel.oninput = (e) => {
+        const el = e.target;
+        if (el.type !== "range") return;
+        cfg[+el.dataset.index] = +el.value;
+        el.nextElementSibling.textContent = el.value + (el.max === "300" ? " ms" : "%");
+        el.style.setProperty("--amount", (el.value / el.max) * 100 + "%");
+        save();
+      };
+      panel.onchange = (e) => {
+        const el = e.target,
+          key = el.dataset.select,
+          i = +el.value;
+        if (!key) return;
+        if (key === "pad") {
+          pad = i;
+          tab = 0;
+          cfg = profiles[i];
+          historyKeys = [];
+          trace.fill(0);
+          sticks = ["", ""];
+        } else if (key === "language") lang = i;
+        else cfg[+key.slice(1)] = i;
+        save();
+        render();
+      };
+      document.onkeydown = (e) => {
+        if (e.key === "Escape") {
+          if (!hint.hidden) closeTip();
+          else if (screen !== "main") go("main");
+          else post("hide");
+        }
+        if (e.ctrlKey && e.key === ",") go("settings");
+      };
+      window.addEventListener("scroll", closeTip, { passive: true });
+      let trace = new Float32Array(88),
+        historyKeys = [],
+        sticks = ["", ""],
+        frame = [],
+        lastKey = 0;
+      function keys(mask) {
+        let names = pad
+          ? ["Y", "B", "A", "X", "↑", "→", "↓", "←", "L", "R", "ZL", "ZR", "−", "+", "L", "R", "⌂", "▣", "C"]
+          : [
+              "□",
+              "×",
+              "○",
+              "△",
+              "↑",
+              "→",
+              "↓",
+              "←",
+              "L1",
+              "R1",
+              "L2",
+              "R2",
+              "≋",
+              "☰",
+              "L3",
+              "R3",
+              "PS",
+              "▭",
+              "◌",
+            ];
+        let fx = english
+          ? [
+              "Scratch",
+              "Dive",
+              "Echo",
+              "Triplets",
+              "Octave",
+              "Fifth",
+              "Drop",
+              "Reverse",
+              "Half loop",
+              "¼ loop",
+              "Bass",
+              "Synth",
+            ]
+          : [
+              "打碟",
+              "下坠",
+              "回声",
+              "三连切片",
+              "升八度",
+              "升五度",
+              "降调",
+              "倒放",
+              "半拍循环",
+              "四分之一拍循环",
+              "贝斯",
+              "合成音",
+            ];
+        const add = (key, hint, shape = "") => {
+          historyKeys.push({ key, hint, shape });
+          historyKeys = historyKeys.slice(-6);
+          lastKey = Date.now();
+        };
+        for (let i = 0; i < 19; i++)
+          if (mask & (1 << i))
+            add(names[i], fx[i] || "", pad && i < 4 ? "round" : i >= 8 && i <= 11 ? "shoulder" : "");
+        if (mask & (1 << 19)) add("L", t("左 · 敲击", "Left hit"), "round");
+        if (mask & (1 << 20)) add("R", t("右 · 敲击", "Right hit"), "round");
+        if (mask & (1 << 21)) add("▭", t("搓碟", "Scratch"));
+        for (let i = 0; i < 2; i++) {
+          const x = frame[9 + 2 * i],
+            y = frame[10 + 2 * i];
+          const key =
+            Math.max(Math.abs(x), Math.abs(y)) > 420
+              ? Math.abs(x) > Math.abs(y)
+                ? x > 0
+                  ? "→"
+                  : "←"
+                : y > 0
+                  ? "↑"
+                  : "↓"
+              : "";
+          if (key && key !== sticks[i])
+            add((i ? "R" : "L") + key, i ? t("滤波", "Filter") : t("滑音", "Bend"));
+          sticks[i] = key;
+        }
+      }
+      function update() {
+        const state = document.getElementById("status");
+        if (state)
+          state.textContent =
+            screen === "main"
+              ? status && /失败|取消|需要|权限|无法|error|cancel|permission|failed|denied/i.test(status)
+                ? status
+                : t("已暂停", "Paused")
+              : status || (connected ? t("已连接", "Connected") : t("未连接", "Offline"));
+        const canvas = panel.querySelector("canvas");
+        if (!canvas) return;
+        const bar = document.getElementById("trace"),
+          recent = Date.now() - lastKey < 3100;
+        if (recent && historyKeys.length) {
+          bar.innerHTML = historyKeys
+            .map(
+              (k, i) =>
+                '<span class="key ' +
+                k.shape +
+                (i === historyKeys.length - 1 ? " last" : "") +
+                '">' +
+                k.key +
+                "</span>",
+            )
+            .join("");
+          const strong = document.createElement("strong");
+          strong.textContent = local ? historyKeys[historyKeys.length - 1].hint : t("系统声音", "System");
+          bar.append(strong);
+        } else {
+          bar.innerHTML = icon("note");
+          const text = document.createElement("span");
+          text.textContent = status || (connected ? pads[pad] : t("等待手柄连接", "Waiting for controller"));
+          bar.append(text);
+          if (local) {
+            const strong = document.createElement("strong");
+            strong.textContent = frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play");
+            bar.append(strong);
+          }
+        }
+        let ctx = canvas.getContext("2d"),
+          w = 576,
+          h = 82;
+        ctx.clearRect(0, 0, w, 100);
+        let g = ctx.createLinearGradient(0, 0, w, 0);
+        g.addColorStop(0, "#69c7ff");
+        g.addColorStop(0.5, "#a5c5ff");
+        g.addColorStop(1, "#bda0ff");
+        ctx.strokeStyle = g;
+        ctx.lineCap = "round";
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        const peak = Math.max(140, ...trace);
+        trace.forEach((v, i) => {
+          let x = ((i + 0.5) * w) / 88,
+            a = Math.max(0.15, 39 * Math.pow(v / peak, 0.77));
+          ctx.moveTo(x, 41 - a);
+          ctx.lineTo(x, 41 + a);
+        });
+        ctx.stroke();
+        const strip = (x, y, c) => {
+          ctx.beginPath();
+          ctx.strokeStyle = c;
+          ctx.moveTo(x, 96);
+          ctx.lineTo(y, 96);
+          ctx.stroke();
+        };
+        strip(2, 460, "#ffffff20");
+        strip(490, 574, "#ffffff20");
+        if (frame[4]) strip(227, 227 - 224 * Math.min(1, frame[4] * 0.0017), "#a5c5ff");
+        if (frame[5]) strip(235, 235 + 224 * Math.min(1, frame[5] * 0.0017), "#bca8ff");
+        const phi = 532 + (40 * (frame[6] || 0)) / 1000;
+        strip(phi - 1, phi + 1, frame[6] < 0 ? "#bca8ff" : "#a5c5ff");
+      }
+      function receive(message) {
+        const [kind, data = "", text = ""] = message.split("|");
+        if (kind === "init") {
+          let a = data.split(",").map(Number);
+          if (
+            a.length === 108 &&
+            a.every((x) => Number.isInteger(x) && x >= 0 && x <= 300) &&
+            a[0] < 5 &&
+            a[1] < 3
+          ) {
+            pad = a[0];
+            lang = a[1];
+            phone = a[2];
+            profiles = profiles.map((_, i) => a.slice(3 + i * 21, 24 + i * 21));
+            cfg = profiles[pad];
+          }
+          on = text === "1";
+          ready = true;
+          save();
+          render();
+          return;
+        }
+        if (!ready) return;
+        if (kind === "frame") {
+          frame = data.split(",").map(Number);
+          const redraw = on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
+          on = !!frame[0];
+          local = !!frame[1];
+          connected = !!frame[2];
+          status = text;
+          if (on) {
+            trace.copyWithin(0, 1);
+            trace[87] = Math.max(0, frame[3]);
+            keys(frame[8]);
+          } else if (redraw) {
+            trace.fill(0);
+            historyKeys = [];
+          }
+          if (redraw) render();
+          else update();
+        } else if (kind === "page") go(data);
+        else if (kind === "lang") {
+          lang = +data;
+          save();
+          render();
+        } else if (kind === "notice") notice(data);
+        else if (kind === "back") {
+          if (screen === "main") post("hide");
+          else go("main");
+        }
+      }
+      if (web) web.addEventListener("message", (e) => receive(e.data));
+      if (!android && web) new ResizeObserver(() => post("height " + panel.offsetHeight)).observe(panel);
+      if (!android && !web) receive("init||1");
+      else post("ready");
+    </script>
+  </body>
+</html>

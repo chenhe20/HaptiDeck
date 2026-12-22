@@ -128,6 +128,13 @@ struct SwitchInput {
         float g = norm(48) / 4096, speed = norm(54) * .061f;
         if (g == 0 && speed == 0)
             return;
+        if(lane!=Pro) {
+            auto axisG=[&](int i){return int16_t(v[i] | v[i+1]<<8)/4096.f;};
+            float x=axisG(48),z=axisG(52);
+            float &angle=lane==Left ? c.rollL:c.rollR;
+            angle=g>.67f && g<1.36f && std::hypot(x,z)>.54f ?
+                      std::atan2(lane==Left?x:-x,z):-10.f;
+        }
         stamp = t;
         sampled = true;
         float power = wrist.read(speed, g, now);
@@ -141,6 +148,8 @@ struct SwitchInput {
             *this = {};
             return;
         }
+        if(c.rollL>-4)out.rollL=c.rollL;
+        if(c.rollR>-4)out.rollR=c.rollR;
         out.held |= c.held;
         out.taps |= c.taps;
         c.taps = 0;

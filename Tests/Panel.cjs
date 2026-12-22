@@ -1,0 +1,115 @@
+const { chromium } = require("playwright-core"),
+  assert = require("assert"),
+  path = require("path"),
+  fs = require("fs");
+(async () => {
+  fs.mkdirSync(".build/parity", { recursive: true });
+  const browser = await chromium.launch({ channel: "chrome" });
+  let clips = [],
+    checks = 0;
+  for (const [width, mobile] of [
+    [348, false],
+    [320, true],
+    [411, true],
+    [360, true],
+  ]) {
+    const p = await browser.newPage({
+      viewport: { width, height: 720 },
+      locale: "zh-CN",
+      hasTouch: mobile,
+      deviceScaleFactor: 2,
+    });
+    let errors = [];
+    p.on("pageerror", (e) => errors.push(e));
+    await p.addInitScript((mobile) => {
+      window.traceLog = [];
+      const send = (s) => window.traceLog.push(s);
+      if (mobile) window.HaptiDeck = { send };
+      else window.chrome.webview = { postMessage: send, addEventListener() {} };
+    }, mobile);
+    await p.goto("file://" + path.resolve("portable/ui/Panel.html"));
+    await p.evaluate(() => receive("init||1"));
+    assert((await p.evaluate(() => traceLog))[0] === "ready");
+    const click = (id) => p.locator('[data-do="' + id + '"]').click({ timeout: 2200 });
+    const pick = (id, num) =>
+      p.locator('[data-select="' + id + '"]').selectOption(String(num), { timeout: 2200 });
+    const inspect = async (name) => {
+      const bad = await p.evaluate(() =>
+        Array.from(
+          document.querySelectorAll(
+            "body,.row,.actions,.pick,.pair,.label,.history,.seg,footer,output,button,header,.right,.guide",
+          ),
+        )
+          .filter(
+            (e) => e.clientWidth + 2 < e.scrollWidth || e.getBoundingClientRect().right > innerWidth + 1,
+          )
+          .map((e) => [e.tagName, e.className, e.textContent.slice(0, 24), e.clientWidth, e.scrollWidth]),
+      );
+      if (bad.length) clips.push({ width, name, bad });
+      checks++;
+      if (width == 348 && !name.includes("en"))
+        await p.locator("#panel").screenshot({ path: ".build/parity/" + name + ".png" });
+    };
+    for (const lang of ["zh", "en"]) {
+      await p.evaluate((lang) => receive("lang|" + lang), lang === "zh" ? 1 : 2);
+      for (let pad = 0; pad < 5; pad++) {
+        const tag = lang + pad;
+        await pick("pad", pad);
+        await p.evaluate(() => {
+          for (let i = 0; i < 88; i++)
+            receive(
+              "frame|1,1,1," +
+                Math.round(360 + 200 * Math.sin(i * 0.39) + 95 * Math.sin(i * 1.4)) +
+                ",260,317,630,0,0,0,0,0,0|" +
+                pads[pad],
+            );
+        });
+        await inspect(tag + "-home");
+        await p.locator(".help").first().click();
+        assert(await p.locator("#hint").isVisible());
+        await click("fine");
+        await inspect(tag + "-fine");
+        await click("back");
+        if (!pad) {
+          await click("tab1");
+          await inspect(tag + "-lights");
+          await click("c2");
+          await click("c2");
+          await click("tab2");
+          await inspect(tag + "-play");
+          await pick("c10", 5);
+          await click("c6");
+          assert(!(await p.locator("[data-select=c10]").count()));
+          await click("c6");
+          await p.evaluate(() => receive("frame|0,0,0,0,0,0,0,0,0,0,0,0,0|"));
+          await inspect(tag + "-jam");
+        }
+        if (pad === 2 || pad === 4) {
+          await pick("c8", 6);
+          await pick("c9", 8);
+          await click("c7");
+          assert(!(await p.locator("[data-select=c8]").count()));
+          await click("c7");
+          await click("c6");
+          assert(await p.locator("[data-do=c7]").isDisabled());
+          await click("c6");
+        }
+        await click("settings");
+        await inspect(tag + "-settings");
+        await click("master");
+        assert(await p.evaluate(() => traceLog.some((s) => s === "start" || s === "stop")));
+        await click("connect");
+        await inspect(tag + "-connect");
+        await click("back");
+      }
+    }
+    assert.deepStrictEqual(errors, []);
+    await p.close();
+  }
+  console.log(checks + " layout checks, " + clips.length + " overflows", JSON.stringify(clips.slice(0, 4)));
+  await browser.close();
+  if (clips.length) process.exit(1);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

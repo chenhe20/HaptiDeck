@@ -28,14 +28,24 @@ final class Output implements AutoCloseable {
         fallback = allowPhone;
         packet[0] = 2;
     }
+    static boolean accept(InputDevice d){
+        if(d==null)return false;
+        int k=Nintendo.kind(d.getVendorId(),d.getProductId());
+        switch(AudioService.selected){
+            case 0:return k==0;
+            case 3:return k==Nintendo.PRO;
+            case 4:return k==Nintendo.LEFT||k==Nintendo.RIGHT;
+            default:return false;
+        }
+    }
     static UsbDevice find(UsbManager usb) {
         if (usb == null)
             return null;
         UsbDevice pro = null;
         for (UsbDevice d : usb.getDeviceList().values()) {
-            if (d.getVendorId() == 0x54c && (d.getProductId() == 0xce6 || d.getProductId() == 0xdf2))
+            if (AudioService.selected==0 && d.getVendorId() == 0x54c && (d.getProductId() == 0xce6 || d.getProductId() == 0xdf2))
                 return d;
-            if (Nintendo.kind(d.getVendorId(), d.getProductId()) == Nintendo.PRO)
+            if (AudioService.selected==3 && Nintendo.kind(d.getVendorId(), d.getProductId()) == Nintendo.PRO)
                 pro = d;
         }
         return pro;
@@ -129,7 +139,7 @@ final class Output implements AutoCloseable {
         String unavailable = null;
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice pad = InputDevice.getDevice(id);
-            if (pad == null || pad.isVirtual())
+            if (!accept(pad) || pad.isVirtual())
                 continue;
             int kind = Nintendo.kind(pad.getVendorId(), pad.getProductId());
             if (kind == 0 && !pad.supportsSource(InputDevice.SOURCE_GAMEPAD))

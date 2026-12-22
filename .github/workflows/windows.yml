@@ -21,6 +21,14 @@ jobs:
           Set-Location .build/windows
           $env:SDL_AUDIO_DRIVER='dummy'
           $p = Start-Process .\HaptiDeck.exe -ArgumentList '--smoke' -PassThru -Wait
+          if ($p.ExitCode) { exit $p.ExitCode }
+      - name: Launch the embedded WebView2 panel and exercise five controller profiles
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          Set-Location .build/windows
+          $env:SDL_AUDIO_DRIVER='dummy'
+          $p = Start-Process .\HaptiDeck.exe -ArgumentList '--ui-smoke' -PassThru -Wait
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         with:
