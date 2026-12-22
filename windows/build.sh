@@ -15,7 +15,9 @@ if [[ ! -f "$wv.nupkg" ]]; then
     curl -fLsS --retry 3 https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg -o "$wv.nupkg"
 fi
 echo "ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74  $wv.nupkg" | { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
-unzip -oq "$wv.nupkg" 'build/native/include/*' 'build/native/x64/*' 'LICENSE.txt' 'NOTICE.txt' -d "$wv"
+py=python3
+if [[ "${OS:-}" == Windows_NT ]]; then py=python; fi
+"$py" -m zipfile -e "$wv.nupkg" "$wv"
 cp "$wv/build/native/x64/WebView2Loader.dll" .build/windows/
 cp "$wv/LICENSE.txt" .build/windows/WebView2-LICENSE.txt
 cp "$wv/NOTICE.txt" .build/windows/WebView2-NOTICE.txt
