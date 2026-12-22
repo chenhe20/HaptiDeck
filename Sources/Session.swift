@@ -24,6 +24,7 @@ struct Meter {
     var history=PlayHistory()
     var status = "等待连接"
     var imuL=0,imuR=0,hitsL=0,hitsR=0
+    var duetCue=DuetCue.ready,catchWindow=0.0
     var opens=0,sends=0,catches=0,spread=0
     var practice=false, performance="",gesture=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
@@ -204,7 +205,8 @@ final class Session {
     private func report(){
         var m=Meter()
         if let d=drums?.duet {
-            m.opens=d.opens;m.sends=d.sends;m.catches=d.catches;m.spread=Int(d.spread*100)
+            m.duetCue=d.cue;m.catchWindow=d.timeLeft
+            m.opens=d.opens;m.sends=d.sends;m.catches=d.catches;m.spread=Int((d.spread*100).rounded())
         }
         m.hitsL=drums?.hitsL ?? 0;m.hitsR=drums?.hitsR ?? 0
         m.practice=practice;m.performance=sony.performance

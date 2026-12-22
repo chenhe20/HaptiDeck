@@ -528,6 +528,49 @@ struct Panel:View {
         }.font(.system(size:11,weight:.regular,design:.rounded)).monospacedDigit()
          .lineLimit(1).minimumScaleFactor(0.84).frame(height:21)
     }
+    // The same line teaches the gestures and shows the next action.
+    // Fixed height keeps the switches still during a performance.
+    private var duetGuide:some View {
+        HStack(spacing:7) {
+            if !model.options.play.motion || !model.options.play.dj || model.options.play.volume<=0 {
+                Image(systemName:"waveform").foregroundStyle(ice)
+                Text(ui(model.options.play.volume<=0 ? "调高演奏音量" : "开启 DJ 和体感，试试双手接拍"))
+            } else {
+                switch m.duetCue {
+                case .ready:
+                    Image(systemName:"arrow.left.and.right").foregroundStyle(ice)
+                    Text(ui("双腕外翻")).foregroundStyle(.white)
+                    Text(ui("开声场")).foregroundStyle(ice)
+                    Spacer(minLength:0)
+                    Image(systemName:"arrow.right.arrow.left").foregroundStyle(lilac)
+                    Text(ui("单手横甩")).foregroundStyle(.white)
+                    Text(ui("传拍")).foregroundStyle(lilac)
+                case .wide:
+                    Image(systemName:"arrow.down.right.and.arrow.up.left").foregroundStyle(ice)
+                    Text(ui("回正恢复低音")).foregroundStyle(ice)
+                    GeometryReader { geo in
+                        Capsule().fill(ice.opacity(0.18))
+                            .overlay {Capsule().fill(ice).frame(width:geo.size.width*CGFloat(m.spread)/100)}
+                    }.frame(height:4)
+                case .receive(let left):
+                    Image(systemName:left ? "arrow.left":"arrow.right").foregroundStyle(lilac)
+                    Text(ui(model.options.intensity>0 ? (left ? "左手震动后挥回":"右手震动后挥回")
+                                : (left ? "左手挥回":"右手挥回"))).foregroundStyle(lilac)
+                    GeometryReader { geo in
+                        Capsule().fill(lilac.opacity(0.18))
+                            .overlay(alignment:.leading){Capsule().fill(lilac).frame(width:geo.size.width*CGFloat(m.catchWindow))}
+                    }.frame(height:4)
+                case .reverse:
+                    Image(systemName:"backward.fill").foregroundStyle(lilac)
+                    Text(ui("接住了")).foregroundStyle(lilac)
+                case .close:
+                    Image(systemName:"waveform").foregroundStyle(ice)
+                    Text(ui("低音回归")).foregroundStyle(ice)
+                }
+            }
+        }.font(.system(size:11,weight:.medium,design:.rounded))
+         .lineLimit(1).minimumScaleFactor(0.86).frame(maxWidth:.infinity).frame(height:18)
+    }
     private var meter:some View {
         let data=m.scope.points, cut=m.scope.cutoff, phase=m.input ? m.scope.phase:nil
         let showWave=m.connected && m.running && !m.testing
@@ -591,6 +634,9 @@ struct Panel:View {
                         }
                     }.frame(height:50)
                      .help(ui(cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:ui("右侧相位 %+.2f"),$0)} ?? ""))
+                    if model.pad.isJoy && m.leftReady && m.rightReady && !m.mixOffline {
+                        duetGuide
+                    }
                 }
             }
         }.padding(.horizontal,12).padding(.vertical,9)

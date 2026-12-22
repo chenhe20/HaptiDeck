@@ -21,9 +21,10 @@ struct UTRemix {
     std::atomic<float> scratch{0},reverb{0},echoSend{0},wetMeter{0},cutoff{0};
     std::atomic<int> passEdge{0};
     std::atomic<float> widthTarget{-1};
-    float width=0;
-    // Positions into the preallocated two-second history. A half beat lasts
-    // at most 400 ms. A 1.17 s catch window leaves 30 ms before overwrite.
+    float width=0,ping=0,fieldLow[2]={},passTail[2]={},seam[2]={},splice=0;
+    // Capture the beat length at launch to keep the repeats in time.
+    // Positions into the preallocated three-second history. A half beat lasts
+    // at most 400 ms. The catch window plus a one-beat return fits in 3 s.
     int clipStart=0,clipFrames=0,clipAge=0,playhead=0,origin=0;
     bool returning=false;
     float drag=0,platter=0,offset=0,roomMix=0;
@@ -42,7 +43,7 @@ struct UTRemix {
     float loopMix=0,loopPos=0;
     int loopSize=0,loopStart=0,pattern=0;
     int echoSide=1;
-    explicit UTRemix(float rate):sr(rate),window(rate*.052f),slew(1-std::exp(-1/(rate*.004f))),history(int(rate*2)){
+    explicit UTRemix(float rate):sr(rate),window(rate*.052f),slew(1-std::exp(-1/(rate*.004f))),history(int(rate*3)){
         int j=0;
         for(float seconds:{.0297f,.0371f,.0411f,.0533f})lines[j++].data.resize(int(seconds*rate));
     }
@@ -76,6 +77,10 @@ struct UTRemix {
         float beat=sr*60/tempo.load();
         float field=widthTarget.load();
         int event=passEdge.exchange(0);
+        if(clipFrames && playhead<2*clipFrames && (event || !live || strength<=0 || field<0)){
+            // A catch can interrupt a repeat between zero crossings.
+            seam[0]=passTail[0];seam[1]=passTail[1];splice=1;
+        }
         if(!live || strength<=0 || field<0){
             clipFrames=0;origin=0;field=0;
         }else if(event==1 || event==-1){
@@ -107,7 +112,7 @@ struct UTRemix {
         if(on(2))echo=.95f;
         if(on(15))echo=-.89f;
         float touch=live ? scratch.load():0;
-        float space=live ? std::max(reverb.load(),field*.91f):0;
+        float space=live ? std::max(reverb.load(),field*.84f):0;
         if(live && echoSend.load()>std::abs(echo))echo=echoSend.load();
         float mix=std::min(1.f,strength*2.95f);
         float target=(std::abs(desired-1)>.004 || on(0)||on(1)||on(13)||on(17)) ? mix:0;
@@ -131,6 +136,8 @@ struct UTRemix {
         if(std::abs(touch)>.018f && drag<.001f)offset=sr*.14f;
         uint64_t nonzero=0,modified=0;
         float passPeak=0;
+        const float lift=1-std::exp(-float(tau)*630/sr);
+        if(width<.001f)ping=beat*.5f;
         for(int i=0;i<n;i++){
             float speed=desired;
             if(on(0))speed=1-2.6f*std::sin(float(tau)*age[0]/(sr*.25f));
@@ -166,21 +173,31 @@ struct UTRemix {
             float sound=drum*clamp(.24f+level*1.65f,.24f,1.35f);
             width+=slew*.23f*(field*mix-width);
             float transfer=0,pan=0,clip[2]={};
-            if(clipFrames && playhead<clipFrames){
-                int pos=returning ? clipFrames-1-playhead:playhead;
+            if(clipFrames>1 && playhead<2*clipFrames){
+                // First half beat crosses the stereo field. Two short cuts
+                // answer at the destination, audible even after mono downmix.
+                bool repeat=playhead>=clipFrames;
+                int size=repeat ? clipFrames/2:clipFrames;
+                int at=repeat ? (playhead-clipFrames)%size:playhead;
+                int offset=repeat ? clipFrames-size+at:at;
+                int pos=returning ? clipFrames-1-offset:offset;
                 const auto &sample=history[(clipStart+pos)%int(history.size())];
                 float u=float(pos)/clipFrames;
-                pan=origin*(1-2*u*u*(3-2*u));
-                transfer=mix*std::min(1.f,std::min(playhead,clipFrames-1-playhead)/(sr*.009f));
+                pan=repeat ? (returning ? origin:-origin)*.81f:origin*(1-2*u*u*(3-2*u));
+                float edge=std::min(1.f,std::min(playhead,2*clipFrames-1-playhead)/(sr*.008f));
+                transfer=mix*edge;
+                float gate=std::min(1.f,std::min(at,size-1-at)/(sr*.006f));
+                if(repeat)gate*=clamp((.79f*size-at)/(sr*.012f),0.f,1.f);
                 for(int c=0;c<2;c++){
                     float gain=std::sqrt(.5f*(1+(c ? pan:-pan)));
-                    clip[c]=gain*(.76f*sample.ch[c]+.24f*sample.ch[1-c]);
+                    clip[c]=gate*gain*(.72f*sample.ch[c]+.28f*sample.ch[1-c]);
                 }
                 ++playhead;
                 passPeak=std::max(passPeak,transfer);
             }
-            if(clipFrames && ++clipAge>int(sr*1.57f))clipFrames=0;
-            bool neutral=wet+side+loopMix+dub+drag+roomMix+width+transfer+(1-duck)<.0001f && sound==0;
+            if(clipFrames && ++clipAge>int(sr*1.98f))clipFrames=0;
+            splice=std::max(0.f,splice-1/(sr*.004f));
+            bool neutral=wet+side+loopMix+dub+drag+roomMix+width+transfer+splice+(1-duck)<.0001f && sound==0;
             float delta=0;
             float room[2]={};
             float a=lines[0].value(damping),b=lines[1].value(damping),d=lines[2].value(damping),e=lines[3].value(damping);
@@ -202,7 +219,14 @@ struct UTRemix {
             for(int c=0;c<2;c++){
                 float raw=std::isfinite(src[2*i+c]) ? src[2*i+c]:0;
                 float high=history[cursor].ch[c];
-                float h=high+.38f*width*(high-history[cursor].ch[1-c]);
+                float h=high;
+                // Thin the centre bass during the lift, leave a short,
+                // tempo-locked stereo reflection behind the vocal.
+                fieldLow[c]+=lift*(high-fieldLow[c]);
+                if(width>.00001f){
+                    float reflected=.55f*read(ping,1-c)+.32f*read(2*ping,c);
+                    h+=width*(.48f*(high-history[cursor].ch[1-c])-.94f*fieldLow[c]+reflected);
+                }
                 if(wet>.00001f){
                     float a=read(2+window*phase,c),b=read(2+window*other,c);
                     h+=wet*(a*w+b*(1-w)-h);
@@ -221,9 +245,11 @@ struct UTRemix {
                     h+=dub*(tap-.34f*h);
                 }
                 if(drag>.00001f)h+=drag*(read(offset,c)-h);
-                if(transfer>0)h+=transfer*(1.23f*clip[c]-.69f*h);
-                float v=bass[c]+duck*h+sound;
-                if(roomMix>.00001f)v=v*(1-.3f*roomMix)+.39f*room[c]*std::min(1.f,roomMix*6);
+                float v=bass[c]*(1-.97f*width)+duck*h+sound;
+                if(roomMix>.00001f)v=v*(1-.3f*roomMix)+.39f*room[c]*std::min(1.f,roomMix*6)*(1-.64f*width);
+                float change=transfer*(1.44f*clip[c]+.31f*bass[c]-.94f*v);
+                passTail[c]=change+(seam[c]-change)*splice;
+                v+=passTail[c];
                 filter[c]+=cut*(v-filter[c]);
                 filter2[c]+=cut*(filter[c]-filter2[c]);
                 float filtered=hp*(v-filter[c])+(1-hp)*filter2[c];

@@ -315,6 +315,8 @@ private func checkDuet(_ check:(Bool,String)->Void) {
     }
     let legacy=SwitchReader.merge([readers[0].take(1.5),readers[1].take(1.5)])
     _=tick(legacy,1.5)
+    check(d.spread==0,"one tilted report cannot open the field")
+    _=tick(legacy,1.58)
     check(d.spread>0.4,"classic HID hands normalize opposite axes")
     func flick(_ t:Double,_ side:SwitchSide)->PadInput {
         var p=pair(t)
@@ -328,6 +330,11 @@ private func checkDuet(_ check:(Bool,String)->Void) {
     check(d.event==0 && d.sends==1,"wrist rebound cannot retrigger a throw")
     _=tick(pair(2.26),2.26)
     check(g.left==0 && g.right>0 && d.label=="右手接拍","receiver pulses half a beat later")
+    check(d.cue == .receive(left:false) && (0.7...0.8).contains(d.timeLeft),"catch guide shows the hand and remaining time")
+    _=tick(pair(2.36),2.36)
+    check(g.level==0,"brief gap separates receiver taps")
+    _=tick(pair(2.40),2.40)
+    check(g.right>0.9 && g.left==0,"second haptic cue targets the receiver")
     _=tick(flick(2.42,.right),2.42)
     check(d.event==2 && d.catches==1 && d.label=="← 倒放","right catch reverses clip")
     _=tick(pair(2.68),2.68)
@@ -358,7 +365,7 @@ private func checkDuet(_ check:(Bool,String)->Void) {
     check(d.event == -1 && d.catches==2,"late motion starts a new clip instead of returning expired history")
     let mix=utRemixCreate(48000)!
     defer {utRemixDestroy(mix)}
-    var forward=[Float](),back=[Float](),modified=0.0
+    var forward=[Float](),back=[Float](),repeatTail=[Float](),modified=0.0
     for k in 0..<160 {
         let send:Int32=k==25 ? -1:k==65 ? 2:0
         utJoyDuet(mix,1,k>=95 && k<116 ? 1:0,send)
@@ -372,14 +379,34 @@ private func checkDuet(_ check:(Bool,String)->Void) {
         }
         utRemixProcess(mix,src,&dst,480)
         if (25..<50).contains(k) {forward+=dst}
+        if (50..<65).contains(k) {repeatTail+=dst}
         if (65..<90).contains(k) {back+=dst}
         if k==110 {modified=zip(src,dst).reduce(0.0){$0+Double(abs($1.0-$1.1))}}
     }
     func energy(_ start:Int,_ ch:Int)->Float {
         stride(from:start+ch,to:start+4800,by:2).reduce(Float(0)){$0+abs(forward[$1])}
     }
+    check(repeatTail.prefix(7200).contains{abs($0)>0.09} && repeatTail[10200..<11600].allSatisfy{abs($0)<0.0001}
+          && repeatTail.suffix(1400).contains{abs($0)>0.09},"receiver plays two gated quarter-beat cuts")
     check(energy(0,0)>energy(0,1)*3 && energy(19200,1)>energy(19200,0)*3,"audio travels left to right")
     let error=(480..<11520).reduce(Float(0)){$0+abs(forward[2*$1]-back[23998-2*$1])}
     check(error<0.01 && back.contains{abs($0)>0.1},"catch reverses the original audio sample for sample")
     check(modified>10 && utRemixWet(mix)<0.04,"stereo widening reaches mixer and decays on close")
+    var lowBand=0.0,clean=true
+    for k in 0..<210 {
+        utJoyDuet(mix,1,k<75 ? 1:0,0)
+        PadInput().control(mix,play,120)
+        var src=[Float](repeating:0,count:960),dst=src
+        for j in 0..<480 {
+            let sample=Float(sin(Double(k*480+j)*2*Double.pi*70/48000)*0.33)
+            src[2*j]=sample;src[2*j+1]=sample
+        }
+        utRemixProcess(mix,src,&dst,480)
+        if (55..<75).contains(k) {
+            lowBand+=dst.reduce(0.0){$0+Double($1*$1)}
+        }
+        if k>200 && dst != src {clean=false}
+    }
+    check(sqrt(lowBand/19200)<0.10,"opening reduces a centred 70 Hz tone by at least 7 dB")
+    check(clean,"closing returns unmodified stereo after the reverb tail")
 }

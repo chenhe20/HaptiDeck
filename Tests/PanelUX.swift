@@ -304,6 +304,18 @@ final class Model: ObservableObject {
             return UTPoint(hi:a,lo: -a,l:a,r:a,ll:1,rr:1,lr:0.83)
         }
         model.meter.left=0.22;model.meter.right=0.41
+        let savedOptions=model.options,savedMeter=model.meter
+        model.pad = .joy2;model.meter.leftReady=true;model.meter.rightReady=true
+        model.options=Options.initial(for:.joy2)
+        model.meter.status="Joy-Con 2 L + R"
+        let idle=shot("Duet-ready")
+        model.meter.duetCue = .receive(left:false);model.meter.catchWindow=0.63
+        model.meter.gesture="右手接拍"
+        let catchFrame=shot("Duet-catch")
+        model.meter.duetCue = .wide;model.meter.spread=83;model.meter.gesture="声场 83%"
+        let wide=shot("Duet-wide")
+        precondition(idle.pixelsHigh==catchFrame.pixelsHigh && idle.pixelsHigh==wide.pixelsHigh)
+        model.pad = .sony;model.options=savedOptions;model.meter=savedMeter
         var history=PlayHistory()
         for i in [0,3,8,1,2,9] {
             var raw=PadInput();raw.live=true;raw.events=[KeyStroke(index:i,time:1)]
