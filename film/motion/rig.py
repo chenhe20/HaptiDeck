@@ -92,7 +92,7 @@ elif K=='DualSense':
     for q in list(s.objects):
         if q!=root and q.parent is None and q.type not in ('CAMERA','LIGHT'):
             q.parent=root
-    caps=[O['Actuator · triangle'],O['Actuator · circle']]
+    caps=[O['Actuator · triangle'],O['Actuator · circle'],O['Actuator · up']]
     l3=O['left-stick pivot'];neutral=l3.location.copy()
     roots=[root,O['L2 hinge'],O['R2 hinge'],*caps,l3]
     for q in s.objects:
@@ -106,7 +106,10 @@ else:
     root=O['Pro Controller'];shoulder=O['R'];stick=O['Gimbal.001']
     home=shoulder.location.copy()
     bend=O['Gimbal']
-    roots=[root,shoulder,stick,bend]
+    ycap=empty('Y travel');ycap.parent=root
+    for name in ['Key Y','Bevel.002','Y']:O[name].parent=ycap
+    stickHome=stick.location.copy()
+    roots=[root,shoulder,stick,bend,ycap]
     part('USB-C bezel',(0,1.835,-.048),(.428,.049,.178),'Chamfer',root,.024)
     part('USB-C port',(0,1.858,-.048),(.375,.018,.129),'Keyway',root,.009)
     part('USB-C tongue',(0,1.867,-.048),(.284,.014,.022),'Graphite keycaps',root,.005)
@@ -264,7 +267,7 @@ for f in range(start,stop):
         root.location=(.065*scratch+.49*roll,.032+.084*shock+.051*sin(t*2.5)+bump,.17+.27*sin(t*2.8)+.23*amp+bump)
         roots[1].rotation_euler.x=-.26*row[12]
         roots[2].rotation_euler.x=-.26*row[13]-.39*pitch
-        for cap,bit in zip(caps,(3,2)):cap.location.y=.055*travel(bit)
+        for cap,bit in zip(caps,(3,2,4)):cap.location.y=.055*travel(bit)
         l3.location=neutral+Vector((0,.05*travel(14),0))
         peak=max(.01,max(rgb))
         color=(*(float(x/peak)**2 for x in rgb),1.)
@@ -279,6 +282,8 @@ for f in range(start,stop):
         root.location=(.054*sin(t*2.93),.09+.064*cos(t*2)+.132*shock-.07*hold,-.12+.38*sin(t*2)+.43*pull)
         shoulder.location=home+Vector((0,-.065*hold,-.016*hold))
         stick.rotation_euler.x=.56*pull
+        stick.location=stickHome-Vector((0,0,.065*travel(15)))
+        ycap.location.z=-.054*travel(0)
         # Distinct gimbals: bend the note with the left, filter with the right.
         x,y=cues[f,8:10] if encore and cues[f,0]==2 else (0,0)
         bend.rotation_euler=(-.81*y,.81*x,0)
@@ -297,11 +302,12 @@ for f in range(start,stop):
     elif K=='DualSense':
         points=[project(root,(side*2.14,-.026,-1.10)) for side in (-1,1)]
         points.extend(project(root,(i*.763,-.819,1.078)) for i in (-1,1))
-        targets.append(sum([project(root,v) for v in [(1.64,-.842,1.11),(2.026,-.82,.725),
+        targets.append(sum([project(root,v) for v in [(-1.635,-.85,1.04) if key==16 else (1.64,-.842,1.11),(2.026,-.82,.725),
             (1.62,.06,1.695),(-.83,-1.08,0),(0,-.8,1.09)]],[]))
     else:
         points=[project(root,(side*2.19,-1.28,.22)) for side in (-1,1)]
         focus=project(bend,(0,0,.347)) if encore and alternate and bend_start<=f<858 else project(shoulder,(0,.189,.118))
+        if key==1:focus=project(ycap,(1.03,.758,.665))
         points+=[focus,project(stick,(0,0,.347))]
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))

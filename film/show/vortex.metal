@@ -425,7 +425,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         }
         // Markers follow actual animated cap and hinge world coordinates.
         if((dual || joy) && (pressed!=0 || pitch>.05)){
-            int slot=joy ? ((pressed==16 || pressed==32) ? 86:88):pressed==8 ? 86:pressed==4 ? 88:pressed==16384 ? 92:90;
+            int slot=joy ? ((pressed==16 || pressed==32) ? 86:88):(pressed==8 || pressed==16) ? 86:pressed==4 ? 88:pressed==16384 ? 92:90;
             float2 delta=local-float2(s[slot],s[slot+1]);
             float rr=length(delta);
             float radius=joy ? 50:slot==92 ? 103:slot==90 ? 49:66;
@@ -491,6 +491,18 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             float point=aa(abs(arrow.y-head+.84*abs(arrow.x))-6)*aa(abs(arrow.x)-32);
             c=mix(c,mix(light,float3(1),.55),amount*max(stem,point));
         }
+        if(!dual && !joy && (pressed==1 || pressed==32768)){
+            bool echo=pressed==32768;
+            float2 center=echo ? float2(s[78],s[79]):float2(s[76],s[77]);
+            float2 d=local-center;
+            float r=length(d), radius=echo ? 89.:58.;
+            float u=fract(elapsed*1.2);
+            float3 a=echo ? aqua:float3(1,.34,.72);
+            float ray=echo ? r-radius-u*165.:abs(d.x+.52*d.y)-u*175.;
+            c+=a*(.37*glow(r-radius,33)+.5*glow(ray,13)*(1-u)*glow(r,246));
+            c=mix(c,a,arc(r,radius,8));
+            c=mix(c,float3(1),arc(r,radius-2,3));
+        }
         if(loopSection){
             float2 target=float2(s[76],s[77]);
             float2 offset=float2(159,max(-99.f,122-target.y));
@@ -511,7 +523,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,mix(ink,purple,hold),mask);
             if(mask>0)c=over(c,type.sample(px,badge+float2(1080,3200)));
         }
-        if(extended ? (f>=858 && f<990):edit ? (f>=564 && f<663):(beat>36.2 && beat<41.95)){
+        if(extended ? ((f>=858 && f<990)||(!dual && !joy && pull>.015)):edit ? (f>=564 && f<663):(beat>36.2 && beat<41.95)){
             float2 origin=local-float2(s[78],s[79]);
             float r=length(origin);
             if(mounted){

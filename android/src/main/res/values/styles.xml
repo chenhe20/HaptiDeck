@@ -1,0 +1,7 @@
+<resources>
+    <style name="HaptiDeckTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#A5C5FF</item>
+        <item name="android:windowBackground">#18191F</item>
+        <item name="android:colorBackground">#18191F</item>
+    </style>
+</resources>

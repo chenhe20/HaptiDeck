@@ -29,6 +29,7 @@ private var demoPage=0
         let groove=ProcessInfo.processInfo.environment["GROOVE"]=="1"
         let punch=groove && ProcessInfo.processInfo.environment["PUNCH"]=="1"
         let score=short ? try Data(contentsOf:file("score.bin")).withUnsafeBytes{Array($0.bindMemory(to:Float.self))} : []
+        let rush=ProcessInfo.processInfo.environment["RUSH"]=="1"
         let fieldEdit=punch && ProcessInfo.processInfo.environment["FIELD"]=="1"
         var fieldTrack=[Float]()
         let kit=JoyDrums()
@@ -53,7 +54,7 @@ private var demoPage=0
             let down=short ? cue(1)==512 : (active(32.25,33.9) || active(34.25,35.9))
             let filter=short ? cue(5) : (0.974*arch(36.25,41.75))
             let pitch=short ? cue(4) : (0.88*arch(6,9.25))
-            let room=short ? 0 : (0.91*arch(16,19.6))
+            let room=short ? (rush ? cue(13):0) : (0.91*arch(16,19.6))
             var key:UInt32=0
             if active(2,3.18) {key=PadKey.triangle.mask}
             if active(4,4.95) || active(27,28.5) {key=PadKey.circle.mask}
@@ -62,7 +63,8 @@ private var demoPage=0
             if down {key=PadKey.r1.mask}
             if short {key=UInt32(cue(1))}
             let level:Float
-            if punch {
+            if rush && ((f<238 && key != 0) || (f>530 && f<627) || (f>765 && f<858)) {level=0.155}
+            else if punch {
                 if key==PadKey.triangle.mask || key==PadKey.r1.mask {level=0.29}
                 else if pad == .joy && f<858 {level=0.265}
                 else if pad == .classic && f<858 {level=0.19}
@@ -77,7 +79,9 @@ private var demoPage=0
             if change {pressLog=PlayHistory();edges=EdgeBuffer()}
             var raw=PadInput()
             if short && pad == .classic {raw.lx=cue(8);raw.ly=cue(9)}
-            raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room
+            raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room >= 0.01 ? room:0
+            // R3 is a brief echo tap. Keep the L3 tilt gesture separate.
+            if rush && key==PadKey.r3.mask {raw.taps=key}
             edges.read(key,0,raw.right,Double(f)/60)
             raw.events=edges.drain()
             if short {

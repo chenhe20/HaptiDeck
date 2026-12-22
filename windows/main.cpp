@@ -173,13 +173,12 @@ struct Controller {
       auto norm = [](float *x) {
         return std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
       };
-      float g = SDL_GetGamepadSensorData(device, SDL_SENSOR_ACCEL, a, 3)
-                    ? norm(a) / 9.80665f
-                    : 1;
+      const bool accel = SDL_GetGamepadSensorData(device, SDL_SENSOR_ACCEL, a, 3);
+      float g = accel ? norm(a) / 9.80665f : 1;
       int lane = kind(device) == 0x2006   ? Left
                  : kind(device) == 0x2007 ? Right
                                           : Pro;
-      if (lane != Pro && g > .67f && g < 1.36f) {
+      if (accel && lane != Pro && g > .67f && g < 1.36f) {
         float &angle = lane == Left ? c.rollL : c.rollR;
         angle = std::atan2(lane == Left ? a[0] : -a[0], a[1]);
       }
@@ -490,7 +489,7 @@ struct App {
       reset();
       on = true;
       if (!track.open(path))
-        MessageBoxW(window, L"请使用 96 MB 内的 PCM WAV 文件。", L"无法播放",
+        MessageBoxW(window, english ? L"Choose a PCM WAV up to 96 MB." : L"请使用 96 MB 内的 PCM WAV 文件。", english ? L"Playback failed" : L"无法播放",
                     MB_OK);
     }
   }

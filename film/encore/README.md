@@ -67,3 +67,9 @@ R 键只循环一次。Joy-Con 方向键上、右依次升八度和五度。Swit
 在 Chorus 生成后执行 `FIELD=1 bash film/encore/groove.sh`。新版写入 `.build/footer/HaptiDeck-Footer-9x16.mp4` 和 `.build/footer/HaptiDeck-Footer-4K.mp4`，保留 Grip 和旧 Field 成片。应用图标与名称在视频顶部居中，进入片尾时淡出。加 `PREVIEW=1` 可只渲染检查帧。
 
 5.03–9.77 秒，Joy-Con 敲击三次后，两次向外翻转。7.63 秒慢收，回声随波纹散开。8.93 秒快收，重拍伴随双柄回弹。转角曲线同时驱动 Blender 模型和模拟的双手加速度输入，应用混音器处理声音，面板和光效读取同一次识别的声场宽度与回收速度。其余镜头沿用 Grip 的编排。
+
+## Variety · 20 秒
+
+准备好 Chorus 的音轨和模型后，运行 `VARIETY=1 bash film/encore/groove.sh`。横竖屏输出到 `.build/variety/`。`RUSH=1` 保留相同操作密度的上一版。
+
+DualSense 在搓碟和扳机之间插入方向键升八度。Joy-Con 右手边击后接方向键升五度，快收声场后用 A 加回声。Switch Pro 用 Y 搓碟、按右摇杆加短回声，再把低通扫频交给握把上的 Joy-Con。制作脚本不含外部歌曲。

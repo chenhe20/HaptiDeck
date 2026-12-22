@@ -78,7 +78,65 @@ static void checkSwitch2() {
     }
     puts("Switch 2: L/R/Pro startup, slots, input, motion, audio and release passed");
 }
+static void checkPanel() {
+    static_assert(Profile::Count == 21);
+    Profile p;
+    auto v = p.v;
+    v[Profile::Force] = 260;
+    v[Profile::Delay] = 300;
+    p.read(4, v.data());
+    assert(p.joy() && p.amount(Profile::Force) == 1 && p.v[Profile::Delay] == 300);
+    auto release = [](int steps) {
+        Field field;
+        for (int i=0;i<20;++i) field.step(.83f,.02f);
+        assert(field.open && field.spread>.95f);
+        for (int i=0;i<steps+40;++i) {
+            field.step(.74f-.43f*(i+1)/steps,.02f);
+            if (field.landing >= 0) return field.landing;
+        }
+        return -1.f;
+    };
+    float slow=release(60), fast=release(4);
+    assert(slow>=0 && slow<.2f && fast>.8f);
+    using Block=std::array<float,1920>;
+    Block quiet{}, audio{};
+    Controls hit;
+    hit.hitL=.9f;
+    auto strike=[&](int tone, bool enabled) {
+        Player player;
+        player.profile.pad=2;
+        player.profile.v[Profile::ToneL]=tone;
+        player.profile.v[Profile::Drums]=enabled;
+        Block sound{};
+        auto result=player.tick(quiet.data(),sound.data(),960,1,hit);
+        assert((result.left>.5f)==enabled);
+        return sound;
+    };
+    assert(strike(0,false)==quiet);
+    auto kick=strike(0,true);
+    for (int i=1;i<9;i++) {
+        auto note=strike(i,true);
+        assert(note!=quiet && note!=kick);
+    }
+    Player player;
+    player.profile.pad=4;
+    player.profile.v[Profile::Delay]=60;
+    for(int i=0;i<4;++i){
+        auto result=player.tick(quiet.data(),audio.data(),960,1,i?Controls{}:hit);
+        assert((result.left>.5f)==(i==3));
+    }
+    Controls pose;
+    pose.rollL=pose.rollR=.8f;
+    player.profile.v[Profile::Drums]=0;
+    for(int i=0;i<18;i++) player.tick(quiet.data(),audio.data(),960,1,pose);
+    assert(player.field.open);
+    player.profile.v[Profile::Motion]=0;
+    player.tick(quiet.data(),audio.data(),960,1,pose);
+    assert(!player.field.open && player.field.spread==0);
+    puts("Panel: delay, wrist speed, independent drum switch and nine tones passed");
+}
 int main() {
+    checkPanel();
     checkSwitch2();
     const std::array<uint8_t, 10> idle = {16, 0, 0, 1, 64, 64, 0, 1, 64, 64};
     if (Pulse{}.nintendo() != idle)

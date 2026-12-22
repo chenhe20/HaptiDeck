@@ -377,6 +377,51 @@
         font-size: 11px;
         font-weight: 600;
       }
+      .history .stick {
+        position: relative;
+        width: 22px;
+        font-size: 8px;
+        line-height: 12px;
+      }
+      .stick b {
+        background: #bbbcc3;
+        color: var(--paper);
+        text-align: center;
+        width: 12px;
+        border-radius: 50%;
+      }
+      .stick.last b {
+        background: var(--ice);
+      }
+      .stick:after {
+        content: "";
+        position: absolute;
+        top: -1px;
+        border: 3px solid transparent;
+        border-top: 0;
+        border-bottom: 3px solid currentColor;
+        transform-origin: 50% 8.5px;
+        transform: rotate(var(--angle));
+      }
+      .stick.d0 {
+        --angle: 0deg;
+      }
+      .stick.d1 {
+        --angle: 90deg;
+      }
+      .stick.d2 {
+        --angle: 180deg;
+      }
+      .stick.d3 {
+        --angle: 270deg;
+      }
+      .history .face {
+        font: 600 15px/1 system-ui;
+      }
+      .history .key.round {
+        width: 15px;
+        min-width: 15px;
+      }
       .key.round {
         border: 1.5px solid currentColor;
         border-radius: 50%;
@@ -1233,6 +1278,13 @@
               "¼ loop",
               "Bass",
               "Synth",
+              "Rewind",
+              "Rise",
+              "Slow",
+              "Echo",
+              "High-pass",
+              "Brake",
+              "Low-pass",
             ]
           : [
               "打碟",
@@ -1247,6 +1299,13 @@
               "四分之一拍循环",
               "贝斯",
               "合成音",
+              "快倒",
+              "爬升",
+              "慢放",
+              "短回声",
+              "高通",
+              "刹车",
+              "低通",
             ];
         const add = (key, hint, shape = "") => {
           historyKeys.push({ key, hint, shape });
@@ -1255,9 +1314,14 @@
         };
         for (let i = 0; i < 19; i++)
           if (mask & (1 << i))
-            add(names[i], fx[i] || "", pad && i < 4 ? "round" : i >= 8 && i <= 11 ? "shoulder" : "");
-        if (mask & (1 << 19)) add("L", t("左 · 敲击", "Left hit"), "round");
-        if (mask & (1 << 20)) add("R", t("右 · 敲击", "Right hit"), "round");
+            add(
+              names[i],
+              fx[i] || "",
+              i < 4 ? (pad ? "round" : "face") : i >= 8 && i <= 11 ? "shoulder" : "",
+            );
+        if (cfg[6] && (!isJoy() || cfg[7]) && mask & (1 << 19)) add("L", t("左 · 敲击", "Left hit"), "round");
+        if (cfg[6] && (!isJoy() || cfg[7]) && mask & (1 << 20))
+          add("R", t("右 · 敲击", "Right hit"), "round");
         if (mask & (1 << 21)) add("▭", t("搓碟", "Scratch"));
         for (let i = 0; i < 2; i++) {
           const x = frame[9 + 2 * i],
@@ -1272,8 +1336,17 @@
                   ? "↑"
                   : "↓"
               : "";
-          if (key && key !== sticks[i])
-            add((i ? "R" : "L") + key, i ? t("滤波", "Filter") : t("滑音", "Bend"));
+          if (key && key !== sticks[i]) {
+            const dir = "↑→↓←".indexOf(key);
+            const label = i
+              ? english
+                ? ["High-pass", "Long echo", "Low-pass", "Short echo"]
+                : ["高通", "长回声", "低通", "短回声"]
+              : english
+                ? ["Bend up", "Push", "Bend down", "Pull"]
+                : ["上滑音", "快推", "下滑音", "回拉"];
+            add(i ? "<b>R</b>" : "<b>L</b>", label[dir], "stick d" + dir);
+          }
           sticks[i] = key;
         }
       }
@@ -1285,7 +1358,9 @@
               ? status && /失败|取消|需要|权限|无法|error|cancel|permission|failed|denied/i.test(status)
                 ? status
                 : t("已暂停", "Paused")
-              : status || (connected ? t("已连接", "Connected") : t("未连接", "Offline"));
+              : !on && screen === "connect"
+                ? t("未连接", "Offline")
+                : status || (connected ? t("已连接", "Connected") : t("未连接", "Offline"));
         const canvas = panel.querySelector("canvas");
         if (!canvas) return;
         const bar = document.getElementById("trace"),
@@ -1308,9 +1383,12 @@
         } else {
           bar.innerHTML = icon("note");
           const text = document.createElement("span");
+          text.style.overflow = "hidden";
+          text.style.whiteSpace = "nowrap";
+          text.style.textOverflow = "ellipsis";
           text.textContent = status || (connected ? pads[pad] : t("等待手柄连接", "Waiting for controller"));
           bar.append(text);
-          if (local) {
+          if (local && (frame[7] > 12 || !connected)) {
             const strong = document.createElement("strong");
             strong.textContent = frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play");
             bar.append(strong);

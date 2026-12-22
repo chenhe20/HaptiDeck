@@ -54,4 +54,36 @@ if os.getenv('FIELD')=='1':
     angle=.90*(ease(15,16.25)-progress(16.55,19.30)+ease(19.65,20.75)-ease(21.49,21.98))
     s[284:568,12]=angle[284:568]
     s[284:568,13]=-1
+if os.getenv('RUSH')=='1':
+    # Short responses between phrases; clear all additional gestures before the final sweep.
+    def arch(a,b):return np.sin(np.pi*progress(a,b))**2
+    s[bars(1.4,2.22),1]=4
+    s[:,4]+=.44*arch(5.75,6.6)
+    s[bars(8.35,9.8),1]=16384
+    s[:,13]=.78*arch(8.35,9.8)
+    i=at(13.5)
+    s[i,7]=.51
+    x=f-i
+    s[284:350,9]+=(.50*np.exp(-(x/2.2)**2)-.21*np.exp(-((x+4)/2.5)**2))[284:350]
+    s[i:568,11]=f[i:568]-i
+    s[bars(22.55,23.15),1]=32
+    s[:,5]+=.65*arch(24.5,26.15)
+    s[:,8]+=.71*arch(29.65,30.65)-.68*arch(33.0,34.05)
+    s[:,9]+=.35*arch(34.2,35.25)
+    for i,hand in [(1.4,1),(5.95,1),(8.4,0),(10.2,1),(42.1,0),(42.55,1)]:
+        s[at(i),14+hand]=.84
+if os.getenv('VARIETY')=='1':
+    # Trade repeats for different physical controls on the same subdivisions.
+    s[:at(6.7),4]=0
+    s[bars(5.75,6.54),1]=16
+    s[at(5.95),14:16]=(.84,0)
+    s[at(13.5),7]=0
+    s[284:350,9]-=(.50*np.exp(-(x/2.2)**2)-.21*np.exp(-((x+4)/2.5)**2))[284:350]
+    s[at(13):568,11]=f[at(13):568]-at(13)
+    s[bars(13.5,13.98),1]=32
+    s[bars(22.55,23.4),1]=4
+    # Pitch flick, Y scratch, then a short R-stick echo before the long filter.
+    s[at(33):858,8:10]=0
+    s[bars(33,33.78),1]=1
+    s[bars(34.2,35.1),1]=32768
 s.tofile(score)

@@ -55,6 +55,8 @@ const { chromium } = require("playwright-core"),
       for (let pad = 0; pad < 5; pad++) {
         const tag = lang + pad;
         await pick("pad", pad);
+        await p.evaluate(() => receive("frame|1,0,0,0,0,0,0,0,0,0,0,0,0|"));
+        await inspect(tag + "-waiting");
         await p.evaluate(() => {
           for (let i = 0; i < 88; i++)
             receive(
@@ -65,6 +67,23 @@ const { chromium } = require("playwright-core"),
             );
         });
         await inspect(tag + "-home");
+        await p.evaluate(() => {
+          for (const axes of [
+            "0,850,0,0",
+            "-900,0,0,0",
+            "0,0,0,-890",
+            "0,0,920,0",
+            "0,850,0,0",
+            "-900,0,0,0",
+          ])
+            receive("frame|1,1,1,450,200,260,350,0,0," + axes + "|");
+        });
+        assert.strictEqual(await p.locator(".history .stick").count(), 6);
+        await inspect(tag + "-sticks");
+        await p.evaluate(() => {
+          for (let j = 0; j < 6; j++) receive("frame|1,1,1,450,200,260,350,0,512,0,0,0,0|");
+        });
+        await inspect(tag + "-loop");
         await p.locator(".help").first().click();
         assert(await p.locator("#hint").isVisible());
         await click("fine");
@@ -107,7 +126,11 @@ const { chromium } = require("playwright-core"),
         );
         await p.locator(".pair-art img").evaluate((img) => img.decode());
         if (!mobile) await p.locator(".primary").hover();
-        assert(await p.locator(".primary").evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
+        assert(
+          await p
+            .locator(".primary")
+            .evaluate((el) => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor),
+        );
         await inspect(tag + "-connect");
         await click("back");
       }
