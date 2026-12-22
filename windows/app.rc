@@ -1,8 +1,8 @@
 #include <windows.h>
 1 ICON "app.ico"
 1 VERSIONINFO
-FILEVERSION 0,11,0,17
-PRODUCTVERSION 0,11,0,17
+FILEVERSION 0,11,1,18
+PRODUCTVERSION 0,11,1,18
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -12,8 +12,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "HaptiDeck"
       VALUE "ProductName", "HaptiDeck"
-      VALUE "ProductVersion", "0.11.0"
-      VALUE "FileVersion", "0.11.0.17"
+      VALUE "ProductVersion", "0.11.1"
+      VALUE "FileVersion", "0.11.1.18"
     END
   END
   BLOCK "VarFileInfo"

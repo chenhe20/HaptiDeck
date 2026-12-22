@@ -114,9 +114,9 @@ def stick(x,y,z,r):
     lathe('Thumb cup',0,0,0,scaled([(.69,.543),(.685,.604),(.636,.62),(.5,.57),(.13,.533)]),key if joy else char)
     ring((0,0,.15+.585*r),.702*r,.009,well)
     if not joy:
-        for radius,height in [(.748,.619),(.79,.64),(.844,.643),(.927,.617)]:
-            ring((0,0,.15+height*r),radius*r,.0032,char)
-        lathe('Thumb pad',0,0,0,scaled([(.637,.585),(.627,.621),(.476,.633),(.2,.638),(.02,.638)]),char)
+        for radius,height in [(.732,.625),(.77,.647),(.81,.656),(.853,.654),(.892,.642),(.932,.623)]:
+            ring((0,0,.15+height*r),radius*r,.0042,char)
+        lathe('Thumb pad',0,0,0,scaled([(.67,.584),(.677,.616),(.59,.668),(.41,.685),(.23,.69),(.02,.694)]),char)
     root=parentRig
     return knob
 def pad(cx,cy,z,r,d,letters):
@@ -127,7 +127,7 @@ def pad(cx,cy,z,r,d,letters):
         lathe('Key '+ch,x,y,z,[(r*.98,.06),(r*.99,.075),(r*.91,.111),(r*.76,.117),(r*.4,.122),(r*.17,.122)],key)
         if ch=='-':
             solid('Arrow',[(x+.063*cos(u+2*pi*i/3),y+.063*sin(u+2*pi*i/3)) for i in range(3)],z+.123,.006,well,.001)
-        else:label(ch,(x,y,z+.124),r*1.135,ink,.92)
+        else:label(ch,(x,y,z+.124),r*(1.135 if joy else 1.015),ink,.92)
 def extras(x,y,z,home,sc=1):
     if home:
         cyl('Home guard',(x,y,z),.162*sc,.045,well)
@@ -188,67 +188,126 @@ def joybody(side):
     root=None
     hand.rotation_euler=(.033,-side*.172,side*.105)
     return hand
+# HAC-013. All profiles below are in mm in a front elevation centred
+# on the full silhouette. +Z faces the player. Keep the existing rig scale.
+U=27.6
 def shell():
-    # Each pair is an edge landmark and a point inset inside the rounded top.
-    # Concentric loops trace the curved split along the handgrips.
-    rows=[(0,1.815,0,1.55),(1.49,1.81,1.33,1.49),(1.91,1.725,1.747,1.413),
-        (2.188,1.542,1.965,1.28),(2.347,1.225,2.062,1.111),(2.42,.702,2.144,.357),
-        (2.581,-.046,2.304,-.151),(2.764,-1.018,2.464,-1.029),(2.736,-1.545,2.448,-1.403),
-        (2.543,-1.842,2.357,-1.547),(2.273,-1.96,2.233,-1.594),(1.986,-1.907,2.104,-1.561),
-        (1.795,-1.683,1.989,-1.418),(1.509,-1.034,1.798,-.932),(1.341,-.824,1.616,-.491),
-        (1.175,-.802,1.161,-.51),(.706,-.798,.706,-.51),(0,-.804,0,-.51)]
-    rows=rows+[(-x,y,-u,v) for x,y,u,v in reversed(rows[1:-1])]
-    # Surface partition tracks the diagonal seam at the top of each grip.
-    n=len(rows);V=[];F=[];idx=[]
-    for j,(l,h) in enumerate([(1.24,-.57),(1,-.556),(.45,-.495),(.09,-.309),(0,-.152),(-.012,-.105),(-.014,-.071),(-.016,-.047),(-.024,-.013),(0,.21),(.21,.365),(.57,.474),(.89,.522),(1.15,.541),(1.24,.542)]):
-        for i,(x,y,u,v) in enumerate(rows):
-            X=x+(u-x)*l;Y=y+(v-y)*l
-            V.append((X,Y,h-.104*max(0,-Y-.41)**1.65-.145*max(0,-h)*max(0,abs(X)-1.35)-.057*max(0,abs(X)-1.74)**2))
+    import bmesh
+    # Perimeter and tangent rails. The second rail ends inside the rolled edge.
+    # The concave transition under the palm needs its own path, not an offset.
+    rail=[
+        (0,51.11,0,39.3),(19,50.98,18,39.1),(36,49.20,33,38.9),
+        (47.6,47.18,42.2,37.7),(55.2,44.15,47.9,35.1),
+        (60.55,40.28,51.6,31.7),(63.63,35.92,53.4,28.6),
+        (65.57,29.97,54.4,24.8),(67.86,19.2,55.9,16.5),
+        (70.22,7,56.8,6.7),(72.39,-6,58.1,-6.7),
+        (74.46,-19,59.4,-19),(75.83,-28,60.2,-27),
+        (76.23,-35.1,61,-33.3),(75.36,-41.61,61.9,-36.1),
+        (73.12,-46.4,62.7,-37.2),(69.1,-50.68,62.6,-38.0),
+        (64.22,-52.95,61.86,-38.6),(59.2,-52.95,60.88,-38.6),
+        (54.34,-50.58,60.1,-37.97),(50.54,-46,59.37,-36.4),
+        (47.88,-40.91,58.86,-33.2),(44.22,-33.6,57.15,-27),
+        (41.05,-27.03,55.69,-19),(38.88,-24.01,53.0,-13.35),
+        (36.27,-22.11,49.3,-10.1),(33.2,-21.67,43.0,-9.4),
+        (27.9,-21.67,34.9,-9.38),(18.5,-21.67,23.6,-9.36),
+        (9,-21.67,11.7,-9.33),(0,-21.67,0,-9.33)]
+    rail+= [(-x,y,-u,v) for x,y,u,v in reversed(rail[1:-1])]
+    # Section from rear crown to front lip. Fore and aft scales diverge
+    # along the grip so the palm bends back while the face stays flat.
+    n=len(rail);V=[];F=[];slots=[]
+    for j,(a,h) in enumerate([(1,-1),(.69,-.994),(.405,-.947),(.182,-.834),
+            (.059,-.68),(.012,-.49),(.002,-.315),(.003,-.25),(.015,-.229),
+            (.015,-.207),(.003,-.194),(0,-.15),(-.001,.046),
+            (.033,.348),(.121,.61),(.263,.793),(.46,.918),(.68,.968),(.85,.99),(1,1)]):
+        for i,(x,y,u,v) in enumerate(rail):
+            X=x+(u-x)*a;Y=y+(v-y)*a
+            V.append((X/U,Y/U,h/U))
             if j:
                 k=(j-1)*n+i;m=(j-1)*n+(i+1)%n
-                F.append((m,k,k+n,m+n))
-                idx.append(2 if j==7 else 1 if 5<=i<14 or n-14<=i<n-5 else 0)
-    # Fill concave ends with quads along the mid-body, then a pair of grip caps.
+                F.append((m,k,k+n,m+n));slots.append(2 if j==9 else 0)
+    # A continuous quad patch from the body to each grip. Match the palm
+    # centres along its length so light does not break on the curved tips.
     for offset,flip in [(0,False),(len(V)-n,True)]:
-        def face(ids,mat):
-            f=tuple(offset+i%n for i in ids);F.append(tuple(reversed(f)) if flip else f);idx.append(mat)
-        for i in range(5):face([i,i+1,16-i,17-i],0) if i<3 else None
-        face([3,4,5,14],0)
-        face([5,6,13,14],1);face([6,7,12,13],1);face([7,8,11,12],1);face([8,9,10,11],1)
-        for i in range(3):face([-(17-i),-(16-i),-(i+1),-i],0)
-        for quad in [[3,4,5,14],[5,6,13,14],[6,7,12,13],[7,8,11,12],[8,9,10,11]]:
-            face([-i for i in reversed(quad)],0 if quad[0]==3 else 1)
-    obj=mesh('Controller shell',V,F,tint,3);obj.data.materials.append(grip);obj.data.materials.append(logo)
-    for p,i in zip(obj.data.polygons,idx):p.material_index=i
-    return obj
-def bumper(side):
-    # Loft through the shoulder, rounding the outer end into the grip.
-    V=[];F=[];N=32
-    for i,(x,y,h,a,c) in enumerate([(0.91,1.637,.04,.008,.006),(.967,1.655,.05,.144,.114),
-            (1.05,1.668,.072,.221,.163),(1.14,1.67,.072,.235,.181),
-            (1.44,1.654,.062,.236,.194),(1.77,1.595,.036,.239,.196),
-            (1.986,1.493,.008,.231,.186),(2.157,1.331,-.016,.18,.162),
-            (2.201,1.241,-.023,.078,.093),(2.205,1.234,-.023,.005,.007)]):
+        for side in (1,-1):
+            for i in range(15):
+                f=tuple(offset+(side*k)%n for k in [i,i+1,29-i,30-i])
+                if i==14:f=f[:2]+f[3:]
+                F.append(f[::-1] if flip==(side==1) else f);slots.append(0)
+    body=mesh('Controller shell',V,F,tint,2)
+    body.data.materials.append(grip);body.data.materials.append(well)
+    for p,i in zip(body.data.polygons,slots):p.material_index=i
+    b.context.view_layer.objects.active=body
+    b.ops.object.modifier_apply(modifier='Mould curvature')
+    # Bend after subdivision. This keeps the crown smooth across the long
+    # diagonal quads between the palm and the central fascia.
+    def ease(k):
+        k=min(1,max(0,k))
+        return k*k*(3-2*k)
+    for point in body.data.vertices:
+        x,y,h=point.co*U
+        palm=min(1,max(0,(10-y)/55))*ease((abs(x)-33)/20)
+        shoulder=ease((abs(x)-29)/32)
+        curl=ease((-y+4)/52)
+        front=14.98-13.4*palm**1.86
+        back=-13.6-6.1*shoulder-15.72*curl*ease((abs(x)-24)/26)
+        middle=-15.6*palm-1.45*shoulder
+        point.co.z=(middle+(front-middle)*h if h>0 else middle+(middle-back)*h)/U
+    body.data.update()
+    # Break the mould along both diagonal grip seams. Cutting the smooth shell
+    # after subdivision keeps the joint independent of the shell's quad flow.
+    bm=bmesh.new();bm.from_mesh(body.data)
+    for side in [-1,1]:
+        def cut(x):
+            return bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
+                dist=1e-6,plane_co=(side*x/U,0,0),plane_no=(side,-.736,0))
+        cut(53.28);cut(53.77)
+    for f in bm.faces:
+        x,y,z=f.calc_center_median()*U
+        d=abs(x)-.736*y
+        if d>53.77:f.material_index=1
+        elif d>53.28:f.material_index=2
+    bm.normal_update()
+    for p in bm.verts:
+        x,y,z=p.co*U
+        if abs(abs(x)-.736*y-53.28)<.001:p.co-=p.normal*(.135/U)
+    bm.to_mesh(body.data);bm.free();body.data.update()
+    return body
+
+def bumper(side,trigger=False):
+    # A domed shoulder follows the top arc in plan. The rear trigger rolls
+    # away from this rail and broadens towards the outside corner.
+    V=[];F=[];N=36
+    stations=[(23.5,49.2,48.7,1,1.1),(24.3,50.2,46,1,3.35),
+        (27.8,52,43.2,1.5,4.25),(30.7,53.25,42,1.4,4.5),
+        (34,53.01,41.9,1.27,4.56),(41,52.07,41.1,1.05,4.52),
+        (47.3,50.68,40,.59,4.42),(52.55,48.39,38,.03,4.22),
+        (56.9,44.95,36.2,-.6,3.7),(59.76,40.17,35.9,-.95,2.6),
+        (59.83,37.55,37.45,-1.04,.14)]
+    for i,(x,top,base,z,c) in enumerate(stations):
+        if trigger:
+            top-=1.1;z-=11.9;c*=1.46;base-=3.8
         for j in range(N):
             t=2*pi*j/N
-            def fillet(k):return math.copysign(abs(k)**.71,k)
-            V.append(((x-1.585)*side,y-1.55+a*fillet(cos(t)),h-.057+c*fillet(sin(t))))
+            def arc(k):return math.copysign(abs(k)**.74,k)
+            y=base+(top-base)*(.5+.5*arc(cos(t)))
+            V.append(((x/U-1.5)*side,y/U-1.67,(z+c*arc(sin(t)))/U))
             if i:
                 k=i*N+j;l=i*N+(j+1)%N
-                face=(k-N,l-N,l,k)
-                F.append(face if side==1 else face[::-1])
+                f=(k-N,l-N,l,k)
+                F.append(f if side==1 else f[::-1])
     F.extend([tuple(range(N))[::-side],tuple(range(len(V)-N,len(V)))[::side]])
-    obj=mesh('L' if side<0 else 'R',V,F,black,2)
-    obj.location=(1.585*side,1.55,.057)
+    obj=mesh(('Z' if trigger else '')+('L' if side<0 else 'R'),V,F,key if not trigger else black,1)
+    obj.location=(1.5*side,1.67,0)
     return obj
 def cross(x,y,z):
     for sc,depth,a in [(1.134,.021,well),(1.062,.049,black),(1,.138,key)]:
         verts=[]
         for i in range(4):
             u=i*pi/2
-            for X,Y in [(-.129,.398),(.129,.398),(.129,.129)]:
+            arc=[(-.102-.036*cos(t),.362+.036*sin(t)) for t in np.linspace(0,pi/2,7)]
+            for X,Y in arc+[(-X,Y) for X,Y in reversed(arc)]+[(.138,.138)]:
                 verts.append((x+sc*(X*cos(u)+Y*sin(u)),y+sc*(Y*cos(u)-X*sin(u))))
-        solid('D-pad',verts,z+depth/2,depth,a,.032)
+        solid('D-pad',verts,z+depth/2,depth,a,.023)
     for i in range(4):
         angle=i*pi/2
         solid('Direction',[(x+.275*cos(angle)+.034*cos(angle+2*pi*j/3),y+.275*sin(angle)+.034*sin(angle+2*pi*j/3)) for j in range(3)],z+.139,.005,silver,.001)
@@ -267,13 +326,13 @@ def branding():
 def pro():
     global root
     root=null('Pro Controller')
+    s.unit_settings.scale_length=U/1000
     body=shell()
     for side in [-1,1]:
-        box('ZL' if side<0 else 'ZR',(side*1.56,1.53,-.28),(1.09,.61,.55),black,.244).rotation_euler.z=-.17*side
+        bumper(side,True)
         bumper(side)
-        if side==1:box('Bridge',(0,1.70,-.005),(2.02,.324,.48),black,.149)
-        sign(.682*side,1.163,.527,side>0,1.0)
-        extras(.392*side,.739,.539,side>0,.98)
+        sign(side*18.8/U,32.44/U,.536,side>0,1.0)
+        extras(.39*side,.759,.539,side>0,1.0)
         for x,y in [(.85,1.381),(.55,-.054),(1.41,-.28),(1.208,.114),(.21,.356)]:
             cyl('Support boss',(x*side,y,.542),.063,.005,rib,.001)
             cyl('Fastener',(x*side,y,.545),.027,.004,tint,.001)
@@ -282,10 +341,10 @@ def pro():
         for i in range(4):
             x=side*(.558+.091*i)
             box('Board trace',(x,1.33,.541),(.018,.16+.045*(i%2),.005),rib,.001)
-    cross(-.859,-.033,.539)
-    stick(-1.505,.733,.542,.312)
-    right=stick(.725,-.036,.545,.317)
-    pad(1.445,.734,.536,.196,.43,'AXYB')
+    cross(-.847,0,.539)
+    stick(-1.517,.758,.542,.317)
+    right=stick(.725,0,.542,.317)
+    pad(1.46,.758,.536,.202,.43,'AXYB')
     branding()
     hand=root;root=None
     return hand,right
@@ -312,7 +371,10 @@ aim(cam,(0,0,0));cam.data.lens=72 if joy else 68;cam.data.dof.use_dof=False
 from mathutils import Euler
 cam.rotation_euler=Euler((-math.atan(cam.location.y/14),0,0))
 cam.location.x=0
-s.view_settings.exposure=-.185 if joy else 0
+if not joy:
+    cam.location=(0,0,18);cam.rotation_euler=(0,0,0)
+    cam.data.type='ORTHO';cam.data.ortho_scale=6.62
+s.view_settings.exposure=-.185 if joy else -.28
 b.context.view_layer.update()
 def project(c):
     v=world_to_camera_view(s,cam,Vector(c));return [round(v.x*1800),round((1-v.y)*1200)]
@@ -325,4 +387,4 @@ name='Joy-Con' if joy else 'Switch-Pro'
 (P/(args[0]+'.json')).write_text(json.dumps(pts))
 b.ops.wm.save_as_mainfile(filepath=str(P/(name+'.blend')),compress=True)
 s.render.filepath=str(P/(args[0]+'.png'))
-b.ops.render.render(write_still=True)
+if not os.getenv('RIG_ONLY'):b.ops.render.render(write_still=True)

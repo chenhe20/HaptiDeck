@@ -11,8 +11,10 @@ s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
 s.render.resolution_x=2048;s.render.resolution_y=1440
 s.render.use_border=False
 s.render.use_crop_to_border=False
-s.camera.location=(0,0,11.8);s.camera.rotation_euler=(0,0,0)
-s.camera.data.lens=36*11.8*270/2048
+lensDistance=34.0 if K=='Switch-Pro' else 11.8
+s.camera.location=(0,0,lensDistance);s.camera.rotation_euler=(0,0,0)
+s.camera.data.type='PERSP'
+s.camera.data.lens=36*lensDistance*270/2048
 s.camera.data.sensor_width=36
 s.camera.data.sensor_fit='HORIZONTAL'
 s.camera.data.shift_x=0;s.camera.data.shift_y=0
@@ -75,21 +77,21 @@ else:
     root=O['Pro Controller'];shoulder=O['R'];stick=O['Gimbal.001']
     home=shoulder.location.copy()
     roots=[root,shoulder,stick]
-    part('USB-C bezel',(0,1.861,-.048),(.428,.049,.178),'Chamfer',root,.024)
-    part('USB-C port',(0,1.886,-.048),(.375,.018,.129),'Keyway',root,.009)
-    part('USB-C tongue',(0,1.899,-.048),(.284,.014,.022),'Graphite keycaps',root,.005)
-    part('Link button',(-.464,1.86,-.04),(.122,.046,.12),'Graphite keycaps',root,.017)
-    part('Charge indicator',(.393,1.86,-.041),(.049,.016,.042),'Home ring',root,.007)
+    part('USB-C bezel',(0,1.835,-.048),(.428,.049,.178),'Chamfer',root,.024)
+    part('USB-C port',(0,1.858,-.048),(.375,.018,.129),'Keyway',root,.009)
+    part('USB-C tongue',(0,1.867,-.048),(.284,.014,.022),'Graphite keycaps',root,.005)
+    part('Link button',(-.464,1.84,-.04),(.122,.046,.12),'Graphite keycaps',root,.017)
+    part('Charge indicator',(.393,1.84,-.041),(.049,.016,.042),'Home ring',root,.007)
     for side in [-1,1]:
         o=O['L' if side<0 else 'R']
-        g=B.data.curves.new('Embossed shoulder','FONT');g.body=o.name;g.align_x='CENTER';g.align_y='CENTER';g.size=.2;g.extrude=.002
+        g=B.data.curves.new('Embossed shoulder','FONT');g.body=o.name;g.align_x='CENTER';g.align_y='CENTER';g.size=.166;g.extrude=.002
         q=B.data.objects.new('Shoulder legend',g);s.collection.objects.link(q);q.parent=o
-        q.location=(0,.334,0);q.rotation_euler=(-pi/2,0,-.18*side)
+        q.location=(0,.217,.036);q.rotation_euler=(-pi/2,0,-.17*side)
         g.materials.append(B.data.materials['Home ring'])
     lamp=B.data.materials["Home ring"].copy();lamp.name="Pair LED"
     lamp.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(.1,.9,.06,1)
     for j in range(4):
-        part('Player indicator',((j-1.5)*.139,-.789,.03),(.079,.009,.034),'Pair LED' if j==0 else 'Keyway',root,.004)
+        part('Player indicator',((j-1.5)*.139,-.783,.03),(.079,.009,.034),'Pair LED' if j==0 else 'Keyway',root,.004)
 # Material descriptions for the metal pass, in linear RGB. Attribute codes encode
 # the different microstructures of the plastic mould, print, rubber, and seals.
 def surface(a):
@@ -133,7 +135,7 @@ with open(P/(K+'.mesh'),'wb') as file:
 def ramp(t):
     t=min(1,max(0,t));return t*t*(3-2*t)
 def project(q,v):
-    x,y,z=q.matrix_world@Vector(v);k=270*11.8/(11.8-z)
+    x,y,z=q.matrix_world@Vector(v);k=270*lensDistance/(lensDistance-z)
     return [1024+x*k,720-y*k]
 # Damped response of the mass of the housing to a new motor impulse.
 def response(i):
@@ -173,10 +175,10 @@ for f in range(start,stop):
         # Pitch forward to display R. The rotating gimbal and the shoulder are
         # separate moving assemblies; keep the shoulder depressed for the loop.
         hold=np.mean(controls[f-1:f+2,6]);pull=row[7];mix=ramp((t-2.58)/1.76);restore=ramp((t-6.33)/1.8)
-        root.rotation_euler=(.308+.129*sin(t*2.7)-.603*mix+.29*restore+.12*shock+.09*hold,
-                             -.348*cos(t*1.35)+.17*pull,.095*cos(1.64*t)-.095*hold+.082*pull+.061*shock)
+        root.rotation_euler=(.07+.064*sin(t*2.7)-.178*mix+.116*restore+.058*shock+.052*hold,
+                             -.199*sin(t*1.66)+.104*pull,.056*sin(1.64*t)-.065*hold+.049*pull+.05*shock)
         root.location=(.054*sin(t*2.93),.09+.064*cos(t*2)+.132*shock-.07*hold,-.12+.38*sin(t*2)+.43*pull)
-        shoulder.location=home+Vector((0,-.11*hold,-.033*hold))
+        shoulder.location=home+Vector((0,-.065*hold,-.016*hold))
         stick.rotation_euler.x=.56*pull
     for q in roots:
         for prop in ('rotation_euler','location'):q.keyframe_insert(data_path=prop,frame=f)
@@ -189,7 +191,7 @@ for f in range(start,stop):
         points.extend(project(root,(i*.763,-.819,1.078)) for i in (-1,1))
     else:
         points=[project(root,(side*2.19,-1.28,.22)) for side in (-1,1)]
-        points+=[project(shoulder,(0,.268,.075)),project(stick,(0,0,.347))]
+        points+=[project(shoulder,(0,.189,.118)),project(stick,(0,0,.347))]
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))
 np.array(matrices,dtype='<f4').tofile(P/(K+'.pose'))

@@ -1,7 +1,7 @@
 #include <metal_stdlib>
 using namespace metal;
 struct V {float4 xyzIndex,normalKind,paint;};
-struct Point {float4 clip [[position]];float3 pos,N,local;float4 paint;float kind [[flat]];};
+struct Point {float4 clip [[position]];float3 pos,N,local,eye;float4 paint;float kind [[flat]];};
 constant float3 keyLight=float3(-.545,.622,.562);
 float3 lightPos(float3 w){
     float3 x=normalize(cross(float3(0,1,0),keyLight));
@@ -12,12 +12,13 @@ vertex float4 cast(uint id [[vertex_id]],device V *mesh [[buffer(0)]],device flo
     float3 p=lightPos((poses[int(v.w)]*float4(v.xyz,1)).xyz);
     return float4(p.xy/3.85,.5-p.z/9,1);
 }
-vertex Point studio(uint id [[vertex_id]],device V *mesh [[buffer(0)]],device float4x4 *poses [[buffer(1)]]){
+vertex Point studio(uint id [[vertex_id]],device V *mesh [[buffer(0)]],device float4x4 *poses [[buffer(1)]],constant float &distance [[buffer(2)]]){
     V v=mesh[id];float4x4 pose=poses[int(v.xyzIndex.w)];
     float3 p=(pose*float4(v.xyzIndex.xyz,1)).xyz;
-    float w=11.8-p.z;
+    float w=distance-p.z;
     Point q;
-    q.clip=float4(p.xy*3186/float2(1024,720),w*1.5-7.5,w);
+    q.clip=float4(p.xy*(270*distance)/float2(1024,720),w*1.5-distance*.63559322,w);
+    q.eye=float3(0,0,distance)-p;
     q.pos=p;q.local=v.xyzIndex.xyz;
     q.N=(pose*float4(v.normalKind.xyz,0)).xyz;
     q.kind=v.normalKind.w;q.paint=v.paint;
@@ -38,7 +39,7 @@ float strip(float3 R,float3 D,float w,float h,float blur){
     return smoothstep(.0,.29,facing)*falloff(length(max(d,0.0f))/blur);
 }
 fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]],constant float *s [[buffer(0)]]){
-    float3 V=normalize(float3(0,0,11.8)-q.pos),N=normalize(q.N);
+    float3 V=normalize(q.eye),N=normalize(q.N);
     if(dot(V,N)<0)N=-N;
     float3 n=N;
     int m=int(q.kind);
@@ -50,12 +51,12 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
     if(m==3 || m==4 || m==5 || m==9)grit=.04;
     if(m==8 || m==11)grit=.003;
     if(m==2){
-        float2 node=q.local.xy*26;
+        float2 node=q.local.xy*31;
         node.x+=.5*fract(floor(node.y)*.5)*2;
         float2 uv=fract(node)-.5;
         float ring=falloff(length(uv)*3.7);
-        n.xy-=uv*ring*1.83;
-        base*=1-.58*ring;
+        n.xy-=uv*ring*1.10;
+        base*=1-.36*ring;
     }
     if(m==1 && length(q.local.xy)<.38){
         float2 r=q.local.xy;
@@ -113,6 +114,11 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
         float trace=falloff((abs(at.y)-.298)*120);
         light+=float3(.0025,.003,.004)*(rib+trace);
         light+=.008*strip(R,float3(-.72,.76,.85)-.14*q.pos,.63,.24,.20);
+    }
+    if(m==2) light+=base*.37;
+    if(m==15) light+=base*.16;
+    if(m==9) {
+        light+=base*(.19+.12*n.y)+.043*strip(R,float3(-.1,.58,.83)-.06*q.pos,.84,.13,.32);
     }
     if(m==3){
         float k=clamp((q.local.y+2.)*.25,0.f,1.f);

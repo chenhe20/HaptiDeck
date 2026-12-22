@@ -176,6 +176,73 @@ private struct HelpAnchor:PreferenceKey {
         value.merge(nextValue(),uniquingKeysWith:{_,last in last})
     }
 }
+// Input reports contain physical buttons, even if macOS has a custom layout.
+// Resolve by hardware instead of using the user's remapped logical A/B names.
+struct PadGlyph:View {
+    let key:KeyStroke
+    let pad:Pad
+    let latest:Bool
+    private var i:Int {key.index}
+    private var sony:Bool {pad == .sony}
+    private var paint:Color {latest ? ice:.white.opacity(0.84)}
+
+    var symbol:String? {
+        switch i {
+        case 0...3:
+            return (sony ? ["square","xmark","circle","triangle"]:["y","b","a","x"])[i]+".circle"
+        case 4...7:
+            let direction=["up","right","down","left"][i-4]
+            return pad == .joy ? "arrowtriangle."+direction+".circle":"dpad."+direction+".filled"
+        case 8,9: return (i==8 ? "l":"r")+(sony ? "1":"")+".button.roundedbottom.horizontal"
+        case 10,11: return (sony ? (i==10 ? "l2":"r2"):(i==10 ? "zl":"zr"))+".button.roundedtop.horizontal"
+        case 12: return sony ? nil:"minus"
+        case 13: return sony ? "line.3.horizontal":"plus"
+        case 14,15:
+            if sony {return i==14 ? "l3.button.angledbottom.horizontal.left":"r3.button.angledbottom.horizontal.right"}
+            return i==14 ? "l.joystick.press.down":"r.joystick.press.down"
+        case 16:return sony ? "playstation.logo":"house.circle"
+        case 18:return "mic.slash"
+        default:return nil
+        }
+    }
+    // Dedicated hardware markings with no matching system symbol.
+    @ViewBuilder private var hardware:some View {
+        if i==19 || i==20 {
+            Text(i==19 ? "SL":"SR").font(.system(size:10,weight:.bold,design:.rounded))
+                .frame(width:22,height:14).overlay(Capsule().strokeBorder(lineWidth:1.45))
+        } else if i==12 {
+            Path { p in
+                for side in -1...1 {
+                    p.move(to:CGPoint(x:10+side*4,y:15))
+                    p.addLine(to:CGPoint(x:10+side*8,y:side==0 ? 2:6))
+                }
+            }.stroke(style:StrokeStyle(lineWidth:2,lineCap:.round)).frame(width:20,height:18)
+        } else if sony {
+            RoundedRectangle(cornerRadius:3.5).strokeBorder(lineWidth:1.5).frame(width:23,height:15)
+                .overlay {Canvas {ctx,_ in
+                    for y in 0...2 {for x in 0...4 {
+                        ctx.fill(Path(ellipseIn:CGRect(x:4+CGFloat(x)*3.5,y:4+CGFloat(y)*3,width:1.3,height:1.3)),with:.color(paint))
+                    }}
+                }}
+        } else {
+            RoundedRectangle(cornerRadius:3).strokeBorder(lineWidth:1.6).frame(width:17,height:17)
+                .overlay(Circle().strokeBorder(lineWidth:1.55).frame(width:10,height:10))
+        }
+    }
+    var body:some View {
+        Group {
+            if let symbol {
+                Image(systemName:symbol).resizable().symbolRenderingMode(.monochrome)
+                    .symbolVariant(latest && (i<4 || (8...11).contains(i) || (pad == .joy && (4...7).contains(i))) ? .fill:.none)
+                    .scaledToFit().fontWeight(.medium)
+                    .frame(maxWidth:i==12 || i==13 ? 16:25,maxHeight:i==12 || i==13 ? 15:19)
+            } else {hardware}
+        }
+        .frame(width:25,height:20).foregroundStyle(paint)
+        .accessibilityElement(children:.ignore).accessibilityLabel(key.title(pad))
+    }
+}
+
 struct Panel:View {
     @ObservedObject var model:Model
     @State private var page=0
@@ -266,13 +333,7 @@ struct Panel:View {
                     .foregroundStyle(.white.opacity(0.86)).lineLimit(1).minimumScaleFactor(0.8)
             } else {
                 ForEach(keys.indices,id:\.self) { i in
-                    let last=i==keys.count-1
-                    let label=keys[i].title(model.pad)
-                    Text(label).font(.system(size:label.count>1 ? 10:13,weight:.semibold,design:.rounded))
-                        .frame(width:25,height:20)
-                        .foregroundStyle(last ? Color(red:0.08,green:0.09,blue:0.15):Color.white.opacity(0.82))
-                        .background(last ? ice:Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:6))
-                        .overlay(RoundedRectangle(cornerRadius:6).strokeBorder(.white.opacity(0.10)))
+                    PadGlyph(key:keys[i],pad:model.pad,latest:i==keys.count-1)
                 }
             }
             Spacer(minLength:1)

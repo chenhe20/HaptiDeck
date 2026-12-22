@@ -1,6 +1,6 @@
 # HaptiDeck · 触碰音乐
 
-[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-Blender.zip)
+[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.11.1/HaptiDeck-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.11.1/HaptiDeck-Blender.zip)
 
 | 时间 | 手柄动作 | 声音与画面 |
 | --- | --- | --- |
@@ -11,6 +11,8 @@
 | 16.67–20 秒 | 松开摇杆 | 高频恢复、片尾 |
 
 原创音轨 144 BPM、48 kHz 立体声，AAC 编码前降低 3 dB，给峰值留出余量。Swift 按时间写入模拟手柄输入，调用应用的 C++ 混音和触感引擎，输出同一时基的音乐、参数与波形。界面来自 Mac SwiftUI 面板。固定机位，Blender 逐帧驱动手柄、肩键和摇杆，Metal 从三角网格渲染四倍多重采样、动态阴影、表面纹理和高光。漩涡、光圈及夸大的震动位移为影片特效。实体手柄的响应和蓝牙延迟需另测。
+
+![Switch Pro 片段](../../docs/switch-pro.jpg)
 
 ## 动画工程
 
@@ -25,7 +27,9 @@
 ## 模型与参考
 
 - **PS5 Controller** by [Taohid Animation](https://sketchfab.com/taohidanimation), [Sketchfab original](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mesh preparation by [SafaElmali](https://github.com/SafaElmali/dualsense-studio/blob/77ad9437c85b0c8990b6a66b167a5f56332757a2/controller/ATTRIBUTION.md). HaptiDeck (formerly Undertone) adapted the proportions, materials and rig, added details, relit and reframed the scene. [原版建模记录](../dualsense/SOURCES.md)
-- Switch Pro 和 Joy-Con L/R 由 nintendo.py 生成外壳、摇杆、按键、肩键、导轨、材质和灯组。建模参照 [Pocket Gamer 的 Pro 正面照片](https://www.pocketgamer.com/hardware-reviews/nintendo-switch-pro-controller-review-how-does-it-hold-up-against-the-joy-cons-o/)、[Joy-Con 实拍](https://www.ebay.com/itm/204881257130)及[正面产品图](https://www.walmart.com/ip/NINTENDO-Joy-Con-R-Joy-Con-gamepad-Left-gamepad-wireless-blue-red-for-Nintendo-Switch/963931758)。图片仅用于观察比例和表面。独立制作，模型尺寸为目测近似。
+- Switch Pro 和 Joy-Con L/R 由 nintendo.py 生成外壳、摇杆、按键、肩键、导轨、材质和灯组。建模参照 [Pocket Gamer 的 Pro 正面照片](https://www.pocketgamer.com/hardware-reviews/nintendo-switch-pro-controller-review-how-does-it-hold-up-against-the-joy-cons-o/)、[Joy-Con 实拍](https://www.ebay.com/itm/204881257130)及[正面产品图](https://www.walmart.com/ip/NINTENDO-Joy-Con-R-Joy-Con-gamepad-Left-gamepad-wireless-blue-red-for-Nintendo-Switch/963931758)。图片仅用于观察比例和表面。独立制作，Switch Pro 按[任天堂公布的外形尺寸](https://www.nintendo.com/hk/hardware/switch/accessories/procon.html)重建，宽 152、高 106、厚 60 毫米。正面投影按照片轮廓拟合，侧面曲率为近似值。
+
+Switch Pro 的 R 键、右摇杆和壳体独立绑定。Blender 和 Metal 使用相同的长焦投影，镜头距中心 34 个模型单位，触点标记和机身使用相同的投影参数。
 
 ## 在 Mac 上重建
 

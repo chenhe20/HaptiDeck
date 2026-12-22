@@ -227,6 +227,24 @@ final class Model: ObservableObject {
             var raw=PadInput();raw.live=true;raw.events=[KeyStroke(index:i,time:1)]
             history.update(raw,raw,PlayOptions(dj:true),remix:true,now:1)
         }
+        for pad in [Pad.sony,.classic,.joy] {
+            let count=pad == .sony ? 19:pad == .joy ? 21:18
+            for n in 0..<count where n != 18 || pad == .sony {
+                let key=KeyStroke(index:n,time:1)
+                if let symbol=PadGlyph(key:key,pad:pad,latest:true).symbol {
+                    precondition(NSImage(systemSymbolName:symbol,accessibilityDescription:nil) != nil,symbol)
+                }
+            }
+            model.pad=pad
+            var trail=PlayHistory()
+            let rows=pad == .sony ? [[11,0,2,11,0,11],[0,1,2,3,8,9],[4,5,6,7,10,11],[12,13,14,15,16,17],[0,1,2,3,17,18]]:[[0,1,2,3,8,9],[4,5,6,7,10,11],[12,13,14,15,16,17]]
+            for (j,group) in (rows+(pad == .joy ? [[8,9,10,11,19,20]]:[])).enumerated() {
+                var raw=PadInput();raw.live=true;raw.events=group.map{KeyStroke(index:$0,time:1)}
+                trail.update(raw,raw,PlayOptions(dj:true,keys:true),remix:true,now:1,nintendo:pad != .sony)
+                model.meter.history=trail;shot("glyph-\(pad.rawValue)-\(j)")
+            }
+        }
+        model.pad = .sony
         model.meter.history=history;shot("sequence")
         model.meter.input=false;model.meter.scope=Scope();shot("silence")
         precondition(model.options.play.tone == .roll && model.options.output==2)

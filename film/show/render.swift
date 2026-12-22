@@ -69,6 +69,10 @@ func pad(_ frame:Int,_ cmd:MTLCommandBuffer){
             pass.setFragmentTexture(shadowMap,index:0)
             anim.withUnsafeBytes {pass.setFragmentBytes($0.baseAddress!+frame*512,length:512,index:0)}
         }
+        if !shadow {
+            var distance:Float=frame>=600 ? 34:11.8
+            pass.setVertexBytes(&distance,length:4,index:2)
+        }
         model.draw(pass,frame)
         pass.endEncoding()
     }

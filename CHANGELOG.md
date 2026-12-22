@@ -1,5 +1,10 @@
 # 更新记录
 
+## [0.11.1](https://github.com/chenhe20/undertone/releases/tag/v0.11.1) · 2026-12-22 · Build 18
+
+- Mac 按键序列采用各平台键形。DualSense 区分面键、肩键、扳机和触摸板，Switch Pro 与 Joy-Con 分别显示十字键与独立方向键。新增 12 组模拟按键截图。
+- 影片重建初代 Switch Pro 的肩键、握把、壳体厚度和分模线，调整镜头透视。Windows 和 Android 仅同步版本号。
+
 ## [0.11.0](https://github.com/chenhe20/undertone/releases/tag/v0.11.0) · 2026-12-22 · Build 17
 
 - Undertone 更名为 HaptiDeck。保留仓库地址和应用标识。Windows 和 Android 同步更名。

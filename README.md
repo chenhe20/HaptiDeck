@@ -6,9 +6,9 @@
 
 **让手柄跟着音乐震动。** 底鼓产生短促冲击，808 滑音改变左右握把的重心。连接手柄后照常放歌，也可以用摇杆滑音、肩键切片、触摸板搓碟。
 
-[下载 v0.11.0 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.11.0)　·　[触碰音乐 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-4K.mp4)　·　[更新记录](CHANGELOG.md)
+[下载 v0.11.1 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.11.1)　·　[触碰音乐 · 20 秒 · 4K 60 fps](https://github.com/chenhe20/undertone/releases/download/v0.11.1/HaptiDeck-4K.mp4)　·　[更新记录](CHANGELOG.md)
 
-[![HaptiDeck · 音乐触感演示](docs/motion.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.11.0/HaptiDeck-4K.mp4)
+[![HaptiDeck · 音乐触感演示](docs/motion.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.11.1/HaptiDeck-4K.mp4)
 
 [Switch Pro 与 Joy-Con 配对和按键](docs/nintendo.md)　·　[Blender 模型与实拍参照](film/show/README.md)
 
@@ -35,7 +35,11 @@
 
 ## Mac 菜单栏
 
-连接 DualSense、Switch Pro 或 Joy-Con 后，波形上方保留最近六次按键，右侧短暂显示对应效果。按住持续生效的按键，提示保持可见。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
+连接 DualSense、Switch Pro 或 Joy-Con 后，波形上方保留最近六次按键，右侧短暂显示对应效果。图标对应实体键形，最新输入高亮。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
+
+**DualSense · Switch Pro · Joy-Con**
+
+<img src="docs/key-icons.png" width="292" alt="三种手柄的输入序列与混音反馈，从上到下依次为 DualSense、Switch Pro、Joy-Con">
 
 <p><img src="docs/sequence.png" width="300" alt="六次按键和 R1 循环提示">　<img src="docs/waiting.png" width="300" alt="等待连接"></p>
 
@@ -75,6 +79,6 @@ Android 只在应用前台接收按键，键位和模拟轴取决于系统映射
 
 运行 `bash Tests/panel.sh` 可在 Mac 桌面点按应用控件，截图输出至 .build/panel。测试模拟设备和音频状态，隔离用户偏好。
 
-版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.11.0`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在 GitHub Releases，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
+版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.11.1`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在 GitHub Releases，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
 
 [技术调研](docs/research.md) · [WaveBird 许可](WaveBird-LICENSE.txt) · [DualSense 宣传片](film/dualsense/SOURCES.md) · [初版概念片](film/README.md) · [SDL](https://github.com/libsdl-org/SDL) 和 [Opus](https://opus-codec.org/) 许可随各自安装包分发。
