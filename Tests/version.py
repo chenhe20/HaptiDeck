@@ -14,3 +14,8 @@ assert f'"{version}"' in rc and f'"{version}.{build}"' in rc
 if len(sys.argv) > 1:
     assert sys.argv[1] == f"v{version}"
 print(f"v{version} (build {build})")
+
+# Blender may export the original scene path in the PNG File field.
+for image in Path("Resources/Pairing").glob("*.png"):
+    data = image.read_bytes()
+    assert not re.search(rb"tEXtFile\x00(?!<untitled>)|/Users/|/home/|[a-zA-Z]:\\Users\\", data), image
