@@ -3,7 +3,7 @@
 ## 未发布
 
 - Mac 波形面板改用 8 点小圆角和纯色底，移除描边。
-- 宣传片加入 DualSense 双握把震动特写，保留深色光场，片尾用图标显示平台和手柄。
+- 宣传片加入 DualSense 双握把震动特写，保留深色光场，片尾显示平台图标和手柄名称。
 
 ## [0.11.1](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.11.1) · 2026-12-22 · Build 18
 
