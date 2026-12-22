@@ -1,6 +1,6 @@
-# Undertone · 用手柄玩音乐
+# Undertone · 触碰音乐
 
-[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Blender.zip)
+[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-Motion-Blender.zip)
 
 | 时间 | 手柄动作 | 声音与画面 |
 | --- | --- | --- |
@@ -10,7 +10,17 @@
 | 13.33–16.67 秒 | 右摇杆下拉 | 低通截止频率降至约 132 Hz，漩涡收紧 |
 | 16.67–20 秒 | 松开摇杆 | 高频恢复、片尾 |
 
-原创音轨 144 BPM、48 kHz 立体声，AAC 编码前降低 3 dB，给峰值留出余量。Swift 按时间写入模拟手柄输入，调用应用的 C++ 混音和触感引擎，输出同一时基的音乐、参数与波形。界面来自 Mac SwiftUI 面板。固定机位，Blender Cycles 渲染手柄和摇杆、肩键行程，Metal 按帧合成。漩涡、光圈及夸大的震动位移为影片特效。实体手柄的响应和蓝牙延迟需另测。
+原创音轨 144 BPM、48 kHz 立体声，AAC 编码前降低 3 dB，给峰值留出余量。Swift 按时间写入模拟手柄输入，调用应用的 C++ 混音和触感引擎，输出同一时基的音乐、参数与波形。界面来自 Mac SwiftUI 面板。固定机位，Blender 逐帧驱动手柄、肩键和摇杆，Metal 从三角网格渲染四倍多重采样、动态阴影、表面纹理和高光。漩涡、光圈及夸大的震动位移为影片特效。实体手柄的响应和蓝牙延迟需另测。
+
+## 动画工程
+
+| 场景 | 60 fps 帧区间 | 可编辑动作 |
+| --- | --- | --- |
+| Joy-Con | 0–399 | 两侧独立的惯性、旋转和回弹 |
+| DualSense | 400–599 | 机身转向、灯条、扳机铰链 |
+| Switch-Pro | 600–1099 | 肩键下压、右摇杆倾斜、姿态回正 |
+
+最后 100 帧为品牌片尾。Blender 工程保存模型和动画曲线，成片的材质与光照由 studio.metal 计算，界面、频谱与漩涡由 vortex.metal 合成。check.py 重新打开场景，比对导出的姿态数据。原版短片和工程保留在 v0.10.1 的发布附件中。
 
 ## 模型与参考
 
@@ -29,9 +39,10 @@ for kind in joy pro; do
 done
 python3 film/show/track.py
 bash film/show/panels.sh
+bash film/motion/rig.sh
 python3 film/show/assets.py
 bash film/show/movie.sh 105 461 627 940 1150
 bash film/show/movie.sh
 ```
 
-输出位于 .build/show/Undertone-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。
+输出位于 .build/show/Undertone-Motion-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。

@@ -1,0 +1,200 @@
+"""Animate the actual Blender assemblies and export their evaluated triangles for Metal."""
+from pathlib import Path
+import bpy as B, numpy as np, sys, math
+from math import pi,sin,cos,exp
+from mathutils import Vector,Matrix,Euler
+K=sys.argv[-1]
+start,stop={'Joy-Con':(0,400),'DualSense':(400,600),'Switch-Pro':(600,1100)}[K]
+P=Path('.build/kine').resolve()
+s=B.context.scene
+s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
+s.render.resolution_x=2048;s.render.resolution_y=1440
+s.render.use_border=False
+s.render.use_crop_to_border=False
+s.camera.location=(0,0,11.8);s.camera.rotation_euler=(0,0,0)
+s.camera.data.lens=36*11.8*270/2048
+s.camera.data.sensor_width=36
+s.camera.data.sensor_fit='HORIZONTAL'
+s.camera.data.shift_x=0;s.camera.data.shift_y=0
+controls=np.zeros((1200,14),'f')
+controls[:,:12]=np.fromfile('.build/show/controls.bin','<f4').reshape(1200,12)
+peaks=np.zeros(2)
+for row in controls:
+    peaks=np.maximum(peaks*.865,np.abs(row[:2]))
+    row[12:14]=peaks
+O=B.data.objects
+def empty(name):
+    o=B.data.objects.new(name,None);s.collection.objects.link(o);o.empty_display_size=.13
+    return o
+def part(name,p,size,mat,parent,fillet=0):
+    B.ops.mesh.primitive_cube_add(size=1,location=p)
+    q=B.context.object;q.name=name;q.dimensions=size
+    B.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    q.data.materials.append(B.data.materials[mat]);q.parent=parent
+    if fillet:
+        mod=q.modifiers.new('Moulded edges','BEVEL');mod.width=fillet;mod.segments=5
+        q.modifiers.new('Edge normals','WEIGHTED_NORMAL')
+    return q
+def screw(root,p,r,axis):
+    B.ops.mesh.primitive_cylinder_add(vertices=32,radius=r,depth=.01,location=p)
+    q=B.context.object;q.parent=root;q.name='Recessed fastener';q.data.materials.append(B.data.materials['Keyway'])
+    q.rotation_euler.y=axis*pi/2
+    for a in (0,pi/2):
+        m=part('Screw slot',(p[0]+axis*.006,p[1],p[2]),(.004,r*1.24,r*.26),'Chamfer',root)
+        m.rotation_euler.x=a
+if K=='Joy-Con':
+    hands=[O['Joy-Con L'],O['Joy-Con R']]
+    for j,root in enumerate(hands):
+        sign=1-2*j
+        for y in [-1.61,-.51,.51,1.61]:
+            screw(root,(.721*sign,y,.008),.041,sign)
+        for k in range(10):
+            part('Copper contact',(.71*sign,-1.7+.032*k,-.089),(.014,.016,.032),'Home ring',root,.004)
+        part('SYNC housing',(.721*sign,.37,0),(.032,.136,.148),'Keyway',root,.015)
+        part('SYNC',(.736*sign,.37,0),(.028,.097,.099),'Graphite keycaps',root,.013)
+    for o in s.objects:
+        if o.name.startswith('Thumb cup'):
+            o.data.materials[0]=B.data.materials['Soft black · stick']
+            o.location.z+=.011
+        if o.name.startswith('Player LED'):o.location.x*=1.018
+    roots=hands
+elif K=='DualSense':
+    root=empty('Touch deck · inertia')
+    for q in list(s.objects):
+        if q!=root and q.parent is None and q.type not in ('CAMERA','LIGHT'):
+            q.parent=root
+    roots=[root,O['L2 hinge'],O['R2 hinge']]
+    for q in s.objects:
+        if q.name.startswith('Actuator'):q.location.y=0
+        if q.name.endswith('stick pivot'):q.rotation_euler=(0,0,0)
+    # The wings and central shell take light from the same world rig as the keys.
+    for lamp in [o for o in s.objects if o.type=='LIGHT']:
+        lamp.matrix_world=Matrix.Rotation(-pi/2,4,'X')@lamp.matrix_world
+    led=B.data.materials['Edge diffuser'].node_tree.nodes['Principled BSDF'].inputs
+else:
+    root=O['Pro Controller'];shoulder=O['R'];stick=O['Gimbal.001']
+    home=shoulder.location.copy()
+    roots=[root,shoulder,stick]
+    part('USB-C bezel',(0,1.861,-.048),(.428,.049,.178),'Chamfer',root,.024)
+    part('USB-C port',(0,1.886,-.048),(.375,.018,.129),'Keyway',root,.009)
+    part('USB-C tongue',(0,1.899,-.048),(.284,.014,.022),'Graphite keycaps',root,.005)
+    part('Link button',(-.464,1.86,-.04),(.122,.046,.12),'Graphite keycaps',root,.017)
+    part('Charge indicator',(.393,1.86,-.041),(.049,.016,.042),'Home ring',root,.007)
+    for side in [-1,1]:
+        o=O['L' if side<0 else 'R']
+        g=B.data.curves.new('Embossed shoulder','FONT');g.body=o.name;g.align_x='CENTER';g.align_y='CENTER';g.size=.2;g.extrude=.002
+        q=B.data.objects.new('Shoulder legend',g);s.collection.objects.link(q);q.parent=o
+        q.location=(0,.301,0);q.rotation_euler=(-pi/2,0,0)
+        g.materials.append(B.data.materials['Home ring'])
+    lamp=B.data.materials["Home ring"].copy();lamp.name="Pair LED"
+    lamp.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(.1,.9,.06,1)
+    for j in range(4):
+        part('Player indicator',((j-1.5)*.139,-.789,.03),(.079,.009,.034),'Pair LED' if j==0 else 'Keyway',root,.004)
+# Material descriptions for the metal pass, in linear RGB. Attribute codes encode
+# the different microstructures of the plastic mould, print, rubber, and seals.
+def surface(a):
+    name=a.name
+    bs=a.node_tree.nodes['Principled BSDF'].inputs
+    rgb=list(bs['Base Color'].default_value[:3]);rough=bs['Roughness'].default_value
+    m={
+        'Soft black · stick':1,'Textured rubber':1,'Dimple grip':2,
+        'Neon cyan':3,'Neon red':3,'Cool white PC / ABS':4,'Ceramic touch surface':5,
+        'Edge diffuser':6,'Pair LED':7,'Player indicator':7,
+        'Clear polycarbonate':8,'Smoke shell':9,'Black satin surround':10,
+        'Screen print':11,'Grey transfer':11,'Underprint':11,'Seams':12,'Keyway':12,
+        'Black polished emblem':13,'Home ring':14,'Subsurface ribs':15
+    }.get(name,0)
+    if name=='Neon cyan':rgb=[.001,.48,.79]
+    if name=='Neon red':rgb=[.96,.043,.037]
+    if name=='Clear polycarbonate':rgb=[.52,.56,.61]
+    if name=='Dimple grip':rgb=[.022,.024,.029]
+    if name=='Smoke shell':rgb=[.049,.056,.068]
+    return [*rgb,rough,m]
+B.context.view_layer.update()
+objs=[q for q in s.objects if not q.hide_render and q.type in ('MESH','CURVE','FONT')]
+dg=B.context.evaluated_depsgraph_get()
+def fetch(group,key,n,dtype=np.float32):
+    data=np.empty(len(group)*n,dtype)
+    group.foreach_get(key,data);return data.reshape(len(group),n)
+with open(P/(K+'.mesh'),'wb') as file:
+    for i,q in enumerate(objs):
+        obj=q.evaluated_get(dg);me=obj.to_mesh()
+        me.calc_loop_triangles()
+        if not me.loop_triangles:obj.to_mesh_clear();continue
+        pts=fetch(me.vertices,'co',3)
+        ids=fetch(me.loop_triangles,'vertices',3,np.int32).flatten()
+        corners=fetch(me.loop_triangles,'loops',3,np.int32).flatten()
+        norms=fetch(me.corner_normals,'vector',3)
+        materials=np.array([surface(a) for a in me.materials])
+        mat=materials[fetch(me.loop_triangles,'material_index',1,np.int32).flatten()].repeat(3,axis=0)
+        data=np.column_stack([pts[ids],np.full(len(ids),i),norms[corners],mat[:,4],mat[:,:4]])
+        data.astype('<f4').tofile(file)
+        obj.to_mesh_clear()
+def ramp(t):
+    t=min(1,max(0,t));return t*t*(3-2*t)
+def project(q,v):
+    x,y,z=q.matrix_world@Vector(v);k=270*11.8/(11.8-z)
+    return [1024+x*k,720-y*k]
+# Damped response of the mass of the housing to a new motor impulse.
+def response(i):
+    x=np.abs(controls[:1100,i]);rise=np.maximum(0,np.diff(x,prepend=0))
+    t=np.arange(40)/60
+    return np.convolve(rise,np.sin(t*38)*np.exp(-t*11))[:1100]
+osc=[response(i) for i in (0,1)]
+matrices=[];markers=[]
+for f in range(start,stop):
+    row=controls[f]
+    l,r=osc[0][f],osc[1][f]
+    amp=max(row[12:14]);shock=(l+r)*.62
+    t=(f-start)/60
+    if K=='Joy-Con':
+        # Separate spin axes expose the recessed rails. Each side receives
+        # only its own motor envelope, including the inertial return stroke.
+        for j,q in enumerate(hands):
+            side=2*j-1;beat=osc[j][f];u=t*2.1+j*.80
+            entry=1-ramp(t/.96);release=ramp((t-5.94)/.81)
+            yaw=side*(.25+.49*cos(u)+.87*entry-.73*release+.25*beat)
+            q.rotation_euler=(-.30+.27*sin(u*.84)+.32*beat,yaw,side*(.106+.098*sin(u)-.194*entry+.081*beat))
+            q.location=(side*(1.427+.143*cos(t*2.8)+.265*beat-.247*entry),.22*sin(u+.42)+.24*beat-.03,.37*cos(u*1.24)+.58*beat-.92*entry)
+            # Maintain a visible gap even on the strongest return stroke.
+            inward=max(-side*(q.rotation_euler.to_matrix()@Vector((x,y,z))).x
+                       for x in (-.75,.75) for y in (-1.94,1.94) for z in (-.29,.29))
+            q.location.x=side*max(abs(q.location.x),inward+.095)
+    elif K=='DualSense':
+        scratch=row[4];speed=row[5]
+        ang=Euler((-.24+.33*sin(1.89*t)+.13*shock,-.54*cos(1.28*t)+.219*scratch,.088*sin(t*2.7)-.10*scratch))
+        root.rotation_euler=(ang.to_matrix()@Matrix.Rotation(-pi/2,3,'X')).to_euler()
+        root.location=(.098*scratch,.012+.094*shock+.058*sin(t*2.5),.28+.49*sin(t*1.96)-.58*cos(t*2.2))
+        for j,q in enumerate(roots[1:]):q.rotation_euler.x=-.32*row[j+12]
+        color=(.024+.85*max(0,speed),.125+.48*max(0,-speed),1.,1.)
+        led['Emission Color'].default_value=color;led['Emission Color'].keyframe_insert('default_value',frame=f)
+        led['Emission Strength'].default_value=2.3+5.2*amp;led['Emission Strength'].keyframe_insert('default_value',frame=f)
+    else:
+        # Pitch forward to display R. The rotating gimbal and the shoulder are
+        # separate moving assemblies; keep the shoulder depressed for the loop.
+        hold=np.mean(controls[f-1:f+2,6]);pull=row[7];mix=ramp((t-2.58)/1.76);restore=ramp((t-6.33)/1.8)
+        root.rotation_euler=(.45+.166*sin(t*2.7)-.8*mix+.38*restore+.12*shock+.09*hold,
+                             -.49*cos(t*1.35)+.17*pull,.095*cos(1.64*t)-.095*hold+.082*pull+.061*shock)
+        root.location=(.054*sin(t*2.93),.09+.064*cos(t*2)+.132*shock-.07*hold,-.12+.38*sin(t*2)+.43*pull)
+        shoulder.location=home+Vector((0,-.11*hold,-.033*hold))
+        stick.rotation_euler.x=.56*pull
+    for q in roots:
+        for prop in ('rotation_euler','location'):q.keyframe_insert(data_path=prop,frame=f)
+    B.context.view_layer.update()
+    matrices.append(np.asarray([a.matrix_world for a in objs],dtype='<f4').transpose(0,2,1).copy())
+    if K=='Joy-Con':
+        points=[project(q,(0,-.81,.25)) for q in hands]
+    elif K=='DualSense':
+        points=[project(root,(side*2.14,-.026,-1.10)) for side in (-1,1)]
+        points.extend(project(root,(i*.763,-.819,1.078)) for i in (-1,1))
+    else:
+        points=[project(root,(side*2.19,-1.28,.22)) for side in (-1,1)]
+        points+=[project(shoulder,(0,.268,.075)),project(stick,(0,0,.347))]
+    line=np.array(points).flatten().tolist()
+    markers.append(line+[0]*(8-len(line)))
+np.array(matrices,dtype='<f4').tofile(P/(K+'.pose'))
+np.array(markers,dtype='<f4').tofile(P/(K+'.marks'))
+s.frame_set(start+25)
+s.render.filepath='//frames/'
+B.ops.wm.save_as_mainfile(filepath=str(P/(K+'.blend')),compress=True)
+print(K,len(objs),len(matrices),len(matrices[0]),'poses ready')

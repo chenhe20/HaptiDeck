@@ -2,8 +2,80 @@ import Foundation
 import Metal
 let dev=MTLCreateSystemDefaultDevice()!
 let pool=dev.makeCommandQueue()!
-let program=try dev.makeLibrary(source:String(contentsOfFile:"film/show/vortex.metal",encoding:.utf8),options:nil)
+let program=try dev.makeLibrary(source:String(contentsOfFile:"film/motion/studio.metal",encoding:.utf8)+"\n"+String(contentsOfFile:"film/show/vortex.metal",encoding:.utf8),options:nil)
 let pipeline=try dev.makeComputePipelineState(function:program.makeFunction(name:"film")!)
+struct Assembly {
+    let mesh,poses: MTLBuffer
+    let count,first,stride:Int
+    init(_ name:String,_ start:Int,_ last:Int) throws {
+        func buffer(_ suffix:String) throws -> MTLBuffer {
+            let data=try Data(contentsOf:URL(fileURLWithPath:".build/kine/"+name+suffix),options:.alwaysMapped)
+            return data.withUnsafeBytes {dev.makeBuffer(bytes:$0.baseAddress!,length:data.count,options:.storageModeShared)!}
+        }
+        mesh=try buffer(".mesh");poses=try buffer(".pose")
+        count=mesh.length/48;first=start;stride=poses.length/(last-start)
+    }
+    func draw(_ encoder:MTLRenderCommandEncoder,_ frame:Int){
+        encoder.setVertexBuffer(mesh,offset:0,index:0)
+        encoder.setVertexBuffer(poses,offset:(frame-first)*stride,index:1)
+        encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:count)
+    }
+}
+let rigs=try [Assembly("Joy-Con",0,400),Assembly("DualSense",400,600),Assembly("Switch-Pro",600,1100)]
+func attachment(_ depth:Bool=false,_ shadow:Bool=false,_ resolve:Bool=false,_ mips:Bool=false)->MTLTexture {
+    let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:depth ? .depth32Float:.rgba16Float,width:shadow ? 2048:2560,height:shadow ? 2048:1800,mipmapped:mips)
+    d.storageMode = .private
+    d.usage=[.renderTarget,.shaderRead]
+    if !shadow && !resolve {d.textureType = .type2DMultisample; d.sampleCount=4}
+    return dev.makeTexture(descriptor:d)!
+}
+let shadowMap=attachment(true,true),zBuffer=attachment(true)
+let surfaces=[attachment(),attachment()]
+let resolved=[attachment(false,false,true,true),attachment(false,false,true)]
+let state=MTLDepthStencilDescriptor()
+state.depthCompareFunction = .less;state.isDepthWriteEnabled=true
+let depthTest=dev.makeDepthStencilState(descriptor:state)!
+func createPipeline(_ shadow:Bool) throws -> MTLRenderPipelineState {
+    let desc=MTLRenderPipelineDescriptor()
+    desc.vertexFunction=program.makeFunction(name:shadow ? "cast":"studio")
+    desc.depthAttachmentPixelFormat = .depth32Float
+    if !shadow {
+        desc.fragmentFunction=program.makeFunction(name:"surface")
+        desc.rasterSampleCount=4
+        for i in 0...1 {desc.colorAttachments[i].pixelFormat = .rgba16Float}
+    }
+    return try dev.makeRenderPipelineState(descriptor:desc)
+}
+let caster=try createPipeline(true),studio=try createPipeline(false)
+func pad(_ frame:Int,_ cmd:MTLCommandBuffer){
+    if frame>=1100{return}
+    let model=rigs[frame<400 ? 0:frame<600 ? 1:2]
+    for shadow in [true,false] {
+        let p=MTLRenderPassDescriptor()
+        p.depthAttachment.texture=shadow ? shadowMap:zBuffer
+        p.depthAttachment.clearDepth=1;p.depthAttachment.loadAction = .clear
+        p.depthAttachment.storeAction=shadow ? .store:.dontCare
+        if !shadow {
+            for i in 0...1 {
+                let a=p.colorAttachments[i]!
+                a.texture=surfaces[i];a.resolveTexture=resolved[i]
+                a.loadAction = .clear;a.clearColor=MTLClearColorMake(0,0,0,0);a.storeAction = .multisampleResolve
+            }
+        }
+        let pass=cmd.makeRenderCommandEncoder(descriptor:p)!
+        pass.setRenderPipelineState(shadow ? caster:studio)
+        pass.setDepthStencilState(depthTest)
+        if !shadow {
+            pass.setFragmentTexture(shadowMap,index:0)
+            anim.withUnsafeBytes {pass.setFragmentBytes($0.baseAddress!+frame*512,length:512,index:0)}
+        }
+        model.draw(pass,frame)
+        pass.endEncoding()
+    }
+    let mip=cmd.makeBlitCommandEncoder()!
+    mip.generateMipmaps(for:resolved[0]);mip.endEncoding()
+}
+
 func bytes(_ file:String) throws -> Data {
     try Data(contentsOf:URL(fileURLWithPath:".build/show/"+file),options:.alwaysMapped)
 }
@@ -14,7 +86,7 @@ func texture(_ w:Int,_ h:Int,_ write:Bool=false)->MTLTexture {
     return dev.makeTexture(descriptor:d)!
 }
 var inputs=[MTLTexture]()
-for (file,w,h) in [("gamepad",1800,3600),("travel",1280,1500),("shadow",1800,3600),("panels",1392,4800),("labels",2160,3600)] {
+for (file,w,h) in [("panels",1392,4800),("labels",2160,3600)] {
     let t=texture(w,h)
     let d=try bytes(file+".rgba");precondition(d.count==w*h*4)
     d.withUnsafeBytes {t.replace(region:MTLRegionMake2D(0,0,w,h),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:4*w)}
@@ -31,9 +103,11 @@ for j in frames {
     try autoreleasepool {
         meters.withUnsafeBytes {meter.replace(region:MTLRegionMake2D(0,0,1248,380),mipmapLevel:0,withBytes:$0.baseAddress!+j*1248*380*4,bytesPerRow:1248*4)}
         let work=pool.makeCommandBuffer()!
+        pad(j,work)
         let enc=work.makeComputeCommandEncoder()!
         enc.setComputePipelineState(pipeline)
-        for (i,t) in (inputs+[meter,out]).enumerated(){enc.setTexture(t,index:i)}
+        enc.setTexture(resolved[0],index:0);enc.setTexture(resolved[1],index:1)
+        for (i,t) in (inputs+[meter,out]).enumerated(){enc.setTexture(t,index:i+3)}
         anim.withUnsafeBytes {enc.setBytes($0.baseAddress!+j*512,length:512,index:0)}
         var f=Float(j);enc.setBytes(&f,length:4,index:1)
         enc.dispatchThreads(MTLSize(width:width,height:height,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
