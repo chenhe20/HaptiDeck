@@ -94,6 +94,11 @@ const { chromium } = require("playwright-core"),
           await p.evaluate(() => receive("frame|1,0,1,360,100,200,0,460,512,0,0,0,0,1,3,0,0,0|Joy-Con 2 L + R"));
           assert.strictEqual(await p.locator("#trace strong").innerText(), lang === "zh" ? "四分之一拍循环" : "¼ loop");
           await inspect(tag + "-system-fx");
+          for (const [spread,speed,zh,en] of [[92,-1,"声场 92%","Width 92%"],[0,85,"快收 · 重拍","Snap · Kick"],[0,20,"缓收 · 回声","Ease · Echo"]]) {
+            await p.evaluate(pair => receive("frame|1,0,1,360,100,200,0,460,0,0,0,0,0,1,3,0,0,0,"+pair+"|Joy-Con 2 L + R"), [spread,speed]);
+            assert.strictEqual(await p.locator("#trace strong").innerText(),lang === "zh" ? zh : en);
+            await inspect(tag+"-field-"+speed);
+          }
           await p.evaluate(() => receive("frame|1,1,1,450,200,260,350,0,0,0,0,0,0|"));
         }
         await p.locator(".help").first().click();

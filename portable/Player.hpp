@@ -11,6 +11,8 @@ struct Controls {
   float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0, drag = 0;
   float hitL = 0, hitR = 0;
   float rollL = -10, rollR = -10;
+  bool unstable = false, turning = false, flippedL = false, flippedR = false;
+  bool rollHitL = false, rollHitR = false;
   uint32_t events() const {
     return taps | (hitL > 0 ? 1u << 19 : 0) | (hitR > 0 ? 1u << 20 : 0) |
            (std::abs(drag) > .1f ? 1u << 21 : 0);
@@ -54,37 +56,54 @@ struct Profile {
   float amount(Index i) const { return v[i] * .01f; }
   float sensitivity() const { return !pad ? .45f + amount(Sensitivity) : 1.f; }
 };
+// Keep the timing and envelopes in sync with JoyField in Sources/Nintendo.swift.
 struct Field {
-  float spread = 0, speed = 0, top = 0, target = 0, hold = 0, falling = 0,
-        landing = -1;
+  float spread = 0, landing = -1, lastSpeed = 0;
+  double speed = 0, top = 0, target = 0, now = 0, valid = -1;
+  double candidate = -1, highAt = 0, pulseAt = -1;
   bool open = false;
-  void step(float angle, float dt) {
+  bool closing() const { return !open && pulseAt >= 0 && now - pulseAt < .52; }
+  void step(double angle, double dt, bool stable = true, bool turning = false) {
     landing = -1;
-    const float request = std::clamp((angle - .31f) / .43f, 0.f, 1.f);
-    hold = request > 0 ? hold + dt : 0;
-    const float previous = target;
-    target = (open || hold >= .065f) ? request : 0;
-    if (!open || target >= top - .055f) {
-      top = std::max(target, spread);
-      falling = 0;
-      speed = 0;
-    } else {
-      falling += dt;
-      if (target > 0 || previous > 0) {
-        float a = std::clamp(
-            ((top - target) / std::max(.04f, falling) - 1.15f) / 3.4f, 0.f,
-            1.f);
-        speed = a * a * (3 - 2 * a);
+    now += dt;
+    dt = std::min(dt,.05);
+    if (stable) {
+      const double previous = target;
+      const double request = std::clamp((angle - .31) / .43, 0., 1.);
+      if (!request || turning) {
+        candidate = -1;
+        target = 0;
+      } else {
+        if (candidate < 0) candidate = now;
+        if (open || now - candidate >= .065) target = request;
       }
+      valid = now;
+      if (!open || target >= top - .055) {
+        top = std::max(target, double(spread));
+        highAt = now;
+        speed = 0;
+      } else if (top > .25 && (target > 0 || previous > 0)) {
+        double rate = (top - target) / std::max(.04, now - highAt);
+        double a = std::clamp((rate - 1.15) / 3.4, 0., 1.);
+        speed = a*a*(3 - 2*a);
+      }
+    } else if (now - valid > .12) {
+      target = speed = 0;
+      candidate = -1;
     }
-    spread += dt / ((target < spread ? .085f - .071f * speed : .052f) + dt) *
-              (target - spread);
-    if (spread > .32f)
+    const double spring = target < spread ? .085 - .071*speed : .052;
+    spread += float(dt/(spring+dt))*(float(target)-spread);
+    if (spread < .002f) spread = 0;
+    if (!open && spread > .32f) {
       open = true;
-    if (open && spread < .055f) {
+      pulseAt = now;
+    } else if (open && spread < .055f) {
       open = false;
-      landing = speed;
-      top = 0;
+      if (now - valid < .10 && !turning) {
+        lastSpeed = landing = float(speed);
+        pulseAt = now;
+      } else pulseAt = -1;
+      top = speed = 0;
     }
   }
 };
@@ -264,13 +283,16 @@ public:
     using P = Profile;
     const auto &v = profile.v;
     const bool paired = profile.joy() && v[P::Motion] && v[P::DJ] &&
-                        v[P::Volume] && c.rollL > -4 && c.rollR > -4 && !c.held;
-    if (paired)
-      field.step(std::min(c.rollL, c.rollR), float(n / rate));
-    else
-      field = {};
-    if (!v[P::Motion] || (profile.joy() && !v[P::Drums]) || field.open ||
-        field.hold > 0) {
+                        v[P::Volume] && c.rollL > -4 && c.rollR > -4 &&
+                        !(c.held | c.taps) && c.lt <= .09f && c.rt <= .09f;
+    if (paired) {
+      float l = field.open && c.flippedL ? 1.5707963f : c.rollL;
+      float r = field.open && c.flippedR ? 1.5707963f : c.rollR;
+      field.step(std::min(l,r), n / rate, !c.unstable, c.turning);
+      if (c.rollHitL) c.hitL = 0;
+      if (c.rollHitR) c.hitR = 0;
+    } else field = {};
+    if (!v[P::Motion] || (profile.joy() && !v[P::Drums])) {
       c.hitL = c.hitR = 0;
       forceL = forceR = 0;
       clap = 1;
@@ -410,10 +432,24 @@ public:
     }
     if (!v[P::Lights])
       p.r = p.g = p.b = 0;
-    if (field.landing >= 0) {
-      float punch = level * (.55f + .45f * field.landing);
-      p.left = p.right = p.impact = p.weight = p.attack = punch;
-      p.low = p.high = int(punch * 205);
+    if (level > 0 && field.pulseAt >= 0) {
+      double t = field.now - field.pulseAt;
+      double duration = field.open ? .091 : .24 - .115 * field.lastSpeed;
+      if (field.open && t >= .138) t -= .138;
+      if (t < duration) {
+        float peak = level * (field.open ? 1.f : .32f + .68f * field.lastSpeed);
+        float power = peak * float(std::min(1., (duration-t)/(duration*.56)));
+        p.left = p.right = p.impact = p.attack = power;
+        p.weight = field.open ? power*.38f : power;
+        p.accent = field.open ? power : power*(.12f+.41f*field.lastSpeed);
+        p.pitch = field.open ? 105 : 48;
+        p.low = p.high = int(power * 205);
+      } else if (t < duration + .043) {
+        p.left *= .12f;
+        p.right *= .12f;
+        p.low = int(p.low*.12f);
+        p.high = int(p.high*.12f);
+      }
     }
     if (oldDelay != v[P::Delay]) {
       head = tail = 0;

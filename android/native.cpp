@@ -94,14 +94,20 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
   env->SetShortArrayRegion(data, 0, frames * 2, samples);
   auto pressed =
       c.held | (c.lt > .25f ? 1024u : 0u) | (c.rt > .25f ? 2048u : 0u);
+  auto actions = c.events();
+  if (s->field.open || s->field.candidate >= 0) {
+    if (c.rollHitL) actions &= ~(1u << 19);
+    if (c.rollHitR) actions &= ~(1u << 20);
+  }
   float values[] = {v.wave,       v.phase,
                     float(v.low), float(v.high),
                     v.wet,        v.left,
-                    v.right,      float(c.events() | (pressed & ~s->previous)),
+                    v.right,      float(actions | (pressed & ~s->previous)),
                     c.lx,         c.ly,
-                    c.rx,         c.ry};
+                    c.rx,         c.ry,
+                    s->field.spread, s->field.closing() ? s->field.lastSpeed : -1.f};
   s->previous = pressed;
-  env->SetFloatArrayRegion(stats, 0, 12, values);
+  env->SetFloatArrayRegion(stats, 0, sizeof(values)/sizeof(float), values);
   auto packet = v.nintendo();
   env->SetByteArrayRegion(hd, 0, 10, reinterpret_cast<jbyte *>(packet.data()));
   auto bytes = v.effects(light, trigger);

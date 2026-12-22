@@ -1448,6 +1448,11 @@
                 : status || (connected ? t("已连接", "Connected") : t("未连接", "Offline"));
         const canvas = panel.querySelector("canvas");
         if (!canvas) return;
+        const width = android && isJoy() ? frame[18] || 0 : 0;
+        const speed = android && isJoy() ? frame[19] ?? -1 : -1;
+        const fieldHint = width > 5 ? t("声场 ", "Width ") + width + "%"
+          : speed < 0 ? "" : speed > 68 ? t("快收 · 重拍","Snap · Kick")
+          : speed < 32 ? t("缓收 · 回声","Ease · Echo") : t("低音回归","Bass return");
         const bar = document.getElementById("trace"),
           recent = Date.now() - lastKey < 3100;
         if (recent && historyKeys.length) {
@@ -1463,7 +1468,7 @@
             )
             .join("");
           const strong = document.createElement("strong");
-          strong.textContent = (android || local) ? historyKeys[historyKeys.length - 1].hint : t("系统声音", "System");
+          strong.textContent = fieldHint || ((android || local) ? historyKeys[historyKeys.length - 1].hint : t("系统声音", "System"));
           bar.append(strong);
         } else {
           bar.innerHTML = icon("note");
@@ -1473,9 +1478,9 @@
           text.style.textOverflow = "ellipsis";
           text.textContent = status || (connected ? pads[pad] : t("等待手柄连接", "Waiting for controller"));
           bar.append(text);
-          if (((android || local) && frame[7] > 12) || (local && !connected)) {
+          if (fieldHint || ((android || local) && frame[7] > 12) || (local && !connected)) {
             const strong = document.createElement("strong");
-            strong.textContent = frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play");
+            strong.textContent = fieldHint || (frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play"));
             bar.append(strong);
           }
         }
@@ -1508,8 +1513,12 @@
         };
         strip(2, 460, "#ffffff20");
         strip(490, 574, "#ffffff20");
-        if (frame[4]) strip(227, 227 - 224 * Math.min(1, frame[4] * 0.0017), "#a5c5ff");
-        if (frame[5]) strip(235, 235 + 224 * Math.min(1, frame[5] * 0.0017), "#bca8ff");
+        if (width > 5) {
+          strip(231 - 2.29 * width, 231 + 2.29 * width, "#a5c5ff");
+        } else {
+          if (frame[4]) strip(227, 227 - 224 * Math.min(1, frame[4] * 0.0017), "#a5c5ff");
+          if (frame[5]) strip(235, 235 + 224 * Math.min(1, frame[5] * 0.0017), "#bca8ff");
+        }
         const phi = 532 + (40 * (frame[6] || 0)) / 1000;
         strip(phi - 1, phi + 1, frame[6] < 0 ? "#bca8ff" : "#a5c5ff");
       }
@@ -1545,9 +1554,9 @@
         }
         if (!ready) return;
         if (kind === "frame") {
-          const before=frame.slice(13).join();
+          const before=frame.slice(13,18).join();
           frame = data.split(",").map(Number);
-          const redraw = (android && screen==="connect" && (before!==frame.slice(13).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
+          const redraw = (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
           on = !!frame[0];
           local = !!frame[1];
           connected = !!frame[2];

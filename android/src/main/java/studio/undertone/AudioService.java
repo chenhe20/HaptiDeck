@@ -87,6 +87,7 @@ public class AudioService extends Service {
   }
   static volatile String route = "等待开启";
   static volatile boolean running, local, routed;
+  static volatile int spread, closingSpeed = -1;
   static volatile float peak, phase, wet, level = .8f;
   static volatile boolean light = true, trigger = true, phone = false;
   static volatile int held;
@@ -279,7 +280,7 @@ public class AudioService extends Service {
       }
       handle = create(rate);
       short[] data = new short[frames * 2];
-      float[] status = new float[12];
+      float[] status = new float[14];
       boolean confirmedReturn = false, signal = false;
       long nextReport = 0;
       int changed = 0;
@@ -359,6 +360,12 @@ public class AudioService extends Service {
                      ? out.wire != null ||
                            out.left != null && !out.name.equals("手机震动")
                      : radio.mask > 0;
+        int width = Math.round(status[12] * 100);
+        int speed = status[13] >= 0 ? (int)(status[13] * 100) : -1;
+        if (width > 32 && spread <= 32) android.util.Log.i("HaptiDeckFX","field open");
+        if (speed >= 0 && closingSpeed < 0) android.util.Log.i("HaptiDeckFX","field return " + speed);
+        spread = width;
+        closingSpeed = speed;
         meters[0] = (int)(status[0] * 1000);
         meters[1] = (int)(status[5] * 1000);
         meters[2] = (int)(status[6] * 1000);
@@ -413,6 +420,8 @@ public class AudioService extends Service {
     held = 0;
     taps.set(0);
     axes = new float[6];
+    spread = 0;
+    closingSpeed = -1;
     peak = phase = wet = 0;
     if (!route.contains("失败") && !route.contains("无法") && !route.contains("中断"))
       route = "已停止";

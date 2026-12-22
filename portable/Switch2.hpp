@@ -72,7 +72,7 @@ struct Wrist {
 struct SwitchInput {
     Controls c{};
     Wrist wrist;
-    double last = -10;
+    double last = -10, poseTime = -10;
     uint32_t stamp = 0;
     bool sampled = false;
     void read(const uint8_t *v, size_t n, int lane, double now) {
@@ -132,12 +132,22 @@ struct SwitchInput {
             auto axisG=[&](int i){return int16_t(v[i] | v[i+1]<<8)/4096.f;};
             float x=axisG(48),z=axisG(52);
             float &angle=lane==Left ? c.rollL:c.rollR;
-            angle=g>.67f && g<1.36f && std::hypot(x,z)>.54f ?
-                      std::atan2(lane==Left?x:-x,z):-10.f;
+            poseTime=now;
+            angle=g>0 ? std::atan2(lane==Left?x:-x,z) : -10.f;
+            c.unstable=g<.67f || g>1.36f || std::hypot(x,z)<=.54f;
+            c.flippedL=lane==Left && z<-.25f;
+            c.flippedR=lane==Right && z<-.25f;
+            float gx=axisG(54), gy=axisG(56), gz=std::abs(axisG(58));
+            c.turning=gz*4096*.061f>310 && gz>std::hypot(gx,gy)*1.1f;
         }
         stamp = t;
         sampled = true;
         float power = wrist.read(speed, g, now);
+        if (power > 0 && lane != Pro) {
+            bool roll = std::abs(int16_t(v[56] | v[57] << 8))*.061f > speed*.73f;
+            c.rollHitL = lane == Left && roll;
+            c.rollHitR = lane == Right && roll;
+        }
         if (lane != Right)
             c.hitL = std::max(c.hitL, power);
         if (lane != Left)
@@ -148,8 +158,17 @@ struct SwitchInput {
             *this = {};
             return;
         }
-        if(c.rollL>-4)out.rollL=c.rollL;
-        if(c.rollR>-4)out.rollR=c.rollR;
+        if (now - poseTime < .18) {
+            if(c.rollL>-4)out.rollL=c.rollL;
+            if(c.rollR>-4)out.rollR=c.rollR;
+            out.flippedL |= c.flippedL;
+            out.flippedR |= c.flippedR;
+            out.turning |= c.turning;
+            out.unstable |= c.unstable;
+        }
+        out.rollHitL |= c.rollHitL;
+        out.rollHitR |= c.rollHitR;
+        c.rollHitL = c.rollHitR = false;
         out.held |= c.held;
         out.taps |= c.taps;
         c.taps = 0;

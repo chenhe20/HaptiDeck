@@ -390,7 +390,8 @@ public class Main extends Activity {
     msg.append(',').append(radio != null ? 1 : 0).append(',').append(mask)
        .append(',').append(radio == null ? 0 : radio.connecting)
        .append(',').append(radio == null ? 0 : radio.failed)
-       .append(',').append(radio == null ? 0 : radio.waking);
+       .append(',').append(radio == null ? 0 : radio.waking)
+       .append(',').append(spread).append(',').append(closingSpeed);
     send(msg.append('|').append(label == null ? "" : display(label).replace('|', ' ')).toString());
   }
   final Runnable refresh = new Runnable() {

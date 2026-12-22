@@ -135,6 +135,58 @@ static void checkPanel() {
     assert(!player.field.open && player.field.spread==0);
     puts("Panel: delay, wrist speed, independent drum switch and nine tones passed");
 }
+// Mirrors JoyField.update with identical 20 ms, dual-IMU reports.
+// Reference values captured from the Swift implementation at full strength.
+static void checkField() {
+    for (int steps : {6,19,55}) {
+        Player p;
+        p.profile.pad=2;
+        p.profile.v[Profile::Drums]=0;
+        SwitchInput sides[2];
+        float dry[1920]={}, out[1920];
+        int ticks=0, closes=0;
+        bool active=false;
+        for (int i=0;i<140;++i) {
+            double angle=.77*std::clamp(1-double(i-45)/steps,0.,1.);
+            Controls c;
+            for(int side:{0,1}) {
+                uint8_t v[62]={};
+                v[42]=i;
+                int x=int(std::sin(angle)*4096)*(side==0?1:-1), z=int(std::cos(angle)*4096);
+                v[48]=x; v[49]=x>>8; v[52]=z; v[53]=z>>8;
+                sides[side].read(v,62,side,i*.02);
+                sides[side].merge(c,i*.02);
+            }
+            Pulse v=p.tick(dry,out,960,1,c,false,true);
+            if (p.field.open && !active && v.left>.01f) ++ticks;
+            active=v.left>.01f;
+            if (p.field.landing>=0) {
+                ++closes;
+                assert(i==(steps==6?51:steps==19?57:82));
+                assert(std::abs(v.left-(steps==55?.36233532f:1.f))<.00001f);
+                assert(std::abs(p.field.landing-(steps==55?.06225783f:1.f))<.00001f);
+            }
+        }
+        assert(ticks==2 && closes==1 && !active && !p.field.closing());
+        Controls stale;
+        sides[0].merge(stale,3.0);
+        assert(stale.rollL < -4);
+    }
+    Field f;
+    for (int j=0;j<20;j++) f.step(.8,.02,true,true);
+    assert(!f.open);
+    for (int j=0;j<20;j++) f.step(.8,.02);
+    assert(f.open);
+    f.step(0,.02,false);
+    assert(f.open && f.spread>.95f);
+    for (int j=0;j<30;j++) {
+        f.step(0,.02,false);
+        assert(f.landing<0);
+    }
+    assert(!f.open);
+    puts("Joy-Con field: Swift reference, double pulse, return speeds and stale IMU passed");
+}
+
 static void checkParallelFX() {
     using Block = std::array<float,1920>;
     Block input{}, fx{}, zero{};
@@ -197,6 +249,7 @@ static void checkParallelFX() {
     puts("Android FX return: idle, 19 keys, 4 axes, drum, release, mute and directional pulses passed");
 }
 int main() {
+    checkField();
     checkParallelFX();
     checkPanel();
     checkSwitch2();

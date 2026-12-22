@@ -16,15 +16,23 @@ apk=$(adb shell pm path --user 0 studio.undertone.music | tr -d '\r' | sed -n 's
 hash=$(shasum -a 256 HaptiDeck.apk | awk '{print $1}')
 deviceHash=$(adb shell sha256sum "$apk" | awk '{print $1}')
 [[ "$hash" == "$deviceHash" ]] || fail '手机上的 HaptiDeck 版本与工具包不一致。'
-state=$(adb shell content call --uri content://studio.undertone.music.route/pcm --method state --user 0)
+route_state() { adb shell content call --uri content://studio.undertone.music.route/pcm --method state --user 0; }
+state=$(route_state)
 if [[ "${1:-}" == "--check" ]]; then echo "$state"; exit 0; fi
 if [[ "$state" == *route=bound* ]]; then echo '完整混音已连接。'; exit 0; fi
 [[ "$state" == *route=ready* || "$state" == *route=idle* ]] || fail '手机未提供混音接口。'
+echo '请在两分钟内连接手柄并允许系统声音。完整混音期间请保留此窗口。'
+limit=$((SECONDS+120))
+while [[ "$state" == *route=idle* ]]; do
+  (( SECONDS < limit )) || fail '等待授权超时。请重新运行助手。'
+  sleep 1
+  state=$(route_state)
+done
+[[ "$state" == *route=ready* ]] || fail '未检测到空闲的音频会话。'
 temp="/data/local/tmp/haptideck-route-$$-$RANDOM.jar"
 cleanup() { adb shell rm -f "$temp" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 adb push route.jar "$temp" >/dev/null
 adb shell chmod 444 "$temp"
-echo '请在两分钟内连接手柄并允许系统声音。完整混音期间请保留此窗口。'
 echo '停止请在手机设置页关闭 HaptiDeck 总开关。'
 adb shell "CLASSPATH=$temp app_process /system/bin Route once"
