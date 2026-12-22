@@ -24,10 +24,10 @@ struct SwitchPacket {
 }
 
 // Both generations expressed in the same frame: right edge up = positive,
-// buttons up = positive face. Rotation about the face normal is a sweep.
+// buttons up = positive face. Ignore yaw when estimating the tilt from gravity.
 struct JoyPose {
     let time:Double, lateral:Double, face:Double
-    let gravity:Double, sweep:Double
+    let gravity:Double, turning:Bool
     init(_ v:[UInt8],at i:Int,side:SwitchSide,ble:Bool,now:Double) {
         func g(_ k:Int)->Double {Double(Int16(bitPattern:UInt16(v[k]) | UInt16(v[k+1])<<8))/4096}
         let x=g(i),y=g(i+2),z=g(i+4)
@@ -37,19 +37,16 @@ struct JoyPose {
         let sign:Double=side == .right ? -1:1
         lateral=ble ? x : -sign*y
         face=ble ? z : sign*z
-        // A strong horizontal swing can peak after the initial impact or
-        // between two drum onsets. Use gyro dominance, not transient gravity.
         let pitch=g(i+6),roll=g(i+8),yaw=g(i+10)
         let speed=yaw*4096*0.061
-        sweep=abs(speed)>310 && abs(yaw)>hypot(pitch,roll)*1.1 ? speed:0
+        turning=abs(speed)>310 && abs(yaw)>hypot(pitch,roll)*1.1
     }
     var stable:Bool {(0.67...1.36).contains(gravity) && hypot(lateral,face)>0.54}
 }
 enum JoyStroke {
-    case drum,roll,sweep
-    static func classify(rate:Double,roll:Double,yaw:Double)->JoyStroke {
-        if abs(roll)>rate*0.73 {return .roll}
-        return abs(yaw)>max(310,rate*0.78) ? .sweep:.drum
+    case drum,roll
+    static func classify(rate:Double,roll:Double)->JoyStroke {
+        abs(roll)>rate*0.73 ? .roll:.drum
     }
 }
 struct JoyHit {
@@ -78,7 +75,7 @@ private struct JoyWrist {
             if rate>175 {strong+=1}
             if rate>peak {
                 peak=rate
-                stroke=JoyStroke.classify(rate:rate,roll:x*0.06103,yaw:z*0.06103)
+                stroke=JoyStroke.classify(rate:rate,roll:x*0.06103)
             }
         }
         if peak<74 {
@@ -355,50 +352,44 @@ final class NintendoRadio {
 
 // One state machine per pair. The drum path stays available for single
 // controllers, vertical strokes and simultaneous hits.
-enum DuetCue:Equatable {
-    case ready,wide,close,receive(left:Bool),reverse
-}
-struct JoyDuet {
-    private(set) var cue=DuetCue.ready
-    private(set) var timeLeft:Double=0
-    private var closedAt = -1.0, candidate:Double?
-    private var doubleTap=false
-    private(set) var active=false, spread:Float=0, event:Int32=0
-    private(set) var opens=0,sends=0,catches=0
-    private(set) var label=""
+enum FieldCue:Equatable {case ready,wide,close}
+struct JoyField {
+    private(set) var cue=FieldCue.ready
+    private(set) var active=false, spread:Float=0, opens=0
     private var last = -1.0, valid = -1.0, target=0.0, opened=false
-    private var origin:Int32=0, sent=0.0, flight=0.0, returned=0.0
-    // 430 ms separates a deliberate backhand from the initial recoil.
-    private var launchYaw=0.0, quietUntil = -1.0
-    private var pulseAt = -1.0, pulseSide:Int32=0
+    private var pulseAt = -1.0, candidate:Double?
+    // Measure the descent through the usable range. Time spent holding
+    // the field wide does not count towards the return.
+    private var high=0.0, highAt=0.0, speed=0.0
+    private(set) var landing:Float = -1
+    private(set) var lastSpeed:Float=0
+    private(set) var closes=0
 
     private func pulse(_ now:Double,_ intensity:Double,_ grip:inout Grip) {
         guard intensity>0,now>=pulseAt else{return}
         var t=now-pulseAt
-        // Short quiet gaps make the hand-off perceptible over heavy bass.
-        let landing=pulseSide==0 && !opened
-        let duration=landing ? 0.155:0.091
-        if doubleTap && t>=0.138 {t-=0.138}
-        let peak=Float(intensity)
+        // Open with two ticks and land on one deep pulse.
+        let landing = !opened
+        let duration=landing ? 0.24-0.115*Double(lastSpeed):0.091
+        if opened && t>=0.138 {t-=0.138}
+        let peak=Float(intensity)*(landing ? 0.32+0.68*lastSpeed:1)
         if t>=duration {
             if t<duration+0.043 {grip.left*=0.12;grip.right*=0.12}
             return
         }
         let power=peak*Float(min(1,(duration-t)/(duration*0.56)))
-        grip.left=pulseSide>0 ? grip.left*0.07:power
-        grip.right=pulseSide<0 ? grip.right*0.07:power
+        grip.left=power;grip.right=power
         grip.impact=power;grip.attack=power
         grip.weight=landing ? power:power*0.38
-        grip.accent=landing ? power*0.25:power
+        grip.accent=landing ? power*(0.12+0.41*lastSpeed):power
         grip.pitch=landing ? 48:105
     }
-    mutating func update(_ input:PadInput,_ play:PlayOptions,_ now:Double,_ tempo:Int?,
+    mutating func update(_ input:PadInput,_ play:PlayOptions,_ now:Double,
                          _ grip:inout Grip,_ intensity:Double)->[JoyHit] {
-        event=0;label="";cue = .ready;timeLeft=0
+        cue = .ready;landing = -1
         guard play.dj,play.motion,play.volume>0,input.live,input.observed==0,
               let l=input.joyL,let r=input.joyR,l.gravity>0,r.gravity>0,now-min(l.time,r.time)<0.18 else {
-            candidate=nil;closedAt = -1;doubleTap=false
-            active=false;origin=0;spread=0;opened=false;target=0;pulseAt = -1;valid = -1;quietUntil = -1
+            high=0;speed=0;candidate=nil;active=false;spread=0;opened=false;target=0;pulseAt = -1;valid = -1
             return input.joyHits
         }
         active=true
@@ -412,82 +403,41 @@ struct JoyDuet {
                 return atan2(sign*p.lateral,p.face)
             }
             let tilt=min(angle(l,1),angle(r,-1))
+            let previousTarget=target
             let requested=max(0,min(1,(tilt-0.31)/0.43))
             // A single acceleration spike during a sideways flick is not a roll.
-            if requested==0 || origin != 0 || l.sweep != 0 || r.sweep != 0 {
+            if requested==0 || l.turning || r.turning {
                 candidate=nil;target=0
             } else {
                 if candidate==nil {candidate=now}
                 if opened || now-(candidate ?? now)>=0.065 {target=requested}
             }
             valid=now
-        } else if now-valid>0.12 {target=0;candidate=nil}
-        spread+=Float(dt/(0.052+dt))*(Float(target)-spread)
+            if !opened || target>=high-0.055 {
+                high=max(target,Double(spread));highAt=now;speed=0
+            } else if high>0.25 && (target>0 || previousTarget>0) {
+                let rate=(high-target)/max(0.04,now-highAt)
+                // A full return in ~0.22 s hits hard; ~0.85 s leaves a tail.
+                let a=min(1,max(0,(rate-1.15)/3.4))
+                speed=a*a*(3-2*a)
+            }
+        } else if now-valid>0.12 {target=0;candidate=nil;speed=0}
+        let spring=target<Double(spread) ? 0.085-0.071*speed:0.052
+        spread+=Float(dt/(spring+dt))*(Float(target)-spread)
         if spread<0.002 {spread=0}
         if !opened && spread>0.32 {
-            opened=true;opens+=1;pulseSide=0;pulseAt=now;doubleTap=true
+            opened=true;opens+=1;pulseAt=now
         } else if opened && spread<0.055 {
-            opened=false;pulseSide=0;pulseAt=now;doubleTap=false;closedAt=now
+            opened=false
+            if now-valid<0.10 && !l.turning && !r.turning {
+                landing=Float(speed);lastSpeed=landing;closes+=1;pulseAt=now
+            } else {pulseAt = -1}
+            high=0;speed=0
         }
-        defer {
-            if origin != 0 {
-                if returned>=sent {cue = .reverse}
-                else {
-                    cue = .receive(left:origin>0)
-                    timeLeft=max(0,1-(now-sent)/1.16)
-                }
-            } else if spread>0.055 {cue = .wide}
-            else if now-closedAt<0.52 {cue = .close}
-            pulse(now,intensity,&grip)
-        }
-        if origin != 0 {
-            if returned>=sent {
-                let t=now-returned
-                if t<max(0.5,flight*2) {
-                    label=origin<0 ? "← 倒放":"倒放 →"
-                    if t>=flight {pulseSide=origin;pulseAt=returned+flight;doubleTap=false}
-                } else {origin=0}
-            } else if now-sent>1.16 {
-                origin=0
-            } else {
-                if now-sent>=flight {pulseSide = -origin;pulseAt=sent+flight;doubleTap=true}
-                label=origin<0 ? "右手接拍":"左手接拍"
-            }
-        }
-        if spread>0.055 && origin==0 {label="声场 \(Int((spread*100).rounded()))%"}
-        let hits=input.joyHits.filter{$0.time>=now-0.09}
-        let together=hits.count>1 && hits.first?.side != hits.last?.side
-        let horizontal=hits.first{$0.stroke == .sweep}
-        // A peak must settle before it can start another pass. The other
-        // hand can catch immediately on the haptic cue.
-        let peak:Int32=l.sweep != 0 ? -1:r.sweep != 0 ? 1:0
-        let side:Int32=peak != 0 ? peak:horizontal.map{$0.side == .left ? -1:1} ?? 0
-        let yaw=side<0 ? l.sweep:r.sweep
-        let ready=now>=quietUntil
-        if side != 0 {quietUntil=now+0.19}
-        if !together && (l.sweep==0 || r.sweep==0) {
-            if origin != 0 && returned<sent && now-sent>=flight {
-                let other=hits.contains{($0.side == .left ? -1:1) == -origin && $0.stroke != .roll}
-                let backhand=side==origin && ready && now-sent>=0.43 && abs(yaw)>310 && yaw*launchYaw<0
-                if (side == -origin && ready) || other || backhand {
-                    event = -2*origin;returned=now;catches+=1
-                    pulseSide = -origin;pulseAt=now;doubleTap=false
-                    label=origin<0 ? "← 倒放":"倒放 →"
-                }
-            } else if origin==0 && ready && side != 0 && !opened && target<0.25 {
-                origin=side;launchYaw=yaw;sent=now;returned = -1;event=side;sends+=1
-                flight=30.0/Double(min(200,max(75,tempo ?? 140)))
-                pulseSide=side;pulseAt=now;doubleTap=false
-                label=side<0 ? "右手接拍":"左手接拍"
-            }
-        }
-        if event != 0 || (origin != 0 && returned<sent && !together) {return []}
-        return hits.filter { hit in
-            if hit.stroke == .roll {return false}
-            if together {return true}
-            let pose=hit.side == .left ? l:r
-            return hit.stroke != .sweep && pose.sweep==0
-        }
+        if spread>0.055 {cue = .wide}
+        else if !opened && now-pulseAt<0.52 {cue = .close}
+        pulse(now,intensity,&grip)
+        return input.joyHits.filter{$0.stroke != .roll}
     }
 }
 
@@ -495,8 +445,8 @@ struct JoyDuet {
 // Keep synthetic cuts separate from the physical button history.
 final class JoyDrums {
     private let kit=PlayEngine()
-    private(set) var duet=JoyDuet()
-    var display:String {duet.label.isEmpty ? label:duet.label}
+    private(set) var field=JoyField()
+    var display:String {field.cue == .wide ? "声场 \(Int((field.spread*100).rounded()))%":label}
     private var previous:JoyHit?
     private var leftPulse:JoyHit?,rightPulse:JoyHit?
     private var leftBass=true,rightBass=false
@@ -511,8 +461,7 @@ final class JoyDrums {
         let music=grip
         if now>=until || !input.events.isEmpty {label=""}
         if !play.dj || input.observed != 0 {chain=0}
-        let hits=duet.update(input,play,now,bpm,&grip,intensity)
-        if duet.event != 0 {chain=0;previous=nil;label=""}
+        let hits=field.update(input,play,now,&grip,intensity)
         for hit in hits where now-hit.time<=0.09 {
             let left=hit.side == .left
             let change=previous.map{$0.side != hit.side} ?? false

@@ -530,42 +530,27 @@ struct Panel:View {
     }
     // The same line teaches the gestures and shows the next action.
     // Fixed height keeps the switches still during a performance.
-    private var duetGuide:some View {
+    private var fieldGuide:some View {
         HStack(spacing:7) {
             if !model.options.play.motion || !model.options.play.dj || model.options.play.volume<=0 {
                 Image(systemName:"waveform").foregroundStyle(ice)
-                Text(ui(model.options.play.volume<=0 ? "调高演奏音量" : "开启 DJ 和体感，试试双手接拍"))
+                Text(ui(model.options.play.volume<=0 ? "调高演奏音量" : "开启 DJ 和体感，试试开合声场"))
             } else {
-                switch m.duetCue {
+                switch m.fieldCue {
                 case .ready:
                     Image(systemName:"arrow.left.and.right").foregroundStyle(ice)
                     Text(ui("双腕外翻")).foregroundStyle(.white)
-                    Text(ui("开声场")).foregroundStyle(ice)
-                    Spacer(minLength:0)
-                    Image(systemName:"arrow.right.arrow.left").foregroundStyle(lilac)
-                    Text(ui("单手横甩")).foregroundStyle(.white)
-                    Text(ui("传拍")).foregroundStyle(lilac)
+                    Text(ui("展开声场")).foregroundStyle(ice)
                 case .wide:
                     Image(systemName:"arrow.down.right.and.arrow.up.left").foregroundStyle(ice)
-                    Text(ui("回正恢复低音")).foregroundStyle(ice)
+                    Text(ui("慢收留回声，快收落重拍")).foregroundStyle(ice)
                     GeometryReader { geo in
                         Capsule().fill(ice.opacity(0.18))
                             .overlay {Capsule().fill(ice).frame(width:geo.size.width*CGFloat(m.spread)/100)}
                     }.frame(height:4)
-                case .receive(let left):
-                    Image(systemName:left ? "arrow.left":"arrow.right").foregroundStyle(lilac)
-                    Text(ui(model.options.intensity>0 ? (left ? "左手震动后挥回":"右手震动后挥回")
-                                : (left ? "左手挥回":"右手挥回"))).foregroundStyle(lilac)
-                    GeometryReader { geo in
-                        Capsule().fill(lilac.opacity(0.18))
-                            .overlay(alignment:.leading){Capsule().fill(lilac).frame(width:geo.size.width*CGFloat(m.catchWindow))}
-                    }.frame(height:4)
-                case .reverse:
-                    Image(systemName:"backward.fill").foregroundStyle(lilac)
-                    Text(ui("接住了")).foregroundStyle(lilac)
                 case .close:
                     Image(systemName:"waveform").foregroundStyle(ice)
-                    Text(ui("低音回归")).foregroundStyle(ice)
+                    Text(ui(m.returnSpeed>68 ? "快收 · 重拍":m.returnSpeed<32 ? "缓收 · 回声":"低音回归")).foregroundStyle(ice)
                 }
             }
         }.font(.system(size:11,weight:.medium,design:.rounded))
@@ -635,7 +620,7 @@ struct Panel:View {
                     }.frame(height:50)
                      .help(ui(cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:ui("右侧相位 %+.2f"),$0)} ?? ""))
                     if model.pad.isJoy && m.leftReady && m.rightReady && !m.mixOffline {
-                        duetGuide
+                        fieldGuide
                     }
                 }
             }
@@ -686,7 +671,7 @@ struct Panel:View {
                     effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。",compact:model.pad.isJoy)
                     if model.pad.isJoy {
                         Spacer(minLength:16)
-                        effect("体感",$model.options.play.motion,"下挥击鼓，双手齐挥合击。\n开启 DJ 后，双腕外翻展开声场，回正收拢。\n单手横甩传拍，另一手震动时甩回倒放。",compact:true)
+                        effect("体感",$model.options.play.motion,"下挥击鼓，双手齐挥合击。\n开启 DJ 后，双腕外翻展开声场，回正收拢。",compact:true)
                     }
                 }
             }
@@ -1072,7 +1057,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime
                 let m=self.model.meter
-                let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) imu=\(m.imuL),\(m.imuR) drums=\(m.hitsL),\(m.hitsR) opens=\(m.opens) sends=\(m.sends) catches=\(m.catches) spread=\(m.spread) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
+                let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) imu=\(m.imuL),\(m.imuR) drums=\(m.hitsL),\(m.hitsR) opens=\(m.opens) closes=\(m.closes) returnSpeed=\(m.returnSpeed) spread=\(m.spread) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
                 try? line.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("undertone-state.txt"),atomically:true,encoding:.utf8)
             }
         }

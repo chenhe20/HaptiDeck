@@ -18,7 +18,7 @@
 
 | 平台 | 系统播放时 | 手柄交互 | 安装 |
 | --- | --- | --- | --- |
-| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。两代 Switch Pro 与 Joy-Con 支持震动和 DJ，Joy-Con 支持体感鼓、开合声场与左右接拍 | 解压后打开 HaptiDeck.app，点击菜单栏的双波形图标，允许系统音频录制。仅本地签名，未公证 |
+| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。两代 Switch Pro 与 Joy-Con 支持震动和 DJ，Joy-Con 支持体感鼓和开合声场 | 解压后打开 HaptiDeck.app，点击菜单栏的双波形图标，允许系统音频录制。仅本地签名，未公证 |
 | Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，二代通过 WinRT 蓝牙直连，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 HaptiDeck.exe。关窗后在托盘右键暂停或退出。未签名 |
 | Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统手柄震动、二代 Nintendo 蓝牙直连、实验性 DualSense / Switch Pro USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
 

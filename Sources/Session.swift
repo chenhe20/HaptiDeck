@@ -24,8 +24,8 @@ struct Meter {
     var history=PlayHistory()
     var status = "等待连接"
     var imuL=0,imuR=0,hitsL=0,hitsR=0
-    var duetCue=DuetCue.ready,catchWindow=0.0
-    var opens=0,sends=0,catches=0,spread=0
+    var fieldCue=FieldCue.ready
+    var opens=0,closes=0,spread=0,returnSpeed=0
     var practice=false, performance="",gesture=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
     var remixing=false,reports=0,connections=0,writes=0,writeErrors=0
@@ -204,9 +204,9 @@ final class Session {
     private var connected:Bool { pad == .sony ? sony.connected : pad.originalSwitch ? nintendo.connected : pad == .joy2 ? joy2.connected : pro.connected }
     private func report(){
         var m=Meter()
-        if let d=drums?.duet {
-            m.duetCue=d.cue;m.catchWindow=d.timeLeft
-            m.opens=d.opens;m.sends=d.sends;m.catches=d.catches;m.spread=Int((d.spread*100).rounded())
+        if let field=drums?.field {
+            m.fieldCue=field.cue;m.opens=field.opens;m.closes=field.closes
+            m.returnSpeed=Int(field.lastSpeed*100);m.spread=Int((field.spread*100).rounded())
         }
         m.hitsL=drums?.hitsL ?? 0;m.hitsR=drums?.hitsR ?? 0
         m.practice=practice;m.performance=sony.performance
@@ -356,8 +356,7 @@ final class Session {
                         utRemixVoice(mix,result.notes,Int32(result.notes.count))
                     }
                 }
-                let d=drums?.duet
-                utJoyDuet(mix,d?.active==true ? 1:0,d?.spread ?? 0,d?.event ?? 0)
+                utJoyField(mix,drums?.field.spread ?? 0,drums?.field.landing ?? -1,drums?.field.active==true ? 1:0)
                 control.control(mix,options.play,drums?.bpm)
             }
         }

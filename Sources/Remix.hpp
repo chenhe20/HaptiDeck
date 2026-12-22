@@ -19,14 +19,9 @@ struct UTRemix {
     int missed=0,remaining[19]={},age[19]={};
     float bass[2]={},filter[2]={},filter2[2]={};
     std::atomic<float> scratch{0},reverb{0},echoSend{0},wetMeter{0},cutoff{0};
-    std::atomic<int> passEdge{0};
-    std::atomic<float> widthTarget{-1};
-    float width=0,ping=0,fieldLow[2]={},passTail[2]={},seam[2]={},splice=0;
-    // Capture the beat length at launch to keep the repeats in time.
-    // Positions into the preallocated three-second history. A half beat lasts
-    // at most 400 ms. The catch window plus a one-beat return fits in 3 s.
-    int clipStart=0,clipFrames=0,clipAge=0,playhead=0,origin=0;
-    bool returning=false;
+    std::atomic<float> widthTarget{-1},landEdge{-1};
+    float returnSpeed=0,returnAge=2,kickPhase=0,kickGain=0;
+    float width=0,ping=0,fieldLow[2]={};
     float drag=0,platter=0,offset=0,roomMix=0;
     // Four decorrelated delay lines, orthogonal feedback, damped highs.
     struct Line {
@@ -43,7 +38,7 @@ struct UTRemix {
     float loopMix=0,loopPos=0;
     int loopSize=0,loopStart=0,pattern=0;
     int echoSide=1;
-    explicit UTRemix(float rate):sr(rate),window(rate*.052f),slew(1-std::exp(-1/(rate*.004f))),history(int(rate*3)){
+    explicit UTRemix(float rate):sr(rate),window(rate*.052f),slew(1-std::exp(-1/(rate*.004f))),history(int(rate*2)){
         int j=0;
         for(float seconds:{.0297f,.0371f,.0411f,.0533f})lines[j++].data.resize(int(seconds*rate));
     }
@@ -76,20 +71,12 @@ struct UTRemix {
         float strength=live ? amount.load():0;
         float beat=sr*60/tempo.load();
         float field=widthTarget.load();
-        int event=passEdge.exchange(0);
-        if(clipFrames && playhead<2*clipFrames && (event || !live || strength<=0 || field<0)){
-            // A catch can interrupt a repeat between zero crossings.
-            seam[0]=passTail[0];seam[1]=passTail[1];splice=1;
-        }
+        float edge=landEdge.exchange(-1);
         if(!live || strength<=0 || field<0){
-            clipFrames=0;origin=0;field=0;
-        }else if(event==1 || event==-1){
-            origin=event;
-            clipFrames=std::min(int(beat*.5f),int(std::min<uint64_t>(frames.load(),history.size())));
-            clipStart=(cursor+int(history.size())-clipFrames)%int(history.size());
-            clipAge=playhead=0;returning=false;
-        }else if(origin && event==-2*origin && !returning && clipAge<=int(sr*1.17f)){
-            playhead=0;returning=true;
+            field=0;returnAge=2;
+        }else if(edge>=0){
+            returnAge=0;returnSpeed=edge;kickPhase=0;
+            kickGain=std::min(.31f,level*.40f)*edge*edge;
         }
         for(int i=0;i<19;i++){
             if(taps&(1u<<i)){
@@ -135,9 +122,8 @@ struct UTRemix {
         cutoff=(sweep==0 || mix==0) ? 0:(sweep>0 ? hz:-hz);
         if(std::abs(touch)>.018f && drag<.001f)offset=sr*.14f;
         uint64_t nonzero=0,modified=0;
-        float passPeak=0;
         const float lift=1-std::exp(-float(tau)*630/sr);
-        if(width<.001f)ping=beat*.5f;
+        if(width<.001f && returnAge>=1)ping=beat*.5f;
         for(int i=0;i<n;i++){
             float speed=desired;
             if(on(0))speed=1-2.6f*std::sin(float(tau)*age[0]/(sr*.25f));
@@ -153,7 +139,8 @@ struct UTRemix {
             }
             dub+=slew*(std::abs(echo)*mix-dub);
             loopMix+=slew*((key ? mix:0)-loopMix);
-            roomMix+=slew*(space*mix-roomMix)*(space>0 ? .32f:.035f);
+            float release=returnAge<.25f ? .035f+.44f*returnSpeed:.035f;
+            roomMix+=slew*(space*mix-roomMix)*(space>0 ? .32f:release);
             drag+=slew*((std::abs(touch)>.018f ? mix:0)-drag)*(touch!=0 ? 1:.26f);
             platter+=slew*(touch*3.5f-platter);
             if(drag>.00001f)offset=clamp(offset+1-platter,2.f,sr*1.85f);
@@ -171,33 +158,24 @@ struct UTRemix {
             nonzero+=amp>.00001f;
             level=std::max(amp,level*(1-2/sr));
             float sound=drum*clamp(.24f+level*1.65f,.24f,1.35f);
-            width+=slew*.23f*(field*mix-width);
-            float transfer=0,pan=0,clip[2]={};
-            if(clipFrames>1 && playhead<2*clipFrames){
-                // First half beat crosses the stereo field. Two short cuts
-                // answer at the destination, audible even after mono downmix.
-                bool repeat=playhead>=clipFrames;
-                int size=repeat ? clipFrames/2:clipFrames;
-                int at=repeat ? (playhead-clipFrames)%size:playhead;
-                int offset=repeat ? clipFrames-size+at:at;
-                int pos=returning ? clipFrames-1-offset:offset;
-                const auto &sample=history[(clipStart+pos)%int(history.size())];
-                float u=float(pos)/clipFrames;
-                pan=repeat ? (returning ? origin:-origin)*.81f:origin*(1-2*u*u*(3-2*u));
-                float edge=std::min(1.f,std::min(playhead,2*clipFrames-1-playhead)/(sr*.008f));
-                transfer=mix*edge;
-                float gate=std::min(1.f,std::min(at,size-1-at)/(sr*.006f));
-                if(repeat)gate*=clamp((.79f*size-at)/(sr*.012f),0.f,1.f);
-                for(int c=0;c<2;c++){
-                    float gain=std::sqrt(.5f*(1+(c ? pan:-pan)));
-                    clip[c]=gate*gain*(.72f*sample.ch[c]+.28f*sample.ch[1-c]);
+            // A gentle close leaves tempo-synced reflections. A snap cuts
+            // the send and lands a single short descending bass transient.
+            float trail=0,kick=0;
+            if(returnAge<1){
+                float a=returnAge;
+                float fade=std::max(0.f,1-1.25f*a);
+                float rise=std::min(1.f,a/.018f);
+                trail=rise*fade*fade*(1-returnSpeed)*mix*std::max(0.f,1-2*width);
+                if(a<.15f && kickGain>0){
+                    float env=1-a/.15f;
+                    kickPhase+=float(tau)*(48+84*env*env*env*env)/sr;
+                    kick=std::sin(kickPhase)*kickGain*std::min(1.f,a/.004f)*env*env*mix;
                 }
-                ++playhead;
-                passPeak=std::max(passPeak,transfer);
+                returnAge+=1/sr;
+                if(width>.3f)returnAge=2;
             }
-            if(clipFrames && ++clipAge>int(sr*1.98f))clipFrames=0;
-            splice=std::max(0.f,splice-1/(sr*.004f));
-            bool neutral=wet+side+loopMix+dub+drag+roomMix+width+transfer+splice+(1-duck)<.0001f && sound==0;
+            width+=slew*.23f*(field*mix-width);
+            bool neutral=wet+side+loopMix+dub+drag+roomMix+width+trail+std::abs(kick)+(1-duck)<.0001f && sound==0;
             float delta=0;
             float room[2]={};
             float a=lines[0].value(damping),b=lines[1].value(damping),d=lines[2].value(damping),e=lines[3].value(damping);
@@ -245,11 +223,12 @@ struct UTRemix {
                     h+=dub*(tap-.34f*h);
                 }
                 if(drag>.00001f)h+=drag*(read(offset,c)-h);
-                float v=bass[c]*(1-.97f*width)+duck*h+sound;
+                if(trail>.00001f){
+                    float echoes=.57f*read(ping,1-c)+.32f*read(2*ping,c);
+                    h+=trail*(echoes-.28f*h);
+                }
+                float v=bass[c]*(1-.97f*width)+duck*h+sound+kick;
                 if(roomMix>.00001f)v=v*(1-.3f*roomMix)+.39f*room[c]*std::min(1.f,roomMix*6)*(1-.64f*width);
-                float change=transfer*(1.44f*clip[c]+.31f*bass[c]-.94f*v);
-                passTail[c]=change+(seam[c]-change)*splice;
-                v+=passTail[c];
                 filter[c]+=cut*(v-filter[c]);
                 filter2[c]+=cut*(filter[c]-filter2[c]);
                 float filtered=hp*(v-filter[c])+(1-hp)*filter2[c];
@@ -265,7 +244,7 @@ struct UTRemix {
             }
             for(int b:{0,1,13,17})age[b]=on(b)?std::min(int(sr*3600),age[b]+1):0;
         }
-        wetMeter=clamp(std::max({drag,roomMix,wet,side,loopMix,dub,width,passPeak}),0.f,1.f);
+        wetMeter=clamp(std::max({drag,roomMix,wet,side,loopMix,dub,width}),0.f,1.f);
         frames.fetch_add(n,std::memory_order_relaxed);
         changed.fetch_add(modified,std::memory_order_relaxed);
         signal.fetch_add(nonzero,std::memory_order_relaxed);
@@ -286,9 +265,9 @@ void utRemixControl(UTRemix *m,uint32_t taps,uint32_t held,float lx,float ly,flo
 void utDeck(UTRemix *m,float scratch,float room,float echo){
     m->scratch=clamp(scratch,-1.f,1.f);m->reverb=clamp(room,0.f,1.f);m->echoSend=clamp(echo,0.f,1.f);
 }
-void utJoyDuet(UTRemix *m,int active,float spread,int hand){
+void utJoyField(UTRemix *m,float spread,float landing,int active){
     m->widthTarget=active ? clamp(spread,0.f,1.f):-1.f;
-    if(!active || hand)m->passEdge.store(active ? hand:0);
+    if(!active || landing>=0)m->landEdge.store(active ? clamp(landing,0.f,1.f):-1.f);
 }
 float utRemixWet(UTRemix *m){return m->wetMeter.load();}
 float utRemixCutoff(UTRemix *m){return m->cutoff.load();}

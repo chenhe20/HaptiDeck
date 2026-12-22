@@ -308,13 +308,14 @@ final class Model: ObservableObject {
         model.pad = .joy2;model.meter.leftReady=true;model.meter.rightReady=true
         model.options=Options.initial(for:.joy2)
         model.meter.status="Joy-Con 2 L + R"
-        let idle=shot("Duet-ready")
-        model.meter.duetCue = .receive(left:false);model.meter.catchWindow=0.63
-        model.meter.gesture="右手接拍"
-        let catchFrame=shot("Duet-catch")
-        model.meter.duetCue = .wide;model.meter.spread=83;model.meter.gesture="声场 83%"
-        let wide=shot("Duet-wide")
-        precondition(idle.pixelsHigh==catchFrame.pixelsHigh && idle.pixelsHigh==wide.pixelsHigh)
+        let idle=shot("Field-ready")
+        model.meter.fieldCue = .wide;model.meter.spread=83;model.meter.gesture="声场 83%"
+        let wide=shot("Field-wide")
+        model.meter.fieldCue = .close;model.meter.returnSpeed=92;model.meter.gesture=""
+        let fast=shot("Field-fast")
+        model.meter.returnSpeed=4
+        let slow=shot("Field-slow")
+        precondition([fast,slow,wide].allSatisfy{$0.pixelsHigh==idle.pixelsHigh})
         model.pad = .sony;model.options=savedOptions;model.meter=savedMeter
         var history=PlayHistory()
         for i in [0,3,8,1,2,9] {

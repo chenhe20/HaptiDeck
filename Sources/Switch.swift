@@ -62,7 +62,7 @@ struct Joy2Input {
             let x=gyro(54),y=gyro(56),z=gyro(58)
             let rate=sqrt(x*x+y*y+z*z)
             if let power=strike.read(rate:rate,gravity:sample.gravity,now:now) {
-                let stroke=JoyStroke.classify(rate:rate,roll:y,yaw:z)
+                let stroke=JoyStroke.classify(rate:rate,roll:y)
                 pending=JoyHit(side:side,power:power,time:now,stroke:stroke)
             }
         }
