@@ -1,0 +1,17 @@
+.build/
+Undertone.app/
+*.zip
+.DS_Store
+Releases/
+Results/
+.gradle/
+.kotlin/
+.idea/
+.cxx/
+build/
+local.properties
+*.keystore
+*.jks
+*.blend1
+*.log
+__pycache__/

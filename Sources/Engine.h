@@ -1,0 +1,45 @@
+#pragma once
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct UTRemix UTRemix;
+UTRemix *utRemixCreate(double rate);
+void utRemixDestroy(UTRemix *);
+void utRemixControl(UTRemix *, uint32_t taps, uint32_t held, float lx, float ly, float rx, float ry,
+                    float left, float right, float amount, float bpm);
+void utDeck(UTRemix *,float scratch,float room,float echo);
+float utRemixWet(UTRemix *);
+float utRemixCutoff(UTRemix *);
+void utRemixVoice(UTRemix *, const float *samples, int count);
+void utRemixProcess(UTRemix *, const float *src, float *dst, int frames);
+uint64_t utRemixFrames(UTRemix *);
+uint64_t utRemixChanged(UTRemix *);
+uint64_t utRemixSignal(UTRemix *);
+typedef struct UTBus UTBus;
+typedef struct {
+    float bass, attack, treble, pan, pitch, glide;
+    float room[5];
+} UTFeatures;
+typedef struct { float left, right, impact, weight, accent, input; UTFeatures music; } UTFrame;
+typedef struct {float hi,lo,l,r,ll,rr,lr;} UTPoint;
+void utTrace(UTBus *,const float *l,const float *r,int stride,int frames);
+int utTraceRead(UTBus *,UTPoint *dst,int size);
+void utSpace(UTBus *bus, float width, float glide, int speaker);
+typedef struct UTCodec UTCodec;
+UTCodec *utCodecCreate(void);
+void utCodecDestroy(UTCodec *codec);
+int utEncode(UTCodec *codec,const UTFrame *frames,float level,uint8_t *output);
+int utDecodeTest(const uint8_t *encoded,float *decoded);
+UTBus *utCreate(double sampleRate);
+void utDestroy(UTBus *bus);
+void utParams(UTBus *bus, float level, float hit, float bass);
+void utArticulation(UTBus *bus, float crisp, float density);
+void utAnalyze(UTBus *bus, const float *l, const float *r, int stride, int count);
+int utReadLive(UTBus *bus, UTFrame *dst, int n, int wait);
+int utRead(UTBus *bus, UTFrame *dst, int n, int wait);
+void utFlush(UTBus *bus);
+void utChecksum(uint8_t *report, int length);
+#ifdef __cplusplus
+}
+#endif
