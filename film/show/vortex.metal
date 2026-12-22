@@ -124,7 +124,9 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float3 hue=lamp/max(.02,power);
 
     float lift=smoothstep(35.f,62.f,f);
-    bool loopSection=extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
+    bool alternate=extended && s[125]>.5;
+    float2 bend=alternate ? float2(s[123],-s[124]):float2(0);
+    bool loopSection=alternate ? (f>=478 && f<545):extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
     float tick=fract(beat),sub=fract(4*(beat-(edit ? 21.3222:0.)));
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
@@ -150,8 +152,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         if(portrait && !dual && !joy){
             float detail=smoothstep(481.f,503.f,f)*(1.-smoothstep(534.f,545.f,f));
             if(extended && f>=758)detail=.85*smoothstep(758.f,774.f,f)*(1.-smoothstep(840.f,862.f,f));
-            zoom+=.24*detail;
-            center+=float2(-234,121)*detail;
+            zoom+=(alternate ? .122:.24)*detail;
+            center+=(alternate && f>=758 ? float2(61,74):float2(alternate ? -70:-234,121))*detail;
         }
         zoom+=.046*finale;
     }
@@ -174,10 +176,12 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     z.x+=.076*sin(z.y*3+phase*.4)+.31*scratch-.16*side+.24*room*z.y;
     z.y+=.21*pitch+.29*jump+.09*kick*sin(z.x*3+phase);
     z*=float2(1-.125*kick+.11*room,1-.105*kick-.13*pitch);
+    z-=bend*float2(.54,.41);
     float rho=length(z);
     float angle=atan2(z.y,z.x);
     float k=phase+.32*sin(phase*.6)+s[98]+.43*kick+scratch*.58;
     if(edit)k+=1.49*macro*scratch+.16*push;
+    k+=bend.x*2.4-bend.y*1.8;
     float spin=angle-1.62*log(.27+rho)-k;
     float flare=sin(3*spin+.53*rho);
     float twist=(3.1+2.2*pull+shock*.48+2.9*room-1.8*pitch)*log(.28+rho);
@@ -203,6 +207,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     // keeping the phase, bass envelopes and low-pass response uninterrupted.
     float3 split=mix(float3(.08,.78,1),float3(1,.10,.52),smoothstep(-490.f,490.f,q.x+side*128));
     float3 pro=mix(float3(.51,.22,1),float3(.04,.74,1),.19+.76*pull+.14*sin(t+beat*.36));
+    pro=mix(pro,float3(1,.16,.56),saturate(-bend.x*1.66));
     float3 deck=mix(split,pro,smoothstep(743.f,780.f,f));
     tint=mix(tint,deck,smoothstep(455.f,474.f,f));
     if(edit){
@@ -361,7 +366,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         }
         // Markers follow actual animated cap and hinge world coordinates.
         if((dual || joy) && (pressed!=0 || pitch>.05)){
-            int slot=joy ? (pressed==16 ? 86:88):pressed==8 ? 86:pressed==4 ? 88:pressed==16384 ? 92:90;
+            int slot=joy ? ((pressed==16 || pressed==32) ? 86:88):pressed==8 ? 86:pressed==4 ? 88:pressed==16384 ? 92:90;
             float2 delta=local-float2(s[slot],s[slot+1]);
             float rr=length(delta);
             float radius=joy ? 50:slot==92 ? 103:slot==90 ? 49:66;
@@ -403,6 +408,23 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,tint,strength*max(trail,aa(r-47)));
             c=mix(c,float3(1),strength*max(arc(r,46,4),aa(r-18)));
             c=mix(c,purple,.7*strength*arc(r,68+43*abs(speed),3));
+        }
+        if(alternate && f>=758 && f<858){
+            // Cap centre comes from the evaluated Blender gimbal. The stroke
+            // and chevron follow the same analog axes as the audio engine.
+            float2 offset=local-float2(s[76],s[77]);
+            float travel=length(bend);
+            float amount=smoothstep(.015,.21,travel);
+            float2 dir=bend/max(.0001,travel);
+            float2 arrow=float2(dot(offset,float2(-dir.y,dir.x)),dot(offset,dir));
+            float r=length(offset);
+            float3 light=mix(float3(.22,.86,1.),float3(1,.26,.61),saturate(-dir.x));
+            c+=light*amount*(.44*glow(r-101,26)+.20*glow(r-140,67));
+            c=mix(c,light,arc(r,100,6)*amount);
+            float head=133+travel*71;
+            float stem=aa(rect(arrow-float2(0,.5*(head+111)),float2(5,.5*(head-111)),5));
+            float point=aa(abs(arrow.y-head+.84*abs(arrow.x))-6)*aa(abs(arrow.x)-32);
+            c=mix(c,mix(light,float3(1),.55),amount*max(stem,point));
         }
         if(loopSection){
             float2 target=float2(s[76],s[77]);

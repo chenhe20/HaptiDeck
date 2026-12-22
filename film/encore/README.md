@@ -28,3 +28,9 @@ python3 film/encore/verify.py
 保留 Encore 开头的播放器与体感鼓演示，后半段回到原版 20 秒音轨，完整保留最后五秒。在两个版本都用同一份输入音频和混音增益生成面板后，运行 `bash film/encore/chorus.sh .build/show`。参数指向原版的输出目录。脚本会检查拼接处的音频采样是否一致。
 
 横屏与竖屏分别写入 `.build/chorus/HaptiDeck-Chorus-4K.mp4` 和 `.build/chorus/HaptiDeck-Chorus-9x16.mp4`。
+
+## Variation · 20 秒
+
+在 Chorus 生成后执行 `bash film/encore/variation.sh`。原版保留在 `.build/chorus/`，新片写入 `.build/variation/HaptiDeck-Variation-9x16.mp4` 和 `.build/variation/HaptiDeck-Variation-4K.mp4`。
+
+R 键只循环一次。Joy-Con 方向键上、右依次升八度和五度。Switch Pro 再出场时左摇杆上推、回拉，随后右摇杆下压做低通。两段新演奏由应用混音器处理，Blender 和光场使用同一组摇杆坐标。第 14.6 秒起沿用 Chorus 音频母带。

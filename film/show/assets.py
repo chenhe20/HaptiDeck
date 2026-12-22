@@ -89,6 +89,9 @@ if encore:
     extended=os.environ.get('CHORUS')=='1'
     stops=(1120,1042,995) if extended else (840,711,758)
     wave[:,122]=extended
+    if extended:
+        wave[758:858,123:125]=cues[758:858,8:10]
+        wave[:,125]=np.any(wave[:,123:125])
     for kind,(name,a,b) in enumerate([('DualSense',0,stops[0]),('Joy-Con',284,stops[1]),('Switch-Pro',474,stops[2])]):
         active=np.flatnonzero(cues[a:b,0]==kind)
         def load(ext):return np.fromfile('../kine/'+name+'.'+ext,'<f4').reshape(b-a,-1)[active]

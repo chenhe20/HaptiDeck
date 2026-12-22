@@ -59,6 +59,7 @@ private var demoPage=0
             if short {key=UInt32(cue(1))}
             if change {pressLog=PlayHistory();edges=EdgeBuffer()}
             var raw=PadInput()
+            if short && pad == .classic {raw.lx=cue(8);raw.ly=cue(9)}
             raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room
             edges.read(key,0,raw.right,Double(f)/60)
             raw.events=edges.drain()
@@ -86,7 +87,7 @@ private var demoPage=0
                             voiceClock+=960
                         }
                         utDeck(mix,touch,room,0)
-                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,0,0,0,-filter,0,pitch,short && pad == .joy ? 0.27:amount,152)
+                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,raw.lx,raw.ly,0,-filter,0,pitch,short && pad == .joy ? 0.27:amount,152)
                         previous=key
                         let i=f*1600+chunk*400
                         let p=op.baseAddress!+i

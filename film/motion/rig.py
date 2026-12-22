@@ -12,6 +12,7 @@ if encore:
     if os.getenv('CHORUS')=='1':
         start,stop={'DualSense':(0,1120),'Joy-Con':(284,1042),'Switch-Pro':(474,995)}[K]
     cues=np.fromfile('.build/show/score.bin','<f4').reshape(-1,16)
+    alternate=np.any(cues[758:858,8:10])
 P=Path('.build/kine').resolve()
 s=B.context.scene
 s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
@@ -69,8 +70,8 @@ if K=='Joy-Con':
         if o.name.startswith('Player LED'):o.location.x*=1.018
     # Group printed caps and bevels so they move together when pressed.
     joyKeys=[]
-    for side,names in [(0,['Key -.001','Bevel.001','Arrow.001']),(1,['Key A','Bevel.004','A'])]:
-        actuator=empty('D-pad up' if side==0 else 'A travel')
+    for side,names in [(0,['Key -.001','Bevel.001','Arrow.001']),(1,['Key A','Bevel.004','A']),(0,['Key -','Bevel','Arrow'])]:
+        actuator=empty(['D-pad up','A travel','D-pad right'][len(joyKeys)])
         actuator.parent=hands[side]
         for name in names:O[name].parent=actuator
         joyKeys.append(actuator)
@@ -93,7 +94,8 @@ elif K=='DualSense':
 else:
     root=O['Pro Controller'];shoulder=O['R'];stick=O['Gimbal.001']
     home=shoulder.location.copy()
-    roots=[root,shoulder,stick]
+    bend=O['Gimbal']
+    roots=[root,shoulder,stick,bend]
     part('USB-C bezel',(0,1.835,-.048),(.428,.049,.178),'Chamfer',root,.024)
     part('USB-C port',(0,1.858,-.048),(.375,.018,.129),'Keyway',root,.009)
     part('USB-C tongue',(0,1.867,-.048),(.284,.014,.022),'Graphite keycaps',root,.005)
@@ -187,7 +189,7 @@ for f in range(start,stop):
             inward=max(-side*(q.rotation_euler.to_matrix()@Vector((x,y,z))).x
                        for x in (-.75,.75) for y in (-1.94,1.94) for z in (-.29,.29))
             q.location.x=side*max(abs(q.location.x),inward+.095)
-        for obj,bit in zip(joyKeys,(4,2)):obj.location.z=-.041*travel(bit)
+        for obj,bit in zip(joyKeys,(4,2,5)):obj.location.z=-.041*travel(bit)
     elif K=='DualSense':
         scratch=row[4];speed=row[5]
         # Two beats of amplified haptics. Alternate the points of impact,
@@ -234,13 +236,19 @@ for f in range(start,stop):
         root.location=(.054*sin(t*2.93),.09+.064*cos(t*2)+.132*shock-.07*hold,-.12+.38*sin(t*2)+.43*pull)
         shoulder.location=home+Vector((0,-.065*hold,-.016*hold))
         stick.rotation_euler.x=.56*pull
+        # Distinct gimbals: bend the note with the left, filter with the right.
+        x,y=cues[f,8:10] if encore and cues[f,0]==2 else (0,0)
+        bend.rotation_euler=(-.81*y,.81*x,0)
+        root.rotation_euler.z+=.079*x
+        root.rotation_euler.x-=.105*y
     for q in roots:
         for prop in ('rotation_euler','location'):q.keyframe_insert(data_path=prop,frame=f)
     B.context.view_layer.update()
     matrices.append(np.asarray([a.matrix_world for a in objs],dtype='<f4').transpose(0,2,1).copy())
     if K=='Joy-Con':
         points=[project(q,(0,-.81,.25)) for q in hands]
-        targets.append(project(joyKeys[0],(-.038,.192,.38))+project(joyKeys[1],(.328,.956,.38)))
+        cap=project(joyKeys[2],(.255,-.101,.38)) if key==32 else project(joyKeys[0],(-.038,.192,.38))
+        targets.append(cap+project(joyKeys[1],(.328,.956,.38)))
     elif K=='DualSense':
         points=[project(root,(side*2.14,-.026,-1.10)) for side in (-1,1)]
         points.extend(project(root,(i*.763,-.819,1.078)) for i in (-1,1))
@@ -248,7 +256,8 @@ for f in range(start,stop):
             (1.62,.06,1.695),(-.83,-1.08,0),(0,-.8,1.09)]],[]))
     else:
         points=[project(root,(side*2.19,-1.28,.22)) for side in (-1,1)]
-        points+=[project(shoulder,(0,.189,.118)),project(stick,(0,0,.347))]
+        focus=project(bend,(0,0,.347)) if encore and alternate and 758<=f<858 else project(shoulder,(0,.189,.118))
+        points+=[focus,project(stick,(0,0,.347))]
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))
 np.array(matrices,dtype='<f4').tofile(P/(K+'.pose'))
