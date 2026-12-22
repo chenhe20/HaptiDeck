@@ -3,7 +3,7 @@ import numpy as np, wave, os
 os.makedirs('.build/film',exist_ok=True)
 sr=48000; beat=20000; pi=np.pi
 rng=np.random.default_rng(955)
-def score(movie):
+def score(movie,live=False):
     bars=12 if movie else 8
     x=np.zeros((bars*4*beat,2))
     def put(at,w,pan=0):
@@ -26,7 +26,8 @@ def score(movie):
             t=time(dur*beat/sr);f=hz(root)*(1+up*.4*np.clip(t/t[-1]*3-2,0,1))
             p=2*pi*(np.cumsum(f)/sr+1.32*(1-np.exp(-83*t)))
             e=np.minimum(1,t*550)*np.minimum(1,(t[-1]-t)*32)
-            put(base+at,.61*e*np.tanh(1.75*np.sin(p)+.25*np.sin(2*p))*np.exp(-2.94*t))
+            side=([-0.94,0.93,-0.74][[0,1.75,2.75].index(at)] if bar%2 else [.92,-.9,.84][[0,2.5,3.25].index(at)]) if live and 1<=bar<4 else 0
+            put(base+at,.61*e*np.tanh(1.75*np.sin(p)+.25*np.sin(2*p))*np.exp(-2.94*t),side)
             put(base+at,.27*np.sin(2*pi*100*t)*np.exp(-52*t))
         for at in [2,3.75] if bar%2 else [2]:
             t=time(.18);snap=rng.normal(size=len(t));snap=np.diff(snap,prepend=0)
@@ -42,11 +43,12 @@ def score(movie):
             put(at-1,w,-.41);put(at-.94,w*.6,.47)
         # vinyl stutter, then a rising pitch contour and final sub impact
         i=23*beat
-        for j in range(6):x[i+j*5000:i+(j+1)*5000]=x[i-5000:i]*np.hanning(5000)[:,None]**.3
+        for j in range(0 if live else 6):x[i+j*5000:i+(j+1)*5000]=x[i-5000:i]*np.hanning(5000)[:,None]**.3
         t=time(1.39);put(42,.57*np.sin(2*pi*(44*t+2*(1-np.exp(-30*t))))*np.exp(-3*t))
         x[-sr:]*=np.linspace(1,0,sr)[:,None]
     y=np.tanh(x*1.62)*.86
     y[:480]*=np.linspace(0,1,480)[:,None];y[-480:]*=np.linspace(1,0,480)[:,None]
+    if live:return y
     with wave.open('.build/film/music.wav' if movie else 'media/Beat.wav','wb') as f:
         f.setparams((2,2,sr,0,'NONE',''));f.writeframes((y*32767).astype('<i2').tobytes())
-score(True);score(False)
+if __name__=='__main__':score(True);score(False)

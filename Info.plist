@@ -6,8 +6,8 @@
 <key>CFBundleIdentifier</key><string>studio.undertone.music</string>
 <key>CFBundleExecutable</key><string>Undertone</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.10.0</string>
-<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleShortVersionString</key><string>0.10.1</string>
+<key>CFBundleVersion</key><string>16</string>
 <key>LSMinimumSystemVersion</key><string>14.4</string>
 <key>LSUIElement</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>仅用于搜索和临时连接 Switch 2 Pro，并发送音乐触感。</string>

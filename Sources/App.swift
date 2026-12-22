@@ -51,9 +51,107 @@ final class Model: ObservableObject {
     func cancelTest(){engine.cancelTest()}
     func quit(){engine.terminate()}
 }
+// A menu-bar popover can be non-key. The system switch and slider then draw
+// their "on" color as graphite even though editing is still possible.
+private struct MintSwitch:ToggleStyle {
+    var large=false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration:Configuration)->some View {
+        let height:CGFloat=large ? 24:20
+        let width:CGFloat=large ? 44:36
+        return Button {configuration.isOn.toggle()} label:{
+            Capsule().fill(configuration.isOn ? mint:Color.white.opacity(0.24))
+                .frame(width:width,height:height)
+                .overlay(alignment:configuration.isOn ? .trailing:.leading){
+                    Circle().fill(configuration.isOn ? Color(red:0.1,green:0.19,blue:0.15):Color.white)
+                        .frame(width:height-4,height:height-4).padding(2)
+                }
+                .animation(reduceMotion ? nil:.easeOut(duration:0.13),value:configuration.isOn)
+                .frame(height:30).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+         .accessibilityRepresentation {
+             Toggle(isOn:configuration.$isOn){configuration.label}.toggleStyle(.switch)
+         }
+    }
+}
+
+// Keep AppKit's tracking, keyboard control and accessibility for each slider.
+private final class MintSliderCell:NSSliderCell {
+    override func drawKnob(_ knobRect:NSRect){
+        let knob=NSRect(x:knobRect.midX-7,y:knobRect.midY-7,width:14,height:14)
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn:knob).fill()
+    }
+    override func drawBar(inside rect:NSRect,flipped:Bool){
+        let knob=knobRect(flipped:flipped)
+        let bar=NSRect(x:rect.minX+knob.width/2,y:rect.midY-2,width:rect.width-knob.width,height:4)
+        NSColor.white.withAlphaComponent(0.24).setFill()
+        NSBezierPath(roundedRect:bar,xRadius:2,yRadius:2).fill()
+        var fill=bar
+        fill.size.width=max(0,min(bar.width,knob.midX-bar.minX))
+        NSColor(mint).setFill()
+        NSBezierPath(roundedRect:fill,xRadius:2,yRadius:2).fill()
+    }
+}
+private final class TrackingSlider:NSSlider {
+    private var grabOffset:CGFloat=0
+    private func track(_ event:NSEvent,starting:Bool=false){
+        guard isEnabled,let cell=cell as? NSSliderCell else{return}
+        let pointer=convert(event.locationInWindow,from:nil).x
+        let knob=cell.knobRect(flipped:isFlipped)
+        if starting {grabOffset=abs(pointer-knob.midX)<=7 ? pointer-knob.midX:0}
+        let travel=max(1,bounds.width-knob.width)
+        let fraction=min(1,max(0,(pointer-grabOffset-knob.width/2)/travel))
+        let next=minValue+fraction*(maxValue-minValue)
+        if next != doubleValue {
+            doubleValue=next
+            sendAction(action,to:target)
+        }
+    }
+    override func mouseDown(with event:NSEvent){track(event,starting:true)}
+    override func mouseDragged(with event:NSEvent){track(event)}
+    override func mouseUp(with event:NSEvent){track(event);grabOffset=0}
+}
+private struct MintSlider:NSViewRepresentable {
+    let title:String
+    @Binding var value:Double
+    var maximum:Double=1
+    var step:Double=0
+    final class Coordinator:NSObject {
+        var slider:MintSlider
+        init(_ slider:MintSlider){self.slider=slider}
+        @objc func change(_ sender:NSSlider){
+            let step=slider.step
+            let value=step>0 ? (sender.doubleValue/step).rounded()*step:sender.doubleValue
+            sender.doubleValue=value
+            slider.value=value
+        }
+    }
+    func makeCoordinator()->Coordinator {Coordinator(self)}
+    func makeNSView(context:Context)->NSSlider {
+        let view=TrackingSlider()
+        view.cell=MintSliderCell()
+        view.controlSize = .small
+        view.target=context.coordinator
+        view.action=#selector(Coordinator.change)
+        view.isContinuous=true
+        view.setContentHuggingPriority(.defaultLow,for:.horizontal)
+        return view
+    }
+    func updateNSView(_ view:NSSlider,context:Context){
+        context.coordinator.slider=self
+        view.setAccessibilityLabel(title)
+        if view.maxValue != maximum {view.maxValue=maximum}
+        if view.doubleValue != value {view.doubleValue=value}
+    }
+}
 private struct HelpAnchor:PreferenceKey {
-    static let defaultValue:[String:Anchor<CGRect>]=[:]
-    static func reduce(value:inout [String:Anchor<CGRect>],nextValue:()->[String:Anchor<CGRect>]){
+    struct Hint {
+        let bounds:Anchor<CGRect>
+        let text:String
+    }
+    static let defaultValue:[String:Hint]=[:]
+    static func reduce(value:inout [String:Hint],nextValue:()->[String:Hint]){
         value.merge(nextValue(),uniquingKeysWith:{_,last in last})
     }
 }
@@ -71,7 +169,7 @@ struct Panel:View {
     private var interactive:Bool {model.options.play.interactive && model.options.play.volume>0}
     private var status:String {
         if model.pending {return "启动中"}
-        if !m.connected {return sony ? SonyRadio.waiting:model.pad.originalSwitch ? m.status:"等待连接"}
+        if !m.connected {return sony ? SonyRadio.waiting:m.status}
         if m.testing {return "测试中"}
         if m.mixOffline {return "原声"}
         if m.running && sony && model.options.play.dj && interactive && !m.remixing {return "连接混音中"}
@@ -94,10 +192,10 @@ struct Panel:View {
         HStack(spacing:1) {
             Text(text).fixedSize()
             Button {
-                if pinned==tip {dismissHelp()} else {pinned=tip}
+                if pinned==text {dismissHelp()} else {hovered=nil;pinned=text}
             } label:{
-                Image(systemName:currentHelp==tip ? "questionmark.circle.fill":"questionmark.circle")
-                    .font(.system(size:13)).foregroundStyle(currentHelp==tip ? mint:Color.white.opacity(0.54))
+                Image(systemName:currentHelp==text ? "questionmark.circle.fill":"questionmark.circle")
+                    .font(.system(size:13)).foregroundStyle(currentHelp==text ? mint:Color.white.opacity(0.54))
                     .frame(width:22,height:26).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -105,17 +203,17 @@ struct Panel:View {
             .accessibilityHint(tip)
             .onHover{inside in
                 if inside {
-                    if pinned != tip {pinned=nil}
-                    hovered=tip
-                } else if hovered==tip {hovered=nil}
+                    if pinned != text {pinned=nil}
+                    hovered=text
+                } else if hovered==text {hovered=nil}
             }
-            .anchorPreference(key:HelpAnchor.self,value:.bounds){[tip:$0]}
+            .anchorPreference(key:HelpAnchor.self,value:.bounds){[text:HelpAnchor.Hint(bounds:$0,text:tip)]}
         }
     }
     private func slider(_ title:String,_ v:Binding<Double>,_ tip:String)->some View {
         HStack(spacing:10){
             name(title,tip).frame(width:89,alignment:.leading)
-            Slider(value:v,in:0...1).controlSize(.small).accessibilityLabel(title)
+            MintSlider(title:title,value:v)
             Text("\(Int((v.wrappedValue*100).rounded()))%").font(.system(size:12).monospacedDigit())
                 .foregroundStyle(.secondary).frame(width:40,alignment:.trailing)
         }.frame(height:30)
@@ -123,7 +221,7 @@ struct Panel:View {
     private func effect(_ title:String,_ enabled:Binding<Bool>,_ tip:String)->some View {
         HStack(spacing:8){
             name(title,tip);Spacer(minLength:8)
-            Toggle(title,isOn:enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            Toggle(title,isOn:enabled).toggleStyle(MintSwitch())
         }.frame(height:30)
     }
     private func choice<C:View>(_ title:String,_ tip:String,@ViewBuilder _ items:()->C)->some View {
@@ -236,7 +334,7 @@ struct Panel:View {
                     line(CGPoint(x:marker,y:y-2),CGPoint(x:marker,y:y+1.8),phaseColor,2)
                 }
             }.frame(height:58)
-            .help("左侧是实时波形，底边显示左右震动或滤波通带。右侧越竖越同相，越横越反相。")
+            .help("左侧为波形，底边为震动强度或滤波范围。右侧竖向为同相，横向为反相。")
         }.padding(.horizontal,12).padding(.vertical,9)
          .background(Color(red:0.075,green:0.083,blue:0.108),in:RoundedRectangle(cornerRadius:12))
          .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(.white.opacity(0.065)))
@@ -253,18 +351,18 @@ struct Panel:View {
             Spacer()
             if detail==0 {icon("gearshape","设置"){detail=2}}
             Toggle("音乐触感",isOn:Binding(get:{active},set:{v in v ? model.enable():model.off()}))
-                .toggleStyle(.switch).labelsHidden().accessibilityLabel("音乐触感")
-                .help(active ? "停止所有效果":"跟随系统正在播放的音乐")
+                .toggleStyle(MintSwitch(large:true))
+                .help(active ? "停止所有效果":"跟随系统音乐")
         }.frame(height:30)
     }
     private var touch:some View {
         VStack(spacing:8) {
-            slider("震动强度",$model.options.intensity,"调整两侧握把的震动力度，不改变灯光或扬声器音量。")
+            slider("震动强度",$model.options.intensity,"调整两侧握把的震动力度。")
             if sony {
-                effect("自适应扳机",$model.options.stage.triggers,"两侧都有阻力。L2 随低音加重，R2 随鼓点短弹，静音时释放。")
+                effect("自适应扳机",$model.options.stage.triggers,"L2 随低音加重，R2 跟鼓点弹动。")
             }
             if model.pad.originalSwitch {
-                effect("DJ 互动",$model.options.play.dj,"摇杆滑音和滤波，肩键切片，ZL / ZR 降调和升调。影响系统声音。")
+                effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。")
             }
             Button{detail=1} label:{
                 HStack{Label("触感微调",systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right").font(.caption)}
@@ -274,70 +372,70 @@ struct Panel:View {
     }
     private var fine:some View {
         VStack(spacing:8){
-            slider("鼓点冲击",$model.options.punch,"强化底鼓起音的冲击。")
-            slider("低音厚度",$model.options.weight,"控制低音尾部的力度。")
-            slider("清脆度",$model.options.crisp,"增加鼓头的高频触感和右侧敲击。")
-            slider("节奏密度",$model.options.density,"提高后捕捉更密的节奏，调到零可关闭额外敲击。")
-            slider("空间震动",$model.options.stage.width,"跟随左右声道的强弱分配两侧震动。")
-            slider("低音滑行",$model.options.stage.glide,"低音连续升高或降低时产生短暂的滑动感。")
+            slider("鼓点冲击",$model.options.punch,"增强底鼓起音的冲击感。")
+            slider("低音厚度",$model.options.weight,"调整低音尾音的震动力度。")
+            slider("清脆度",$model.options.crisp,"增强高频震动和右侧敲击感。")
+            slider("节奏密度",$model.options.density,"调高可感受更密的鼓点。")
+            slider("空间震动",$model.options.stage.width,"让震动随声音左右移动。")
+            slider("低音滑行",$model.options.stage.glide,"低音升降时，震动随之滑动。")
             if sony && model.options.stage.triggers {
-                slider("扳机力度",$model.options.stage.force,"调整双侧基础阻力与重拍力度。拉到零可完全释放。")
+                slider("扳机力度",$model.options.stage.force,"调整扳机阻力和弹动力度。")
             }
         }
     }
     private var scene:some View {
         VStack(spacing:8) {
-            effect("灯光",$model.options.lightsEnabled,"重拍闪亮，效果混入越多越偏玫红。")
+            effect("灯光",$model.options.lightsEnabled,"灯条随重拍闪烁，混音越强越偏玫红。")
             if model.options.lightsEnabled {
-                slider("亮度",$model.options.stage.brightness,"调整 DualSense 灯条亮度。")
+                slider("亮度",$model.options.stage.brightness,"调整灯条亮度。")
             }
-            choice("扬声器","低音余震在重拍后合成短回响。空间声会外放系统声音，包括耳机中的其他应用。演奏时自动暂停空间声。"){
+            choice("扬声器","低音余震为重拍加回响。\n空间声外放所有系统声音，需关闭演奏页的三个开关。"){
                 Picker("扬声器",selection:speaker){
                     Text("关闭").tag(0);Text("低音余震").tag(1)
-                    Text(model.options.play.interactive ? "空间声（暂停）":"空间声").tag(2).disabled(model.options.play.interactive)
+                    Text(model.options.stage.speaker && model.options.play.interactive ? "空间声（暂停）":"空间声").tag(2).disabled(model.options.play.interactive)
                 }
             }
             if speaker.wrappedValue==1 {
                 slider("音量",$model.options.play.volume,"调整低音余震和演奏的音量。")
             } else if speaker.wrappedValue==2 && !model.options.play.interactive {
-                slider("外放音量",$model.options.stage.volume,"手柄可能播放其他应用的声音，耳机播放时也会外放。")
+                slider("外放音量",$model.options.stage.volume,"调整手柄外放音量。使用耳机时仍会外放。")
             }
         }
     }
     private var play:some View {
         VStack(spacing:8){
-            effect("DJ 互动",$model.options.play.dj,"触摸板左右搓碟，按下刹车。\n按住 L3 倾斜加混响，R3 倾斜加回声。\n左杆滑音，右杆扫频，L1 / R1 循环。\n□ 打碟　× 下坠　○ 回声　△ 三连切片\n影响默认输出，包括通话和通知。")
-            effect("扳机乐器",$model.options.play.keys,"L2 弹贝斯，R2 弹合成音。混音时还可按深浅让原曲向下或向上滑音。")
-            effect("体感乐器",$model.options.play.motion,"轻甩手腕敲击，回腕后再敲。动作越快声音越强。")
+            effect("DJ 互动",$model.options.play.dj,"触摸板滑动搓碟，按下刹车。\n按住 L3 / R3 倾斜，加入混响或回声。\n左杆滑音，右杆扫频，L1 / R1 循环。\n□ 打碟　× 下坠　○ 回声　△ 三连切片\n影响所有系统声音，包括通话和通知。")
+            effect("扳机乐器",$model.options.play.keys,"L2 弹贝斯，R2 弹合成音。")
+            effect("体感乐器",$model.options.play.motion,"甩腕敲击，动作越快声音越响。")
             if model.options.play.motion {
-                choice("音色","短闭镲适合切分，三连镲跟随节拍滚奏，边击更干脆。"){
+                choice("音色","选择甩腕时的打击乐音色。"){
                     Picker("音色",selection:$model.options.play.tone){
                         ForEach(Percussion.allCases,id:\.self){Text($0.rawValue).tag($0)}
                     }
                 }
-                slider("灵敏度",$model.options.play.sensitivity,"数值越高，越轻的转腕也能触发。误触时调低。")
+                slider("灵敏度",$model.options.play.sensitivity,"调高后，轻转手腕即可触发。")
             }
             if model.options.play.interactive {
-                slider("演奏音量",$model.options.play.volume,"控制演奏、混音深度和低音余震。调到零恢复原声。")
+                slider("演奏音量",$model.options.play.volume,"同步调整演奏音量、混音深度和低音余震。")
             }
         }
     }
     private var settings:some View {
         VStack(spacing:8){
             HStack(spacing:8) {
-                name("触感延后","震动早于声音时增加延迟，按播放设备保存。当前设备为"+(model.route?.name ?? "系统默认输出"))
-                Slider(value:$model.delay,in:0...300,step:5).controlSize(.small).accessibilityLabel("触感延后")
+                name("触感延后","震动早于声音时调高。每台播放设备单独保存。")
+                MintSlider(title:"触感延后",value:$model.delay,maximum:300,step:5)
                 Text("\(Int(model.delay)) ms").monospacedDigit().foregroundStyle(.secondary).frame(width:54,alignment:.trailing)
             }.frame(height:30)
             if sony {
-                choice("蓝牙输出","自动优先使用双声道波形。链路拥堵或使用扬声器时切换普通震动。"){
+                choice("蓝牙输出","自动优先使用波形，蓝牙拥堵或外放时切换为普通震动。"){
                     Picker("蓝牙输出",selection:$model.options.output) {
                         Text("自动").tag(0);Text("波形").tag(1);Text("普通震动").tag(2)
                     }
                 }
             }
             HStack(spacing:8) {
-                name("测试","测试握把、灯色或扬声器。扬声器播放三个上行音。")
+                name("测试",sony ? "测试握把震动、灯条或扬声器。":"测试手柄震动。").controlSize(.regular)
                 Spacer()
                 let grip=m.testing && !m.lightTest && !m.speakerTest
                 Button(grip ? "停止":"握把"){grip ? model.cancelTest():model.enable(test:true)}
@@ -352,9 +450,9 @@ struct Panel:View {
             if sony && m.connected && interactive {
                 let missing=PadInput.names.enumerated().compactMap{m.keyMask & (1 << $0.offset)==0 ? $0.element:nil}
                 HStack {
-                    name("按键",missing.isEmpty ? "本次连接已收到全部按键。":"本次连接还没收到\n"+missing.joined(separator:"  "))
+                    name("按键",missing.isEmpty ? "全部按键已响应。":"待按下\n"+missing.joined(separator:"  "))
                     Spacer()
-                    Text("\(19-missing.count) / 19").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(PadInput.names.count-missing.count) / \(PadInput.names.count)").monospacedDigit().foregroundStyle(.secondary)
                 }.frame(height:26)
             }
             Divider().padding(.vertical,4)
@@ -371,12 +469,12 @@ struct Panel:View {
             Picker("手柄",selection:Binding(get:{model.pad},set:model.choose)){
                 ForEach(Pad.allCases,id:\.self){Text($0.rawValue).tag($0)}
             }.labelsHidden().fixedSize().pickerStyle(.menu)
-            .help(model.pad.originalSwitch ? "在系统蓝牙设置中配对。左右 Joy-Con 分别连接，双手自动分声道。":sony ? "通过系统蓝牙连接 DualSense。":"开启后长按顶部 SYNC，建立临时连接。")
+            .help(model.pad == .joy ? "在系统蓝牙设置中分别配对左右 Joy-Con。":model.pad != .pro ? "通过系统蓝牙连接 \(model.pad.rawValue)。":"开启后长按顶部 SYNC，建立临时连接。")
             Spacer()
             if sony && (m.practice || (page==2 && interactive && !m.running && !m.testing)) {
                 Button(m.practice ? "结束试奏":"自由试奏"){
                     m.practice ? model.off():model.enable(practice:true)
-                }.help("仅使用手柄乐器，不采集系统声音。")
+                }.help("单独演奏手柄乐器。")
             }
         }.frame(height:28)
     }
@@ -413,39 +511,55 @@ struct Panel:View {
                     Spacer()
                     Button("重试混音"){model.retryMix()}.controlSize(.small)
                 }
-            } else if active && (m.status.contains("拥堵") || m.status.contains("失败") || m.status.contains("中断")) {
+            } else if active && (detail != 0 || m.status != status) && (m.status.contains("拥堵") || m.status.contains("失败") || m.status.contains("中断")) {
                 Text(m.status).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+            } else if detail != 0 && active && !m.connected {
+                Text(status).font(.caption).foregroundStyle(.orange)
             }
             if detail==0 {Divider();footer}
         }
         .padding(.horizontal,18).padding(.vertical,16).frame(width:348).tint(mint).preferredColorScheme(.dark)
         .background(Color(red:0.132,green:0.137,blue:0.16))
         .overlayPreferenceValue(HelpAnchor.self){positions in
-            if let tip=currentHelp,let anchor=positions[tip] {
+            if let key=currentHelp,let hint=positions[key] {
                 GeometryReader { proxy in
-                    let rect=proxy[anchor]
+                    let rect=proxy[hint.bounds]
                     let below=rect.midY<proxy.size.height/2
-                    Text(tip)
+                    Text(hint.text)
                         .font(.system(size:12)).lineSpacing(3).foregroundStyle(Color.white)
                         .fixedSize(horizontal:false,vertical:true)
-                        .frame(maxWidth:proxy.size.width-60,alignment:.leading)
                         .padding(.horizontal,12).padding(.vertical,10)
                         .background(Color(red:0.225,green:0.235,blue:0.265),in:RoundedRectangle(cornerRadius:10))
                         .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(Color.white.opacity(0.14)))
                         .shadow(color:.black.opacity(0.38),radius:8,y:3)
-                        .frame(width:proxy.size.width,height:below ? proxy.size.height-rect.maxY : rect.minY,
-                               alignment:below ? .top:.bottom)
-                        .offset(y:below ? rect.maxY+4 : -4)
-                }.allowsHitTesting(false)
+                        .contentShape(Rectangle()).onTapGesture{dismissHelp()}
+                        .frame(width:proxy.size.width-36,height:below ? proxy.size.height-rect.maxY : rect.minY,
+                               alignment:below ? .topLeading:.bottomLeading)
+                        .offset(x:18,y:below ? rect.maxY+4 : -4)
+                }
             }
         }
         .onDisappear{dismissHelp()}
+        .onChange(of:active){dismissHelp()}
         .onChange(of:page){dismissHelp()}
         .onChange(of:detail){dismissHelp()}
         .onChange(of:model.pad){dismissHelp();page=0;detail=0}
-        .onChange(of:model.options){dismissHelp();model.save()}
+        .onChange(of:model.options){
+            dismissHelp();model.save()
+            if m.practice && !interactive {model.off()}
+        }
         .onChange(of:model.delay){dismissHelp();model.save()}
     }
+}
+
+// A status item can lack an on-screen anchor while macOS lays out the menu
+// bar. Recheck after resizing, including page changes and connection banners.
+func menuOrigin(_ frame:NSRect,visible:NSRect,anchor:NSRect?)->NSPoint {
+    let safe=visible.insetBy(dx:6,dy:6)
+    guard !visible.contains(frame) else{return frame.origin}
+    let x=anchor.map{$0.midX-frame.width/2} ?? (safe.maxX-frame.width)
+    return NSPoint(x:max(safe.minX,min(x,safe.maxX-frame.width)),
+                   y:max(safe.minY,min(frame.minY,safe.maxY-frame.height)))
 }
 
 final class Delegate:NSObject,NSApplicationDelegate {
@@ -458,10 +572,17 @@ final class Delegate:NSObject,NSApplicationDelegate {
         item.button?.image=NSImage(systemSymbolName:"waveform",accessibilityDescription:"Undertone")
         item.button?.target=self; item.button?.action=#selector(toggle)
         panel.behavior = .transient
+        panel.hasFullSizeContent=true
         panel.animates=false;panel.appearance=NSAppearance(named:.darkAqua)
         let host=NSHostingController(rootView:Panel(model:model))
         host.sizingOptions=[.preferredContentSize]
+        host.view.wantsLayer=true
+        host.view.layer?.backgroundColor=NSColor(srgbRed:0.132,green:0.137,blue:0.16,alpha:1).cgColor
         panel.contentViewController=host
+        for name in [NSWindow.didMoveNotification,NSWindow.didResizeNotification] {
+            NotificationCenter.default.addObserver(self,selector:#selector(reposition(_:)),name:name,object:nil)
+        }
+        NotificationCenter.default.addObserver(self,selector:#selector(reposition(_:)),name:NSApplication.didChangeScreenParametersNotification,object:nil)
         model.icon={ [weak self] active in
             let button=self?.item.button
             let waiting=active && self?.model.meter.connected==false
@@ -477,17 +598,32 @@ final class Delegate:NSObject,NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(sleep),name:NSWorkspace.willSleepNotification,object:nil)
         DispatchQueue.main.async {
             self.show()
-            self.model.enable()
+            if !CommandLine.arguments.contains("--paused") {self.model.enable()}
         }
     }
     @objc func sleep(){model.off()}
     @objc func toggle(){panel.isShown ? panel.performClose(nil):show()}
+    @objc private func reposition(_ notification:Notification){
+        guard panel.isShown,notification.name == NSApplication.didChangeScreenParametersNotification ||
+                notification.object as? NSWindow === panel.contentViewController?.view.window else{return}
+        DispatchQueue.main.async { [weak self] in self?.fitMenu() }
+    }
+    private func fitMenu(){
+        guard panel.isShown,let window=panel.contentViewController?.view.window else{return}
+        let anchor=item.button?.window?.frame
+        let screen=anchor.flatMap { a in NSScreen.screens.first{$0.frame.contains(NSPoint(x:a.midX,y:a.midY))} }
+        guard let visible=(screen ?? window.screen ?? NSScreen.main)?.visibleFrame else{return}
+        let origin=menuOrigin(window.frame,visible:visible,anchor:screen == nil ? nil:anchor)
+        if origin != window.frame.origin {window.setFrameOrigin(origin)}
+    }
     private func show(){
         guard let button=item.button else{return}
         model.route=try? Route.current();model.loadDelay()
         NSApp.activate()
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
         panel.contentViewController?.view.window?.makeKey()
+        fitMenu()
+        DispatchQueue.main.async { [weak self] in self?.fitMenu() }
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool) -> Bool{show();return true}
     func applicationWillTerminate(_ notification:Notification){model.quit()}

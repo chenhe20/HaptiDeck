@@ -2,11 +2,11 @@
 
 **让手柄跟着音乐震动。** 底鼓产生短促冲击，808 滑音改变左右握把的重心。连接手柄后照常放歌，也可以用摇杆滑音、肩键切片、触摸板搓碟。
 
-[下载 v0.10.0 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.10.0)　·　[20 秒短片](https://github.com/chenhe20/undertone/releases/download/v0.10.0/Undertone-DualSense.mp4)　·　[更新记录](CHANGELOG.md)
+[下载 v0.10.1 测试版](https://github.com/chenhe20/undertone/releases/tag/v0.10.1)　·　[20 秒短片 · 4K 60 fps](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-4K.mp4)　·　[更新记录](CHANGELOG.md)
 
-[![Undertone · 音乐触感演示](docs/dualsense.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.10.0/Undertone-DualSense.mp4)
+[![Undertone · 音乐触感演示](docs/show.jpg)](https://github.com/chenhe20/undertone/releases/download/v0.10.1/Undertone-4K.mp4)
 
-[Switch Pro 与 Joy-Con 配对和按键](docs/nintendo.md)　·　[Blender 模型与实拍参照](film/dualsense/SOURCES.md)
+[Switch Pro 与 Joy-Con 配对和按键](docs/nintendo.md)　·　[Blender 模型与实拍参照](film/show/README.md)
 
 ## 选择平台
 
@@ -28,6 +28,12 @@
 | Switch 2 Pro | 选择型号后长按 SYNC，临时 BLE 会话，未实测 | 无专用协议，兼容性未确认 | 无专用协议，兼容性未确认 |
 
 **初代 Switch Pro 和 Joy-Con 暂未实机验收。** Windows 使用第一个能打开的 SDL 手柄，若为 Joy-Con 则额外查找另一侧。Android 优先已授权且可写的 USB 手柄，再找系统可震动的手柄。手机回退默认关闭，界面显示实际选择的输出。三端未做同一硬件上的延迟对比。
+
+## Mac 菜单栏
+
+总开关控制运行。暂停时仍可调整各项效果，绿色为已选，灰色为关闭。问号悬停显示、点击固定，再点收起。菜单栏图标被挤出时，重新打开 Undertone.app 可唤出面板。
+
+<p><img src="docs/mac.png" width="300" alt="总开关暂停，三项演奏已选">　<img src="docs/dj-off.png" width="300" alt="DJ 互动关闭，扳机和体感乐器已选"></p>
 
 ## 演奏
 
@@ -60,6 +66,8 @@ Android 只在应用前台接收按键，键位和模拟轴取决于系统映射
 | Android | JDK 21、SDK 36、NDK 29.0.14206865、CMake 4.1.2 | `cd android && ./gradlew assembleDebug`，输出 build/outputs/apk/debug |
 | 共享引擎 | C++17、zlib | `c++ -std=c++17 -O2 portable/check.cpp Sources/Engine.cpp -lz -o /tmp/ut-check && /tmp/ut-check` |
 
-版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.10.0`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在私有 GitHub Release，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
+运行 `bash Tests/panel.sh` 可在 Mac 桌面点按应用控件，截图输出至 .build/panel。测试模拟设备和音频状态，隔离用户偏好。
+
+版本号由 VERSION、Info.plist、Windows 资源和 Android 构建号共同校验。发布前执行 `python3 Tests/version.py v0.10.1`，递增构建号，更新 CHANGELOG，使用带注释的 vX.Y.Z 标签。预览包放在私有 GitHub Release，附 SHA-256。源码仓库不包含签名密钥和个人设备日志。
 
 [技术调研](docs/research.md) · [WaveBird 许可](WaveBird-LICENSE.txt) · [DualSense 宣传片](film/dualsense/SOURCES.md) · [初版概念片](film/README.md) · [SDL](https://github.com/libsdl-org/SDL) 和 [Opus](https://opus-codec.org/) 许可随各自安装包分发。

@@ -1,5 +1,12 @@
 # 更新记录
 
+## [0.10.1](https://github.com/chenhe20/undertone/releases/tag/v0.10.1) · 2026-12-22 · Build 16
+
+- Mac 菜单栏开关以底色和滑块方向区分开关状态，滑杆支持连续拖动。修复窗口顶边越界，精简问号说明，按键检测提示随进度刷新。
+- Mac 通过 242 项离线检查，面板交互测试覆盖 33 个截图场景。设备连接与音频状态为模拟。Windows、Android 仅同步版本号。
+- [20 秒 4K 短片与三款手柄的 Blender 工程](film/show/README.md)。演示左右震动、搓碟、切片和低通扫频。
+
+
 ## [0.10.0](https://github.com/chenhe20/undertone/releases/tag/v0.10.0) · 2026-12-22 · Build 15
 
 - Switch Pro、Joy-Con L / R 支持。Mac 加入蓝牙 HD 震动、左右配对和系统 DJ。Windows 新增按设备输出的 HD 指令及兼容震动回退。Android 新增左右振动器路由、摇杆合并和实验性 Switch Pro USB 通道。
