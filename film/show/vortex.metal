@@ -108,11 +108,11 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float2 p=float2(gid)+.5;
     bool portrait=output.get_width()<output.get_height();
     float2 canvasCenter=portrait ? float2(1080,1920):float2(1920,1080);
-    bool edit=s[112]>0;
+    bool edit=s[112]>0,extended=s[122]>0;
     bool dual=edit ? s[113]==0:f<474;
     bool joy=edit ? s[113]==1:f>=474 && f<758;
     float macro=edit ? smoothstep(38.f,53.f,f)*(1-smoothstep(108.f,121.f,f)):0.;
-    float finale=edit ? smoothstep(648.f,663.f,f):0.;
+    float finale=extended ? smoothstep(982.f,995.f,f):edit ? smoothstep(648.f,663.f,f):0.;
     float start=smoothstep(-1.f,2.f,f);
     float dismiss=edit ? 29.f:(portrait ? 73.f:61.f);
     float player=1-smoothstep(dismiss,dismiss+10,f);
@@ -124,11 +124,11 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float3 hue=lamp/max(.02,power);
 
     float lift=smoothstep(35.f,62.f,f);
-    bool loopSection=edit ? (f>=474 && f<559):f>=758 && beat<36.2;
+    bool loopSection=extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
     float tick=fract(beat),sub=fract(4*(beat-(edit ? 21.3222:0.)));
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
-    float outro=edit ? smoothstep(794.f,815.f,f):smoothstep(1020.f,1050.f,f);
+    float outro=extended ? smoothstep(1090.f,1112.f,f):edit ? smoothstep(794.f,815.f,f):smoothstep(1020.f,1050.f,f);
     float live=1-outro;
     float kick=s[96]*live,hit=s[97]*live,side=s[99]*live;
     float trip=s[104],echo=s[105],jump=s[106],loop=s[107];
@@ -148,7 +148,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             zoom=(dual ? 1.06:joy ? 1.27:1.14)+.033*shock+.24*macro;
         }
         if(portrait && !dual && !joy){
-            float detail=smoothstep(481.f,503.f,f)*(1.-smoothstep(542.f,563.f,f));
+            float detail=smoothstep(481.f,503.f,f)*(1.-smoothstep(534.f,545.f,f));
+            if(extended && f>=758)detail=.85*smoothstep(758.f,774.f,f)*(1.-smoothstep(840.f,862.f,f));
             zoom+=.24*detail;
             center+=float2(-234,121)*detail;
         }
@@ -235,7 +236,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     c+=outro*(1-veil)*tint*glow(d,.23)*(.13+.23*fine);
     // A curling luminous edge travels out from each bass strike. When an
     // effect is held, the contour takes on the shape and rhythm of its key.
-    if(f<(edit ? 815:1050)){
+    if(f<(extended ? 1112:edit ? 815:1050)){
         float motion=0;
         float waveRadius=mix(rho+.063*flare,field,trip+.58*echo);
         for(int j=0;j<2;j++){
@@ -279,7 +280,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         float drive=left?s[108]:s[109];
         float travel=left?s[110]:s[111];
         float3 accent=left ? float3(.16,.84,1):float3(.96,.37,1);
-        if(edit && joy){
+        if(edit && joy && (!extended || f<545 || f>=995)){
             // A drum head under each moving shell lights only on contact.
             float a=left?s[118]:s[119];
             float force=max(0.,1.-a/19.);
@@ -423,7 +424,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,mix(ink,purple,hold),mask);
             if(mask>0)c=over(c,type.sample(px,badge+float2(1080,3200)));
         }
-        if(edit ? (f>=564 && f<663):(beat>36.2 && beat<41.95)){
+        if(extended ? (f>=858 && f<990):edit ? (f>=564 && f<663):(beat>36.2 && beat<41.95)){
             float2 origin=local-float2(s[78],s[79]);
             float r=length(origin);
             c=mix(c,aqua,.52*pull*glow(r-92,28));
@@ -477,10 +478,14 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     if(outro>0){
         float2 v=(p-canvasCenter)/(portrait ? 1.06:1.);
         if(v.y> -490 && v.y<734)c=over(c,type.sample(px,v+float2(1080,1300)),outro);
-        for(int i=-3;i<=3;i++){
-            float dy=40+93*(.5+.5*sin(i*1.5+phase*4))+s[16+abs(i)*8]*80;
-            float dd=rect(v-float2(52*i,-545),float2(15,dy),15);
-            c=mix(c,mix(float3(.42,.72,1),float3(.89,.44,1),.5+i/6.),outro*aa(dd));
+        // Same gamepad-and-notes glyph as the menu bar, settling on the downbeat.
+        float scale=.77+.14*outro+.037*s[19];
+        float2 mark=(v+float2(0,584))/scale;
+        if(all(abs(mark)<float2(256))){
+            float4 symbol=type.sample(px,mark+float2(1080,576));
+            float glint=glow(mark.x+mark.y*.41+340.-800.*smoothstep(.17,1.,outro),79.);
+            symbol.rgb+=symbol.a*glint*.17;
+            c=over(c,symbol,outro);
         }
     }
     output.write(float4(c,1),gid);

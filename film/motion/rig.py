@@ -9,6 +9,8 @@ start,stop={'DualSense':(0,474),'Joy-Con':(474,758),'Switch-Pro':(758,1100)}[K]
 encore=os.getenv("ENCORE")=="1"
 if encore:
     start,stop={'DualSense':(0,840),'Joy-Con':(284,711),'Switch-Pro':(474,758)}[K]
+    if os.getenv('CHORUS')=='1':
+        start,stop={'DualSense':(0,1120),'Joy-Con':(284,1042),'Switch-Pro':(474,995)}[K]
     cues=np.fromfile('.build/show/score.bin','<f4').reshape(-1,16)
 P=Path('.build/kine').resolve()
 s=B.context.scene
@@ -154,9 +156,9 @@ def project(q,v):
     return [1024+x*k,720-y*k]
 # Damped response of the mass of the housing to a new motor impulse.
 def response(i):
-    x=np.abs(controls[:1100,i]);rise=np.maximum(0,np.diff(x,prepend=0))
+    x=np.abs(controls[:max(stop,1100),i]);rise=np.maximum(0,np.diff(x,prepend=0))
     t=np.arange(40)/60
-    return np.convolve(rise,np.sin(t*38)*np.exp(-t*11))[:1100]
+    return np.convolve(rise,np.sin(t*38)*np.exp(-t*11))[:len(x)]
 osc=[response(i) for i in (0,1)]
 matrices=[];markers=[];targets=[];bursts=[]
 for f in range(start,stop):

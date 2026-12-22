@@ -22,3 +22,9 @@ python3 film/encore/verify.py
 ```
 
 输出为 `HaptiDeck-Encore-9x16.mp4` 和 `HaptiDeck-Encore-4K.mp4`。只改着色器时可用 `SKIP_RIG=1 bash film/encore/render.sh`。
+
+## Chorus · 20 秒
+
+保留 Encore 开头的播放器与体感鼓演示，后半段回到原版 20 秒音轨，完整保留最后五秒。在两个版本都用同一份输入音频和混音增益生成面板后，运行 `bash film/encore/chorus.sh .build/show`。参数指向原版的输出目录。脚本会检查拼接处的音频采样是否一致。
+
+横屏与竖屏分别写入 `.build/chorus/HaptiDeck-Chorus-4K.mp4` 和 `.build/chorus/HaptiDeck-Chorus-9x16.mp4`。

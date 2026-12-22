@@ -7,7 +7,9 @@ if [ "${PORTRAIT:-0}" = 1 ];then
 fi
 fade=19.59
 duration=20
-if [ "${ENCORE:-0}" = 1 ];then
+if [ "${CHORUS:-0}" = 1 ];then
+  name="${name}-Chorus"
+elif [ "${ENCORE:-0}" = 1 ];then
   name="${name}-Encore"
   fade=14.54
   duration=15

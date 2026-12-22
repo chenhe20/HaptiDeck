@@ -4,6 +4,7 @@ import re
 import numpy as np,os
 # Derive the end card from the public download link in the project README.
 repository=re.search(r'https://(github[.]com/[^/]+/[^/]+)/releases/tag/',Path('README.md').read_text())[1]
+brand=Image.open('film/brand/Mark.png').convert('RGBA')
 os.chdir('.build/show')
 def store(name,img):
     print(name,img.size)
@@ -20,6 +21,7 @@ ink='#F3F3FF';slate='#C5C4EC'
 def font(size,face):
     return ImageFont.truetype('/System/Library/Fonts/'+face,size,index=int(face=='HelveticaNeue.ttc'))
 labels=Image.new('RGBA',(2160,3600))
+labels.paste(brand,(824,320))
 d=ImageDraw.Draw(labels)
 def center(x,y,txt,size,col,face):
     f=font(size,face);l,t,r,b=d.textbbox((0,0),txt,font=f)
@@ -84,14 +86,17 @@ if encore:
     wave[:,112]=1
     wave[:,113]=cues[:,0]
     wave[:,114:122]=cues[:,6:14]
-    for kind,(name,a,b) in enumerate([('DualSense',0,840),('Joy-Con',284,711),('Switch-Pro',474,758)]):
+    extended=os.environ.get('CHORUS')=='1'
+    stops=(1120,1042,995) if extended else (840,711,758)
+    wave[:,122]=extended
+    for kind,(name,a,b) in enumerate([('DualSense',0,stops[0]),('Joy-Con',284,stops[1]),('Switch-Pro',474,stops[2])]):
         active=np.flatnonzero(cues[a:b,0]==kind)
         def load(ext):return np.fromfile('../kine/'+name+'.'+ext,'<f4').reshape(b-a,-1)[active]
         wave[a+active,72:80]=load('marks')
         if kind<2:
             targets=load('targets')
             wave[a+active,86:86+targets.shape[1]]=targets
-    wave[:840,108:112]=np.fromfile('../kine/DualSense.bursts','<f4').reshape(840,4)
+    wave[:stops[0],108:112]=np.fromfile('../kine/DualSense.bursts','<f4').reshape(stops[0],4)
     # The pre-roll uses a separate light-off state in render.swift.
 else:
     for name,a,b in [('DualSense',0,474),('Joy-Con',474,758),('Switch-Pro',758,1100)]:
@@ -104,7 +109,7 @@ else:
 beat=3600/152
 frames=np.arange(len(wave))
 impulse=np.zeros(len(wave))
-for at in np.arange(0,1042,beat):
+for at in np.arange(0,1120 if encore and extended else 1042,beat):
     i=round(at)
     peak=np.max(data[i:i+5,2])
     bass=np.max(data[i:i+6,11])

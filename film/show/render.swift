@@ -22,7 +22,10 @@ struct Assembly {
     }
 }
 let encore=ProcessInfo.processInfo.environment["ENCORE"]=="1"
-let rigs=try encore ? [Assembly("DualSense",0,840),Assembly("Joy-Con",284,711),Assembly("Switch-Pro",474,758)] : [Assembly("DualSense",0,474),Assembly("Joy-Con",474,758),Assembly("Switch-Pro",758,1100)]
+let extended=encore && ProcessInfo.processInfo.environment["CHORUS"]=="1"
+let count=encore && !extended ? 900:1200
+let lastPose=extended ? 1120:(encore ? 840:1100)
+let rigs=try encore ? [Assembly("DualSense",0,lastPose),Assembly("Joy-Con",284,extended ? 1042:711),Assembly("Switch-Pro",474,extended ? 995:758)] : [Assembly("DualSense",0,474),Assembly("Joy-Con",474,758),Assembly("Switch-Pro",758,1100)]
 func attachment(_ depth:Bool=false,_ shadow:Bool=false,_ resolve:Bool=false,_ mips:Bool=false)->MTLTexture {
     let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:depth ? .depth32Float:.rgba16Float,width:shadow ? 2048:2560,height:shadow ? 2048:1800,mipmapped:mips)
     d.storageMode = .private
@@ -49,8 +52,7 @@ func createPipeline(_ shadow:Bool) throws -> MTLRenderPipelineState {
 }
 let caster=try createPipeline(true),studio=try createPipeline(false)
 func pad(_ frame:Int,_ cmd:MTLCommandBuffer,_ preRoll:Bool){
-    if encore && frame>=840 {return}
-    if frame>=1100{return}
+    if frame>=lastPose {return}
     let index=encore ? Int(anim.withUnsafeBytes{$0.loadUnaligned(fromByteOffset:frame*512+113*4,as:Float.self)}) : (frame<474 ? 0:frame<758 ? 1:2)
     let model=rigs[index]
     for shadow in [true,false] {
@@ -110,10 +112,10 @@ let width=portrait ? 2160:3840,height=portrait ? 3840:2160
 let out=texture(width,height,true)
 let ptr=UnsafeMutableRawPointer.allocate(byteCount:width*height*4,alignment:4096)
 let raw=Data(bytesNoCopy:ptr,count:width*height*4,deallocator:.none)
-let frames=CommandLine.arguments.count==1 ? Array(0..<(encore ? 900:1200)):CommandLine.arguments.dropFirst().map{Int($0)!}
+let frames=CommandLine.arguments.count==1 ? Array(0..<count):CommandLine.arguments.dropFirst().map{Int($0)!}
 let lead=Int(try bytes("lead.bin").withUnsafeBytes{$0.loadUnaligned(as:Int32.self)})
 for frame in frames {
-    precondition((0..<(encore ? 900:1200)).contains(frame))
+    precondition((0..<count).contains(frame))
     let j=max(frame-lead,0)
     try autoreleasepool {
         meters.withUnsafeBytes {meter.replace(region:MTLRegionMake2D(0,0,1248,380),mipmapLevel:0,withBytes:$0.baseAddress!+j*1248*380*4,bytesPerRow:1248*4)}
