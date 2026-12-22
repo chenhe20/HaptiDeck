@@ -29,7 +29,7 @@ float hash3(float3 point){
     p+=dot(p,p.yzx+33.33);
     return fract((p.x+p.y)*p.z);
 }
-struct Surfaces {half4 light [[color(0)]];half4 geom [[color(1)]];};
+struct Surfaces {half4 light [[color(0)]];half4 geom [[color(1)]];half4 diffuser [[color(2)]];};
 float falloff(float x){return exp2(-x*x);}
 float strip(float3 R,float3 D,float w,float h,float blur){
     D=normalize(D);
@@ -124,20 +124,21 @@ fragment Surfaces surface(Point q [[stage_in]],depth2d<float> map [[texture(0)]]
         float k=clamp((q.local.y+2.)*.25,0.f,1.f);
         light*=float3(1.02,1.13,1.06)*(.89+.24*k);
     }
+    float3 led=float3(s[83],s[84],s[85]);
     if(m==4 || m==5 || m==10){
         float rimGlow=falloff((abs(q.local.x)-1.055)*10)*smoothstep(.35,.87,q.local.z);
-        light+=float3(.015+.16*max(s[5],0.f),.042,.28)*rimGlow;
+        light+=led*led*1.44*rimGlow;
     }
     if(m==1 || m==2 || m==10){
         float sheen=falloff((dot(N,V)-.17)*3);
         light+=sheen*float3(.009,.012,.019);
     }
     if(m==11 && base.r>.6) light+=.39*base;
-    if(m==6) light=float3(.024+.85*max(0.f,s[5]),.125+.48*max(0.f,-s[5]),1)*(1.35+max(s[12],s[13])*3.5);
+    if(m==6) light=led*led*(8+5*max(s[12],s[13]));
     if(m==7)light=base.g>.6?float3(.08,1,.22):float3(.67,.81,1);
     // Film shoulder, preserving texture on the white shell and detail in graphite.
     light=light*(1+.21*light)/(.88+.79*light);
-    return {half4(half3(light),1),half4(half3(N),half(q.pos.z))};
+    return {half4(half3(light),1),half4(half3(N),half(q.pos.z)),half4(m==6 ? half3(led):half3(0),1)};
 }
 constexpr sampler blurSample(coord::normalized,filter::linear,mip_filter::linear,address::clamp_to_zero);
 float3 padShade(float2 pixel,texture2d<float> color,texture2d<float> geom,float3 background,float opacity){

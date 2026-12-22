@@ -1,31 +1,32 @@
 # 更新记录
 
-## [0.11.1](https://github.com/chenhe20/undertone/releases/tag/v0.11.1) · 2026-12-22 · Build 18
+## [0.11.1](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.11.1) · 2026-12-22 · Build 18
 
 - Mac 按键序列采用各平台键形。DualSense 区分面键、肩键、扳机和触摸板，Switch Pro 与 Joy-Con 分别显示十字键与独立方向键。新增 12 组模拟按键截图。
 - 影片重建初代 Switch Pro 的肩键、握把、壳体厚度和分模线，调整镜头透视。Windows 和 Android 仅同步版本号。
+- 宣传片改为 DualSense 开场，新增按键、扳机、灯条和倾斜混响演示。仓库与片尾统一为 [chenhe20/HaptiDeck](https://github.com/chenhe20/HaptiDeck)。
 
-## [0.11.0](https://github.com/chenhe20/undertone/releases/tag/v0.11.0) · 2026-12-22 · Build 17
+## [0.11.0](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.11.0) · 2026-12-22 · Build 17
 
-- Undertone 更名为 HaptiDeck。保留仓库地址和应用标识。Windows 和 Android 同步更名。
+- Undertone 更名为 HaptiDeck。应用标识保持不变。Windows 和 Android 同步更名。
 - Mac 使用石墨底色、冰蓝开关、蓝紫波形。菜单栏图标区分暂停、等待和连接。鼠标操作隐藏焦点框，Tab 键保留焦点指示。
 - DualSense、Switch Pro、Joy-Con 可在 Mac 显示最近六次按键和演奏效果。Switch 2 Pro 仍限实验性触感。
 - [触碰音乐](film/show/README.md) 更新 Switch Pro 外壳、肩键、摇杆与材质，加入实时按键提示和开源片尾。
 
-## [0.10.1](https://github.com/chenhe20/undertone/releases/tag/v0.10.1) · 2026-12-22 · Build 16
+## [0.10.1](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.10.1) · 2026-12-22 · Build 16
 
 - Mac 菜单栏开关以底色和滑块方向区分开关状态，滑杆支持连续拖动。修复窗口顶边越界，精简问号说明，按键检测提示随进度刷新。
 - Mac 通过 242 项离线检查，面板交互测试覆盖 33 个截图场景。设备连接与音频状态为模拟。Windows、Android 仅同步版本号。
 - [20 秒 4K 短片与三款手柄的 Blender 工程](film/show/README.md)。演示左右震动、搓碟、切片和低通扫频。
 
 
-## [0.10.0](https://github.com/chenhe20/undertone/releases/tag/v0.10.0) · 2026-12-22 · Build 15
+## [0.10.0](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.10.0) · 2026-12-22 · Build 15
 
 - Switch Pro、Joy-Con L / R 支持。Mac 加入蓝牙 HD 震动、左右配对和系统 DJ。Windows 新增按设备输出的 HD 指令及兼容震动回退。Android 新增左右振动器路由、摇杆合并和实验性 Switch Pro USB 通道。
-- [新版 20 秒短片](https://github.com/chenhe20/undertone/releases/download/v0.10.0/Undertone-DualSense.mp4)改用按实拍校正的 DualSense 模型。底模来自 Taohid Animation，详见[署名与改动](film/dualsense/SOURCES.md)。
-- Mac 242 项离线检查通过。[Windows 虚拟设备](https://github.com/chenhe20/undertone/actions/runs/51073925527)验证双 Joy-Con 加入、移除、单只输出和 Pro 停振。共享引擎验证 1024 档输入，Android 15 模拟器验证播放、混音和手机震动请求，JVM 检查设备筛选与分路。三端均待任天堂实体手柄测试。
+- [新版 20 秒短片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.10.0/Undertone-DualSense.mp4)改用按实拍校正的 DualSense 模型。底模来自 Taohid Animation，详见[署名与改动](film/dualsense/SOURCES.md)。
+- Mac 242 项离线检查通过。[Windows 虚拟设备](https://github.com/chenhe20/HaptiDeck/actions/runs/51073925527)验证双 Joy-Con 加入、移除、单只输出和 Pro 停振。共享引擎验证 1024 档输入，Android 15 模拟器验证播放、混音和手机震动请求，JVM 检查设备筛选与分路。三端均待任天堂实体手柄测试。
 
-## [0.9.0](https://github.com/chenhe20/undertone/releases/tag/v0.9.0) · 2026-12-22 · Build 14
+## [0.9.0](https://github.com/chenhe20/HaptiDeck/releases/tag/v0.9.0) · 2026-12-22 · Build 14
 
 首个三平台私测版。
 
@@ -39,10 +40,10 @@
 | 环境 | 已验证 | 尚未验证 |
 | --- | --- | --- |
 | Mac arm64 | 本地编译、签名校验、226 项离线检查 | 0.9.0 未重启替换用户正在运行的应用 |
-| [Windows x64](https://github.com/chenhe20/undertone/actions/runs/51068348766) | 原生编译和启动、虚拟音频设备、按键改变混音、虚拟手柄收到马达和灯光指令、暂停停振 | 真实 WASAPI 播放设备、蓝牙与 USB 实体手柄、扳机力度 |
+| [Windows x64](https://github.com/chenhe20/HaptiDeck/actions/runs/51068348766) | 原生编译和启动、虚拟音频设备、按键改变混音、虚拟手柄收到马达和灯光指令、暂停停振 | 真实 WASAPI 播放设备、蓝牙与 USB 实体手柄、扳机力度 |
 | Android 15 模拟器 | 安装、冷启动、第二个应用播放音乐时采集到波形、停播后归零、系统震动请求、模拟 X 键改变混音、停止服务 | 真机 USB 接口占用、蓝牙振动器、触感与延迟 |
-| [共享引擎](https://github.com/chenhe20/undertone/actions/runs/51068348905) | 44.1 / 48 / 96 kHz 合成底鼓、混音差异、灯色、扳机释放和静音 | 真实曲库长时间听感 |
+| [共享引擎](https://github.com/chenhe20/HaptiDeck/actions/runs/51068348905) | 44.1 / 48 / 96 kHz 合成底鼓、混音差异、灯色、扳机释放和静音 | 真实曲库长时间听感 |
 
-## [0.8.1](https://github.com/chenhe20/undertone/tree/v0.8.1) · 2026-12-22 · Build 13
+## [0.8.1](https://github.com/chenhe20/HaptiDeck/tree/v0.8.1) · 2026-12-22 · Build 13
 
 导入已有 Mac 版本。修复回放回调停滞后原声恢复，增加退避重试，保留手柄输入与触感。更早版本的功能演变和实测记录见 [Mac 手册](RUN.md)。

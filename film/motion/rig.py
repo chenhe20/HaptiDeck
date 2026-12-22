@@ -4,7 +4,7 @@ import bpy as B, numpy as np, sys, math
 from math import pi,sin,cos,exp
 from mathutils import Vector,Matrix,Euler
 K=sys.argv[-1]
-start,stop={'Joy-Con':(0,400),'DualSense':(400,600),'Switch-Pro':(600,1100)}[K]
+start,stop={'DualSense':(0,474),'Joy-Con':(474,758),'Switch-Pro':(758,1100)}[K]
 P=Path('.build/kine').resolve()
 s=B.context.scene
 s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
@@ -18,6 +18,7 @@ s.camera.data.lens=36*lensDistance*270/2048
 s.camera.data.sensor_width=36
 s.camera.data.sensor_fit='HORIZONTAL'
 s.camera.data.shift_x=0;s.camera.data.shift_y=0
+actions=np.fromfile('.build/show/actions.bin','<f4').reshape(1200,6)
 controls=np.zeros((1200,14),'f')
 controls[:,:12]=np.fromfile('.build/show/controls.bin','<f4').reshape(1200,12)
 peaks=np.zeros(2)
@@ -59,13 +60,22 @@ if K=='Joy-Con':
             o.data.materials[0]=B.data.materials['Soft black · stick']
             o.location.z+=.011
         if o.name.startswith('Player LED'):o.location.x*=1.018
-    roots=hands
+    # Group printed caps and bevels so they move together when pressed.
+    joyKeys=[]
+    for side,names in [(0,['Key -.001','Bevel.001','Arrow.001']),(1,['Key A','Bevel.004','A'])]:
+        actuator=empty('D-pad up' if side==0 else 'A travel')
+        actuator.parent=hands[side]
+        for name in names:O[name].parent=actuator
+        joyKeys.append(actuator)
+    roots=hands+joyKeys
 elif K=='DualSense':
     root=empty('Touch deck · inertia')
     for q in list(s.objects):
         if q!=root and q.parent is None and q.type not in ('CAMERA','LIGHT'):
             q.parent=root
-    roots=[root,O['L2 hinge'],O['R2 hinge']]
+    caps=[O['Actuator · triangle'],O['Actuator · circle']]
+    l3=O['left-stick pivot'];neutral=l3.location.copy()
+    roots=[root,O['L2 hinge'],O['R2 hinge'],*caps,l3]
     for q in s.objects:
         if q.name.startswith('Actuator'):q.location.y=0
         if q.name.endswith('stick pivot'):q.rotation_euler=(0,0,0)
@@ -143,9 +153,12 @@ def response(i):
     t=np.arange(40)/60
     return np.convolve(rise,np.sin(t*38)*np.exp(-t*11))[:1100]
 osc=[response(i) for i in (0,1)]
-matrices=[];markers=[]
+matrices=[];markers=[];targets=[]
 for f in range(start,stop):
     row=controls[f]
+    key,pitch,room,*rgb=actions[f]
+    def travel(bit):
+        return np.mean([int(mask)&(1<<bit)!=0 for mask in actions[max(0,f-2):f+3,0]])
     l,r=osc[0][f],osc[1][f]
     amp=max(row[12:14]);shock=(l+r)*.62
     t=(f-start)/60
@@ -154,27 +167,35 @@ for f in range(start,stop):
         # only its own motor envelope, including the inertial return stroke.
         for j,q in enumerate(hands):
             side=2*j-1;beat=osc[j][f];u=t*2.1+j*.80
-            entry=1-ramp(t/.96);release=ramp((t-5.94)/.81)
-            yaw=side*(.25+.49*cos(u)+.87*entry-.73*release+.25*beat)
+            entry=1-ramp(t/.45);release=ramp((t-4.12)/.62)
+            yaw=side*(.25+.49*cos(u)+.46*entry-.73*release+.25*beat)
             q.rotation_euler=(-.30+.27*sin(u*.84)+.32*beat,yaw,side*(.106+.098*sin(u)-.194*entry+.081*beat))
             q.location=(side*(1.427+.143*cos(t*2.8)+.265*beat-.247*entry),.22*sin(u+.42)+.24*beat-.03,.37*cos(u*1.24)+.58*beat-.92*entry)
             # Maintain a visible gap even on the strongest return stroke.
             inward=max(-side*(q.rotation_euler.to_matrix()@Vector((x,y,z))).x
                        for x in (-.75,.75) for y in (-1.94,1.94) for z in (-.29,.29))
             q.location.x=side*max(abs(q.location.x),inward+.095)
+        for obj,bit in zip(joyKeys,(4,2)):obj.location.z=-.041*travel(bit)
     elif K=='DualSense':
         scratch=row[4];speed=row[5]
-        ang=Euler((-.24+.33*sin(1.89*t)+.13*shock,-.54*cos(1.28*t)+.219*scratch,.088*sin(t*2.7)-.10*scratch))
+        # Rotate into the physical trigger, then flatten out for the scratch.
+        ang=Euler((-.08+.1*sin(t*2.75)+.11*shock+.59*pitch,
+                   -.225*sin(1.64*t)+.19*scratch+.37*room-.16*pitch,
+                   .054*sin(t*2.7)-.095*scratch-.21*room))
         root.rotation_euler=(ang.to_matrix()@Matrix.Rotation(-pi/2,3,'X')).to_euler()
-        root.location=(.098*scratch,.012+.094*shock+.058*sin(t*2.5),.28+.49*sin(t*1.96)-.58*cos(t*2.2))
-        for j,q in enumerate(roots[1:]):q.rotation_euler.x=-.32*row[j+12]
-        color=(.024+.85*max(0,speed),.125+.48*max(0,-speed),1.,1.)
+        root.location=(.065*scratch,.032+.084*shock+.051*sin(t*2.5),.17+.27*sin(t*2.8)+.23*amp)
+        roots[1].rotation_euler.x=-.26*row[12]
+        roots[2].rotation_euler.x=-.26*row[13]-.39*pitch
+        for cap,bit in zip(caps,(3,2)):cap.location.y=.055*travel(bit)
+        l3.location=neutral+Vector((0,.05*travel(14),0))
+        peak=max(.01,max(rgb))
+        color=(*(float(x/peak)**2 for x in rgb),1.)
         led['Emission Color'].default_value=color;led['Emission Color'].keyframe_insert('default_value',frame=f)
-        led['Emission Strength'].default_value=2.3+5.2*amp;led['Emission Strength'].keyframe_insert('default_value',frame=f)
+        led['Emission Strength'].default_value=1+6*peak;led['Emission Strength'].keyframe_insert('default_value',frame=f)
     else:
         # Pitch forward to display R. The rotating gimbal and the shoulder are
         # separate moving assemblies; keep the shoulder depressed for the loop.
-        hold=np.mean(controls[f-1:f+2,6]);pull=row[7];mix=ramp((t-2.58)/1.76);restore=ramp((t-6.33)/1.8)
+        hold=np.mean(controls[f-1:f+2,6]);pull=row[7];mix=ramp((t-1.55)/1.20);restore=ramp((t-3.25)/1.26)
         root.rotation_euler=(.07+.064*sin(t*2.7)-.178*mix+.116*restore+.058*shock+.052*hold,
                              -.199*sin(t*1.66)+.104*pull,.056*sin(1.64*t)-.065*hold+.049*pull+.05*shock)
         root.location=(.054*sin(t*2.93),.09+.064*cos(t*2)+.132*shock-.07*hold,-.12+.38*sin(t*2)+.43*pull)
@@ -186,15 +207,19 @@ for f in range(start,stop):
     matrices.append(np.asarray([a.matrix_world for a in objs],dtype='<f4').transpose(0,2,1).copy())
     if K=='Joy-Con':
         points=[project(q,(0,-.81,.25)) for q in hands]
+        targets.append(project(joyKeys[0],(-.038,.192,.38))+project(joyKeys[1],(.328,.956,.38)))
     elif K=='DualSense':
         points=[project(root,(side*2.14,-.026,-1.10)) for side in (-1,1)]
         points.extend(project(root,(i*.763,-.819,1.078)) for i in (-1,1))
+        targets.append(sum([project(root,v) for v in [(1.64,-.842,1.11),(2.026,-.82,.725),
+            (1.62,.06,1.695),(-.83,-1.08,0),(0,-.8,1.09)]],[]))
     else:
         points=[project(root,(side*2.19,-1.28,.22)) for side in (-1,1)]
         points+=[project(shoulder,(0,.189,.118)),project(stick,(0,0,.347))]
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))
 np.array(matrices,dtype='<f4').tofile(P/(K+'.pose'))
+if targets:np.array(targets,dtype='<f4').tofile(P/(K+'.targets'))
 np.array(markers,dtype='<f4').tofile(P/(K+'.marks'))
 s.frame_set(start+25)
 s.render.filepath='//frames/'

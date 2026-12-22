@@ -21,7 +21,7 @@ struct Assembly {
         encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:count)
     }
 }
-let rigs=try [Assembly("Joy-Con",0,400),Assembly("DualSense",400,600),Assembly("Switch-Pro",600,1100)]
+let rigs=try [Assembly("DualSense",0,474),Assembly("Joy-Con",474,758),Assembly("Switch-Pro",758,1100)]
 func attachment(_ depth:Bool=false,_ shadow:Bool=false,_ resolve:Bool=false,_ mips:Bool=false)->MTLTexture {
     let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:depth ? .depth32Float:.rgba16Float,width:shadow ? 2048:2560,height:shadow ? 2048:1800,mipmapped:mips)
     d.storageMode = .private
@@ -30,8 +30,8 @@ func attachment(_ depth:Bool=false,_ shadow:Bool=false,_ resolve:Bool=false,_ mi
     return dev.makeTexture(descriptor:d)!
 }
 let shadowMap=attachment(true,true),zBuffer=attachment(true)
-let surfaces=[attachment(),attachment()]
-let resolved=[attachment(false,false,true,true),attachment(false,false,true)]
+let surfaces=[attachment(),attachment(),attachment()]
+let resolved=[attachment(false,false,true,true),attachment(false,false,true),attachment(false,false,true,true)]
 let state=MTLDepthStencilDescriptor()
 state.depthCompareFunction = .less;state.isDepthWriteEnabled=true
 let depthTest=dev.makeDepthStencilState(descriptor:state)!
@@ -42,21 +42,21 @@ func createPipeline(_ shadow:Bool) throws -> MTLRenderPipelineState {
     if !shadow {
         desc.fragmentFunction=program.makeFunction(name:"surface")
         desc.rasterSampleCount=4
-        for i in 0...1 {desc.colorAttachments[i].pixelFormat = .rgba16Float}
+        for i in 0...2 {desc.colorAttachments[i].pixelFormat = .rgba16Float}
     }
     return try dev.makeRenderPipelineState(descriptor:desc)
 }
 let caster=try createPipeline(true),studio=try createPipeline(false)
 func pad(_ frame:Int,_ cmd:MTLCommandBuffer){
     if frame>=1100{return}
-    let model=rigs[frame<400 ? 0:frame<600 ? 1:2]
+    let model=rigs[frame<474 ? 0:frame<758 ? 1:2]
     for shadow in [true,false] {
         let p=MTLRenderPassDescriptor()
         p.depthAttachment.texture=shadow ? shadowMap:zBuffer
         p.depthAttachment.clearDepth=1;p.depthAttachment.loadAction = .clear
         p.depthAttachment.storeAction=shadow ? .store:.dontCare
         if !shadow {
-            for i in 0...1 {
+            for i in 0...2 {
                 let a=p.colorAttachments[i]!
                 a.texture=surfaces[i];a.resolveTexture=resolved[i]
                 a.loadAction = .clear;a.clearColor=MTLClearColorMake(0,0,0,0);a.storeAction = .multisampleResolve
@@ -68,15 +68,14 @@ func pad(_ frame:Int,_ cmd:MTLCommandBuffer){
         if !shadow {
             pass.setFragmentTexture(shadowMap,index:0)
             anim.withUnsafeBytes {pass.setFragmentBytes($0.baseAddress!+frame*512,length:512,index:0)}
-        }
-        if !shadow {
-            var distance:Float=frame>=600 ? 34:11.8
+            var distance:Float=frame>=758 ? 34:11.8
             pass.setVertexBytes(&distance,length:4,index:2)
         }
         model.draw(pass,frame)
         pass.endEncoding()
     }
     let mip=cmd.makeBlitCommandEncoder()!
+    if frame<474 {mip.generateMipmaps(for:resolved[2])}
     mip.generateMipmaps(for:resolved[0]);mip.endEncoding()
 }
 
@@ -98,7 +97,8 @@ for (file,w,h) in [("panels",1392,4800),("labels",2160,3600)] {
 }
 let meter=texture(1248,380)
 let meters=try bytes("meter.bin"), anim=try bytes("animation.bin")
-let width=3840,height=2160
+let portrait=ProcessInfo.processInfo.environment["PORTRAIT"]=="1"
+let width=portrait ? 2160:3840,height=portrait ? 3840:2160
 let out=texture(width,height,true)
 let ptr=UnsafeMutableRawPointer.allocate(byteCount:width*height*4,alignment:4096)
 let raw=Data(bytesNoCopy:ptr,count:width*height*4,deallocator:.none)
@@ -110,7 +110,7 @@ for j in frames {
         pad(j,work)
         let enc=work.makeComputeCommandEncoder()!
         enc.setComputePipelineState(pipeline)
-        enc.setTexture(resolved[0],index:0);enc.setTexture(resolved[1],index:1)
+        enc.setTexture(resolved[0],index:0);enc.setTexture(resolved[1],index:1);enc.setTexture(resolved[2],index:2)
         for (i,t) in (inputs+[meter,out]).enumerated(){enc.setTexture(t,index:i+3)}
         anim.withUnsafeBytes {enc.setBytes($0.baseAddress!+j*512,length:512,index:0)}
         var f=Float(j);enc.setBytes(&f,length:4,index:1)

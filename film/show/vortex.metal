@@ -11,59 +11,136 @@ float glow(float d,float size){return exp(-d*d/(size*size));}
 float arc(float r,float radius,float w){return aa(abs(r-radius)-w);}
 constant float3 ink=float3(.09,.075,.155);
 kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[texture(1)]],
-                 texture2d<float> ui [[texture(3)]],
+                 texture2d<float> diffuser [[texture(2)]],texture2d<float> ui [[texture(3)]],
                  texture2d<float> type [[texture(4)]],texture2d<float> meter [[texture(5)]],
                  texture2d<float,access::write> output [[texture(6)]],constant float *s [[buffer(0)]],
                  constant float &f [[buffer(1)]],uint2 gid [[thread_position_in_grid]]) {
     float2 p=float2(gid)+.5;
-    bool joy=f<400,dual=f>=400 && f<600,pro=f>=600;
+    bool portrait=output.get_width()<output.get_height();
+    float2 canvasCenter=portrait ? float2(1080,1920):float2(1920,1080);
+    bool dual=f<474,joy=f>=474 && f<758;
+    float beat=f*152/3600;
+    uint pressed=uint(s[80]);
+    float pitch=s[81],room=s[82];
+    float3 lamp=float3(s[83],s[84],s[85]);
+    float power=max(lamp.x,max(lamp.y,lamp.z));
+    float3 hue=lamp/max(.02,power);
 
-    float lift=smoothstep(81.f,126.f,f);
-    float title=1-smoothstep(79.f,102.f,f);
-    bool loopSection=f>=600 && f<800;
+    float lift=smoothstep(35.f,62.f,f);
+    float title=1-smoothstep(29.f,48.f,f);
+    bool loopSection=f>=758 && beat<36.2;
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
-    float tick=fract(f/25.f),sub=fract(4*f/25.f);
+    float tick=fract(beat),sub=fract(4*beat);
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
     float outro=smoothstep(1020.f,1050.f,f);
-    float intro=smoothstep(-3.f,23.f,f);
+    float live=1-outro;
+    float kick=s[96]*live,hit=s[97]*live,side=s[99]*live;
+    float trip=s[104],echo=s[105],jump=s[106],loop=s[107];
     float2 center=float2(2720,mix(1126.f,947.f,lift));
-    float zoom=1.0+.215*lift;
-    float2 q=p-mix(center,float2(1920,1080),outro);
+    if(portrait)center=float2(1080,mix(1190.f,1040.f,lift));
+    float zoom=dual ? .985+.13*lift+.04*shock : 1.215;
+    if(portrait)zoom=dual ? 1.04+.093*lift+.04*shock:1.12;
+    float2 q=p-mix(center,canvasCenter,outro);
+    if(portrait)q.y*=mix(.89,.68,outro);
     float3 purple=float3(.39,.17,.97),aqua=float3(.01,.70,.96),red=float3(1,.22,.36);
-    float3 tint=joy?mix(aqua,red,smoothstep(-330.f,330.f,q.x)):dual?mix(purple,float3(.99,.15,.59),.5+.5*scratch):mix(purple,aqua,pull);
+    float3 tint=joy?mix(aqua,red,smoothstep(-330.f,330.f,q.x)):dual?mix(float3(.44,.31,1),hue,.76):mix(purple,aqua,pull);
+    // Keep the diffuser true to the app's RGB. The stage wash responds
+    // independently to trigger depth, scratch direction and controller tilt.
+    if(dual){
+        tint=mix(tint,float3(.17,.64,1),.83*pitch+.73*room);
+        tint=mix(tint,float3(.08,.92,1),saturate(-speed*1.76));
+    }
     // Nested contour ribbons. Touch velocity integrates to the angle of the field.
     float2 z=q/float2(1020,750+lift*106);
-    z.x+=.08*sin(z.y*3+phase*.4)+.22*scratch;
+    float2 stage=z;
+    // Displace the field independently from the lens, lettering and panel.
+    z.x+=.076*sin(z.y*3+phase*.4)+.31*scratch-.16*side+.24*room*z.y;
+    z.y+=.21*pitch+.29*jump+.09*kick*sin(z.x*3+phase);
+    z*=float2(1-.125*kick+.11*room,1-.105*kick-.13*pitch);
     float rho=length(z);
     float angle=atan2(z.y,z.x);
-    float k=phase+.32*sin(phase*.6);
-    float twist=(3.1+2.2*pull+shock*.48)*log(.28+rho);
+    float k=phase+.32*sin(phase*.6)+s[98]+.43*kick+scratch*.58;
+    float spin=angle-1.62*log(.27+rho)-k;
+    float flare=sin(3*spin+.53*rho);
+    float twist=(3.1+2.2*pull+shock*.48+2.9*room-1.8*pitch)*log(.28+rho);
     float t=angle-twist-k;
-    float field=rho+.123*sin(3*t)+.04*cos(5*t+k)+.095*sin(2*angle+rho*2.6-k);
-    float radius=1.04+shock*.23-.33*pull+.11*push+.27*outro;
+    float field=rho+(.12+.073*hit+.048*abs(speed))*sin(3*t)+.04*cos(5*t+k)+.095*sin(2*angle+rho*2.6-k);
+    float sector=abs(fract((angle-.33*k)*.477465+.5)-.5);
+    float triangle=rho*cos(sector*2.094395)*1.24;
+    field=mix(field,triangle,trip*.89);
+    field=mix(field,rho+.047*sin(5*angle-k),echo*.89);
+    float radius=.945+shock*.155-.25*pull+.137*push+.21*kick+.36*outro;
     float d=field-radius;
     float envelope=glow(d,.34);
-    float layers=field*32-4.5*shock-phase*.61+1.7*sin(t*2);
+    float layers=field*(26+9*pull)-1.6*shock-phase*.61+1.42*sin(t*2)-2.07*kick;
     float l=abs(fract(layers)-.5);
-    float fine=1-smoothstep(.029,.112,l);
+    float fine=1-smoothstep(.034,.12,l);
     float heavy=glow(d-.015,.012);
     float spokes=abs(fract((angle-.6*twist-phase*.14)*3.81971863)-.5);
     float gate=mix(1.f,smoothstep(.065,.10,spokes),hold);
     float crowd=smoothstep(382.f-396*lift,683.f-413*lift,p.y)*(1-smoothstep(1750.f,2060.f,p.y));
+    if(portrait)crowd=1-smoothstep(1910.,2560.,p.y);
     crowd=mix(crowd,smoothstep(760.f,1340.f,length(q)),outro);
     float3 c=mix(float3(.988,.985,.978),float3(.928,.932,.984),.53+.46*sin(p.x*.0015+p.y*.002+phase*.12));
-    float density=.25+.1*sin(t+rho*3)+.42*shock+.17*abs(speed)+.14*hold;
+    float density=.36+.12*sin(t+rho*3)+.32*shock+.23*abs(speed)+.16*hold+.20*hit;
     c=mix(c,tint,clamp((envelope*(fine*density+.075)+heavy*.48)*gate*crowd,0.f,.89f));
     c=mix(c,tint,.12*glow(rho-.66,.64)*crowd);
+    if(dual){
+        float3 night=float3(.047,.039,.095);
+        float3 wash=float3(.19,.125,.42)*glow(rho-.73,.62);
+        float fan=glow(d,.27)*(.25+.75*fine);
+        float skip=1-trip*.64*(1-smoothstep(.16,.24,fract(3*angle/6.283-beat)));
+        float3 radiance=tint*(.33+.37*power+.32*shock)*(fan*skip+.48*heavy);
+        if(echo>0){
+            for(int repeat=0;repeat<3;repeat++){
+                float front=.4+fract((beat-4)*1.33+repeat/3.)*1.08;
+                radiance+=tint*glow(rho-front,.022)*.37*echo;
+            }
+        }
+        c=night+wash+tint*glow(rho-.68,.46)*(.10+.20*power)+radiance;
+        c+=tint*glow(rho-.67-.72*tick,.028)*(1-tick)*.33*shock;
+        c*=.91+.09*smoothstep(0.,.6,rho);
+    }
+    // A curling luminous edge travels out from each bass strike. When an
+    // effect is held, the contour takes on the shape and rhythm of its key.
     if(f<1050){
+        float motion=0;
+        float waveRadius=mix(rho+.063*flare,field,trip+.58*echo);
+        for(int j=0;j<2;j++){
+            float u=s[100+2*j],strength=s[101+2*j];
+            if(u<1){
+                float distance=waveRadius-(.43+1.57*u);
+                float fall=strength*(1-u)*smoothstep(.0,.14,u);
+                motion+=fall*(glow(distance,.074)*.52+glow(distance,.011)
+                    +.55*glow(distance+.081,.008)+.32*glow(distance+.14,.005));
+            }
+        }
+        float beams=fract(spin*.477465+.5);
+        float streak=glow(beams-.51,.016)+.48*glow(beams-.54,.009)+.25*glow(beams-.57,.004);
+        float tail=glow(rho-1.24,.62)*streak*(.37+.42*hit+.32*abs(speed));
+        float steps=abs(fract((angle+.63*beat)*.63662)-.5);
+        float cuts=loop*smoothstep(.1,.16,steps)*glow(rho-.97-.34*sub,.03);
+        float stereo=joy ? mix(.92-side,.92+side,smoothstep(-.2,.2,stage.x)):1.;
+        float energy=saturate((motion+.70*tail+cuts)*stereo)*live;
+        float3 front=dual ? mix(tint,float3(1),.56):mix(tint,ink,.23);
+        c=mix(c,front,energy*crowd*.86);
+        if(dual)c+=.23*energy*tint*crowd;
+        else c=mix(c,tint,.16*hit*glow(d,.52)*crowd*live);
+
+        if(dual){
+            // Protect the opening title and live spectrum from passing crests.
+            float top=title*glow((p.y-282)/205.,1.);
+            float bottom=glow((p.y-1910)/154.,1.);
+            c=mix(c,float3(.055,.038,.14),.57*max(top,bottom));
+        }
         float2 local=(p-center)/zoom+float2(1024,720);
         bool left=local.x<1024;
         float age=left?s[14]:s[15];
         float2 haptic=local-(left?float2(s[72],s[73]):float2(s[74],s[75]));
         float dist=length(haptic);
-        float opacity=intro*(1-outro);
+        float opacity=live;
         // Independent impulse trains aligned with the two grip envelopes.
-        if(joy || f>=1000){
+        if(dual || joy || f>=983){
             float a=saturate(1-age/24);
             float energy=0;
             for(int i=0;i<4;i++){
@@ -73,8 +150,37 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,tint,saturate(energy*sqrt(a)*opacity)*smoothstep(5.f,90.f,abs(q.x)));
         }
         c=padShade(local,pads,geom,c,opacity);
-        if(dual && f>=416 && f<584){
-            float strength=smoothstep(416.f,425.f,f)*(1-smoothstep(575.f,584.f,f));
+        if(dual){
+            // Bloom from the visible emission pass, including occlusion by the shell.
+            float2 uv=local/float2(2048,1440);
+            float3 nearGlow=diffuser.sample(blurSample,uv,level(3.4)).rgb;
+            float3 wideGlow=diffuser.sample(blurSample,uv,level(5.7)).rgb;
+            float3 halo=nearGlow*1.95+wideGlow*3.8;
+            c=mix(c,hue,saturate(max(halo.x,max(halo.y,halo.z))*.77));
+            c+=halo*.28;
+        }
+        // Markers follow actual animated cap and hinge world coordinates.
+        if((dual || joy) && (pressed!=0 || pitch>.05)){
+            int slot=joy ? (pressed==16 ? 86:88):pressed==8 ? 86:pressed==4 ? 88:pressed==16384 ? 92:90;
+            float2 delta=local-float2(s[slot],s[slot+1]);
+            float rr=length(delta);
+            float radius=joy ? 50:slot==92 ? 103:slot==90 ? 49:66;
+            float wave=fract(beat*(pressed==8 ? 3.:1.));
+            float3 cue=joy ? ink:tint;
+            c=mix(c,cue,(1-wave)*(.38*glow(rr-radius-88*wave,18)+.6*arc(rr,radius+88*wave,3)));
+            c=mix(c,cue,aa(rr-radius)*.28);
+            c=mix(c,cue,arc(rr,radius,9));
+            c=mix(c,float3(1),arc(rr,radius-2,3));
+            if(dual && slot==90){
+                float2 label=delta+float2(0,137);
+                c=mix(c,tint,aa(rect(label,float2(72,45),30)));
+                float progress=saturate(abs(atan2(delta.x,-delta.y))/3.14159);
+                c=mix(c,float3(1),arc(rr,68,5)*smoothstep(progress-.03,progress+.03,pitch));
+                if(abs(label.x)<70 && abs(label.y)<40)c=over(c,type.sample(px,label+float2(1080,2850)));
+            }
+        }
+        if(dual && beat>9.76 && beat<15.82){
+            float strength=smoothstep(231.f,239.f,f)*(1-smoothstep(363.f,375.f,f));
             float2 axis=float2(s[78]-s[76],s[79]-s[77]);
             float2 dx=normalize(axis);
             float2 offset=local-.5*float2(s[76]+s[78],s[77]+s[79]);
@@ -103,7 +209,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,mix(ink,purple,hold),mask);
             if(mask>0)c=over(c,type.sample(px,badge+float2(1080,3200)));
         }
-        if(f>=800 && f<1000){
+        if(beat>36.2 && beat<41.95){
             float2 origin=local-float2(s[78],s[79]);
             float r=length(origin);
             c=mix(c,aqua,.52*pull*glow(r-92,28));
@@ -112,13 +218,13 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,mix(purple,aqua,pull),aa(abs(tip.y+.81*abs(tip.x))-6)*aa(abs(tip.x)-35));
         }
         if(title>0){
-            float2 label=p-float2(2720-1080,94+46*(1-intro)-40*(1-title));
-            if(label.y>0 && label.y<400)c=over(c,type.sample(px,label),title*opacity);
+            float2 label=p-float2(center.x-1080,(portrait ? 164:94)-40*(1-title));
+            if(label.y>0 && label.y<400)c=mix(c,float3(.969,.958,1),type.sample(px,label).a*title*opacity);
         }
         // A real SwiftUI panel with its native waveform, phase and filter strip.
-        float scale=dual?.922:1.f;
-        float2 size=float2(1392,dual?2032:1384);
-        float2 x=(p-float2(931,1080+64*(1-intro)))/scale;
+        float scale=portrait ? 1.19:(dual?.922:1.f);
+        float2 size=float2(1392,portrait ? 982:(dual?2032:1384));
+        float2 x=(p-(portrait ? float2(1080,2755):float2(931,1080)))/scale;
         float box=rect(x,.5*size,76);
         if(box<380){
             float sd=rect(x-float2(0,68),.5*size,76);
@@ -134,7 +240,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                 c=over(c,panel,opacity*aa(box));
             }
         }
-        float2 spec=p-float2(2720,1902);
+        float2 spec=p-float2(center.x,portrait ? 1920:1902);
         if(abs(spec.x)<784 && abs(spec.y)<178){
             int idx=clamp(int(abs(spec.x)/14),0,55);
             float value=s[16+idx];
@@ -143,13 +249,13 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             float lit=1-smoothstep(edge-12,edge+20,abs(spec.x));
             float slice=hold*(1-smoothstep(.0,.13,abs(fract((spec.x+784)/392)-sub)));
             float shape=rect(float2(fract(spec.x/14)*14-7,spec.y),float2(4.1,6+137*value),4);
-            float3 bar=mix(ink,tint,saturate(value*.96+.11+slice));
+            float3 bar=mix(dual ? float3(.71,.62,1):ink,tint,saturate(value*.96+.11+slice));
             c=mix(c,bar,aa(shape)*opacity*mix(.16f,1.f,lit));
             if(s[10]<0)c=mix(c,aqua,smoothstep(0.f,.13f,pull)*aa(rect(float2(abs(spec.x)-edge,spec.y),float2(3.4,124),3)));
         }
     }
     if(outro>0){
-        float2 v=p-float2(1920,1080);
+        float2 v=(p-canvasCenter)/(portrait ? 1.06:1.);
         if(v.y> -490 && v.y<675)c=over(c,type.sample(px,v+float2(1080,1300)),outro);
         if(abs(v.y-930)<60)c=over(c,type.sample(px,v+float2(1080,2550)),outro);
         for(int i=-3;i<=3;i++){

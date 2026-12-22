@@ -1,16 +1,17 @@
 # HaptiDeck · 触碰音乐
 
-[4K 60 fps 成片](https://github.com/chenhe20/undertone/releases/download/v0.11.1/HaptiDeck-4K.mp4) · [三个 Blender 场景](https://github.com/chenhe20/undertone/releases/download/v0.11.1/HaptiDeck-Blender.zip)
+[4K 60 fps 成片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4) · [无声版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K-Silent.mp4) · [三个 Blender 场景](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-Blender.zip)
 
 | 时间 | 手柄动作 | 声音与画面 |
 | --- | --- | --- |
-| 0–6.67 秒 | Joy-Con 左右独立震动 | 808 在左右声道交替，握把位移和扩散环由两路触感峰值驱动 |
-| 6.67–10 秒 | DualSense 触摸板 | 往返滑动改变播放速度和方向，漩涡随之反转 |
-| 10–13.33 秒 | Switch Pro 按住 R | 四分之一拍循环，光线切成重复片段 |
-| 13.33–16.67 秒 | 右摇杆下拉 | 低通截止频率降至约 132 Hz，漩涡收紧 |
-| 16.67–20 秒 | 松开摇杆 | 高频恢复、片尾 |
+| 0–2.37 秒 | DualSense · △、○ | 灯条随重拍变色，三连切片把背景分成三段，长回声带出同心波纹 |
+| 2.37–3.95 秒 | R2 | 按压升调，松开复原 |
+| 3.95–7.90 秒 | 触摸板、L3 与倾斜 | 往返搓碟让漩涡反转，倾斜加深混响 |
+| 7.90–12.63 秒 | Joy-Con · ↑、A | 左右握把独立回弹，升八度、长回声 |
+| 12.63–17.37 秒 | Switch Pro · R、右摇杆 | 四分之一拍循环、低通扫频与释放 |
+| 17.37–20 秒 | 片尾 | 仓库地址从项目 README 的发布链接提取 |
 
-原创音轨 144 BPM、48 kHz 立体声，AAC 编码前降低 3 dB，给峰值留出余量。Swift 按时间写入模拟手柄输入，调用应用的 C++ 混音和触感引擎，输出同一时基的音乐、参数与波形。界面来自 Mac SwiftUI 面板。固定机位，Blender 逐帧驱动手柄、肩键和摇杆，Metal 从三角网格渲染四倍多重采样、动态阴影、表面纹理和高光。漩涡、光圈及夸大的震动位移为影片特效。实体手柄的响应和蓝牙延迟需另测。
+原创配乐为 152 BPM、48 kHz 立体声。Swift 写入模拟输入，调用应用的混音引擎、触感分析和灯效算法。每拍的实际低频和瞬态强度驱动波纹位移及回弹。波形和按键序列来自 Mac 面板，灯条辉光根据可见的发光区域合成。漩涡、光圈及夸大的震动位移为影片特效。
 
 ![Switch Pro 片段](../../docs/switch-pro.jpg)
 
@@ -18,9 +19,9 @@
 
 | 场景 | 60 fps 帧区间 | 可编辑动作 |
 | --- | --- | --- |
-| Joy-Con | 0–399 | 两侧独立的惯性、旋转和回弹 |
-| DualSense | 400–599 | 机身转向、灯条、扳机铰链 |
-| Switch-Pro | 600–1099 | 肩键下压、右摇杆倾斜、姿态回正 |
+| DualSense | 0–473 | 面键、扳机、摇杆、机身倾斜、灯条 |
+| Joy-Con | 474–757 | 独立惯性与回弹、左右按键 |
+| Switch-Pro | 758–1099 | 肩键下压、右摇杆倾斜、姿态回正 |
 
 第 1020 帧开始淡入品牌与开源地址，最后 150 帧完整展示片尾。Blender 工程保存模型和动画曲线，成片的材质与光照由 studio.metal 计算，界面、频谱与漩涡由 vortex.metal 合成。check.py 重新打开场景，比对导出的姿态数据。原版短片和工程保留在 v0.10.1 的发布附件中。
 
@@ -49,4 +50,9 @@ bash film/show/movie.sh 105 461 627 940 1150
 bash film/show/movie.sh
 ```
 
-输出位于 .build/show/HaptiDeck-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。
+默认输出位于 .build/show/HaptiDeck-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。
+
+
+横版为 3840 × 2160。运行 `PORTRAIT=1 bash film/show/movie.sh` 导出竖屏版，手柄、频谱和面板分别排版。两种比例都会另存无声版。
+
+若使用自备音频，在生成面板前将配乐命令替换为 `python3 film/show/track.py --audio "input.wav" --start 0`。起点为秒，需留足 20 秒。按键编排以 152 BPM 的强拍起点为准。可用 `MIX_LEVEL=0.21 bash film/show/panels.sh` 调低效果深度，随后重新生成三套动画和视频。
