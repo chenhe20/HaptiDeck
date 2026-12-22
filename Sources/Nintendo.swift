@@ -321,6 +321,7 @@ final class JoyDrums {
     private let kit=PlayEngine()
     private var previous:JoyHit?
     private var leftPulse:JoyHit?,rightPulse:JoyHit?
+    private var leftBass=true,rightBass=false
     private(set) var hitsL=0,hitsR=0
     private var chain=0
     private var until=0.0
@@ -339,19 +340,31 @@ final class JoyDrums {
             let together=change && (0...0.07).contains(delta)
             previous=hit
             until=now+0.6
-            if left {
+            let tone=left ? play.leftTone:play.rightTone
+            var sound=tone.rawValue
+            switch tone {
+            case .kick:
                 kit.drum(.subKick,hit.power)
-                label="左 · 底鼓"
                 kit.drum(.kick,hit.power*0.35)
-                hitsL+=1;leftPulse=hit
-            } else {
+            case .snare:kit.drum(.snare,hit.power*0.88)
+            case .rim,.accent:
                 kit.drum(.rim,hit.power)
-                label="右 · 边击"
-                hitsR+=1;rightPulse=hit
-                if hit.power>0.79 && !together {
+                sound=JoyTone.rim.rawValue
+                if tone == .accent && hit.power>0.79 && !together {
                     kit.strike(.roll,power:hit.power*0.73,now:now)
-                    label="右 · 三连镲"
+                    sound=tone.rawValue
                 }
+            case .clap:kit.strike(.clap,power:hit.power,now:now)
+            case .hat:kit.strike(.hat,power:hit.power,now:now)
+            case .roll:kit.strike(.roll,power:hit.power,now:now)
+            case .bell:kit.strike(.bell,power:hit.power,now:now)
+            case .wood:kit.strike(.wood,power:hit.power,now:now)
+            }
+            label=(left ? "左 · ":"右 · ")+sound
+            if left {
+                hitsL+=1;leftPulse=hit;leftBass=tone == .kick
+            } else {
+                hitsR+=1;rightPulse=hit;rightBass=tone == .kick
             }
             if together {
                 kit.drum(.clap,0.68)
@@ -372,13 +385,15 @@ final class JoyDrums {
             guard let hit else{return 0}
             return Float(intensity*hit.power*max(0,min(1,(duration-(now-hit.time))/(duration-0.024))))
         }
-        let l=pulse(leftPulse,0.068),r=pulse(rightPulse,0.052)
+        let l=pulse(leftPulse,leftBass ? 0.068:0.052),r=pulse(rightPulse,rightBass ? 0.068:0.052)
         let peak=max(l,r)
         if peak>0 {
             grip.left=max(grip.left,l);grip.right=max(grip.right,r)
             grip.attack=max(grip.attack,peak);grip.impact=max(grip.impact,peak*0.8)
-            grip.weight=max(grip.weight,l*0.84);grip.accent=max(grip.accent,r*0.86)
-            grip.pitch=l>r ? 53:103
+            let bass=max(leftBass ? l:0,rightBass ? r:0)
+            let bright=max(leftBass ? 0:l,rightBass ? 0:r)
+            grip.weight=max(grip.weight,bass*0.84);grip.accent=max(grip.accent,bright*0.86)
+            grip.pitch=bass>bright ? 53:103
         }
         // Match the 15 kHz voice to the 3 kHz haptic block (15 or 20 ms).
         let notes=kit.render(PlayOptions(volume:play.volume),PadInput(),music,now:now,count:samples*5)

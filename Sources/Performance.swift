@@ -4,10 +4,24 @@ import IOKit.hid
 enum Percussion:String,Codable,CaseIterable {
     case hat="Drill · 短闭镲", roll="Drill · 三连镲", rim="干边击", clap="叠拍手", bell="暗色金属铃", wood="木鱼"
 }
+enum JoyTone:String,CaseIterable,Codable {
+    case kick="底鼓",snare="军鼓",rim="边击",accent="边击＋镲",clap="拍手"
+    case hat="闭镲",roll="三连镲",bell="金属铃",wood="木鱼"
+}
 struct PlayOptions:Codable,Equatable {
     var aftershock=false, dj=false, keys=false, motion=false
     var tone=Percussion.hat
     var sensitivity=0.55, volume=0.32
+    // Older profiles predate hand assignments. Retain their original sounds.
+    var joyLeft:JoyTone?,joyRight:JoyTone?
+    var leftTone:JoyTone {
+        get {joyLeft ?? .kick}
+        set {joyLeft=newValue}
+    }
+    var rightTone:JoyTone {
+        get {joyRight ?? .accent}
+        set {joyRight=newValue}
+    }
     var enabled:Bool {aftershock || interactive}
     var playing:Bool {volume>0 && enabled}
     var interactive:Bool {dj || keys || motion}

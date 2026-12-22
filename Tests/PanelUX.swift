@@ -69,6 +69,10 @@ final class Model: ObservableObject {
         }
         let sheet=NSBitmapImageRep(data:icons.tiffRepresentation!)!
         try sheet.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:".build/panel/icons.png"))
+        let trackingGuard=NotificationCenter.default.addObserver(forName:NSMenu.didBeginTrackingNotification,object:nil,queue:.main) { _ in
+            preconditionFailure("An offscreen test must never display a menu")
+        }
+        defer {NotificationCenter.default.removeObserver(trackingGuard)}
         let model=Model()
         let window=DeckPanel(content:Panel(model:model))
         precondition(!window.canBecomeKey && !window.canBecomeMain && window.styleMask.contains(.nonactivatingPanel))
@@ -108,18 +112,30 @@ final class Model: ObservableObject {
             wait()
         }
         wait()
+        // NSMenu tracking creates its own on-screen window even when the test
+        // panel is transparent and offscreen. Drive the native control directly.
         func choose(_ x:CGFloat,_ y:CGFloat,_ text:String){
-            let token=NotificationCenter.default.addObserver(forName:NSMenu.didBeginTrackingNotification,object:nil,queue:.main){ notification in
-                guard let menu=notification.object as? NSMenu else{return}
-                let index=menu.indexOfItem(withTitle:text)
-                RunLoop.main.perform(inModes:[.eventTracking]){
-                    menu.cancelTracking()
-                    precondition(index>=0 && menu.items[index].isEnabled,text)
-                    menu.performActionForItem(at:index)
+            let point=NSPoint(x:x,y:view.bounds.height-y)
+            func picker(_ parent:NSView)->NSPopUpButton? {
+                guard !parent.isHidden && parent.bounds.contains(parent.convert(point,from:nil)) else{return nil}
+                if let button=parent as? NSPopUpButton {return button}
+                for child in parent.subviews {
+                    if let button=picker(child) {return button}
                 }
+                return nil
             }
-            click(x,y)
-            NotificationCenter.default.removeObserver(token)
+            guard let button=picker(view),button.isEnabled,let menu=button.menu else{
+                fatalError("No picker for "+text)
+            }
+            let index=menu.indexOfItem(withTitle:text)
+            precondition(index>=0 && menu.items[index].isEnabled,text)
+            button.selectItem(at:index)
+            if button.action != nil {
+                _=button.sendAction(button.action,to:button.target)
+            } else {
+                menu.performActionForItem(at:index)
+            }
+            wait()
         }
         func iceAt(_ rep:NSBitmapImageRep,_ x:Int,_ y:Int)->Bool {
             let color=rep.colorAt(x:x*rep.pixelsWide/348,y:y*rep.pixelsWide/348)!.usingColorSpace(.sRGB)!
@@ -266,6 +282,14 @@ final class Model: ObservableObject {
                     precondition(model.options.play.motion)
                     click(312,222);precondition(!model.options.play.motion && model.options.play.dj)
                     click(312,222);precondition(model.options.play.motion)
+                    wait(0.18)
+                    precondition(model.options.play.leftTone == .kick && model.options.play.rightTone == .accent)
+                    choose(114,260,"三连镲")
+                    choose(287,260,"军鼓")
+                    precondition(model.options.play.leftTone == .roll && model.options.play.rightTone == .snare)
+                    click(312,222);wait(0.15);click(312,222);wait(0.15)
+                    precondition(model.options.play.leftTone == .roll && model.options.play.rightTone == .snare)
+                    shot("Kit-"+pad.rawValue)
                     click(277,222)
                     shot("Joy-Drums-Help")
                     click(277,222)
@@ -312,14 +336,25 @@ final class Model: ObservableObject {
         }
         precondition(moves.strokes.count==6 && moves.hint=="搓碟 ▶")
         model.meter.history=moves;shot("gesture-strip")
+        var turn=PlayHistory()
+        for (i,stick) in [PadInput(live:true,ly:0.8),PadInput(live:true,lx: -0.8),
+                           PadInput(live:true,ry: -0.8),PadInput(live:true,rx:0.8),
+                           PadInput(live:true,ly:0.8),PadInput(live:true,lx: -0.8)].enumerated() {
+            turn.update(stick,stick,PlayOptions(dj:true),remix:true,now:Double(i)*0.2)
+            if i==1 {model.meter.history=turn;shot("stick-pair")}
+        }
+        model.meter.history=turn;shot("stick-six")
         model.pad = .joy2
         var wrists=PlayHistory()
-        for (i,side) in [JoyHit(side:.left,power:1,time:0),JoyHit(side:.right,power:1,time:1)].enumerated() {
-            let raw=PadInput(joyHits:[side],live:true)
+        let hands:[SwitchSide]=[.right,.right,.right,.left,.right,.left]
+        for (i,side) in hands.enumerated() {
+            let raw=PadInput(joyHits:[JoyHit(side:side,power:1,time:Double(i))],live:true)
             wrists.update(raw,raw,PlayOptions(motion:true),remix:true,now:Double(i),nintendo:true)
         }
-        precondition(wrists.strokes.count==2 && wrists.hint.isEmpty)
+        precondition(wrists.strokes.count==6 && wrists.hint.isEmpty)
+        model.meter.gesture="左 · 底鼓"
         model.meter.history=wrists;shot("wrist-strip")
+        model.meter.gesture=""
         model.pad = .sony
         model.meter.history=history;shot("sequence")
         model.meter.input=false;model.meter.scope=Scope();shot("silence")
@@ -346,6 +381,9 @@ final class Model: ObservableObject {
         click(276,76);shot("play-en")
         for pad in [Pad.joy,.joy2] {
             model.choose(pad);wait();shot(pad.rawValue+"-en")
+            precondition(ui("右 · 三连镲")=="R · Hat triplets")
+            choose(116,151,"Woodblock");choose(274,151,"Rim + hat")
+            precondition(model.options.play.leftTone == .wood && model.options.play.rightTone == .accent)
             let dj=model.options.play.dj,drum=model.options.play.motion
             click(110,113);precondition(model.options.play.dj != dj && model.options.play.motion==drum)
             click(110,113);click(312,113);precondition(model.options.play.dj==dj && model.options.play.motion != drum)

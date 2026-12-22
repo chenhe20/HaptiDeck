@@ -44,7 +44,7 @@ enum DeckLanguage:String,CaseIterable {
         "调整两侧握把的震动力度。":"Adjust vibration in both grips.",
         "L2 随低音加重，R2 跟鼓点弹动。":"L2 resists on bass notes. R2 pulses with the beat.",
         "用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。":"Bend and filter with the sticks, slice with the bumpers and shift pitch with ZL / ZR. Affects all audio, including calls and alerts.",
-        "左手甩腕打底鼓，右手打边击，重甩加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。":"Left wrist plays a kick, right plays a rimshot. Swing harder for hi-hat triplets or strike together for a clap. With DJ on, alternate three times for a slice.",
+        "左右手可分别选音色。「边击＋镲」重甩时叠加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。":"Choose a sound for each hand. Rim + hat adds triplets on hard hits. Strike together for a clap. With DJ on, alternate three times for a slice.",
         "增强底鼓起音的冲击感。":"Accentuate the start of each kick.",
         "调整低音尾音的震动力度。":"Adjust how strongly bass notes linger.",
         "增强高频震动和右侧敲击感。":"Boost fine vibrations and right-side taps.",
@@ -83,8 +83,8 @@ enum DeckLanguage:String,CaseIterable {
         "蓝牙拥堵 · 已自动转普通震动":"Bluetooth busy · Using rumble","蓝牙拥堵 · 手柄外放稍后重试":"Bluetooth busy · Retrying speaker",
         "音频编码失败":"Audio encoding failed","体感无信号":"No motion data","就绪":"Ready",
         "Drill · 三连镲":"Drill · Hi-hat triplets","Drill · 短闭镲":"Drill · Closed hat","干边击":"Dry rimshot",
-        "暗色金属铃":"Dark bell","木鱼":"Woodblock","左 · 底鼓":"L · Kick","右 · 边击":"R · Rim",
-        "右 · 三连镲":"R · Triplets","双手合击":"Clap","接力 · 三连切片":"Relay · Triplets",
+        "暗色金属铃":"Dark bell","木鱼":"Woodblock","左手":"Left","右手":"Right","边击＋镲":"Rim + hat",
+        "左手甩腕":"Left wrist","右手甩腕":"Right wrist","双手合击":"Clap","接力 · 三连切片":"Relay · Triplets",
         "接力 · 四分之一拍":"Relay · ¼ beat","三连切片":"Triplets","三连镲":"Hat triplets","四分之一拍循环":"¼-beat loop",
         "四分之一拍":"¼ beat","半拍循环":"½-beat loop","升调":"Pitch up","降调":"Pitch down","低通":"Low-pass","高通":"High-pass",
         "升五度":"Up a fifth","升八度":"Octave up","降八度":"Octave down","降四度":"Down a fourth",
@@ -104,6 +104,9 @@ enum DeckLanguage:String,CaseIterable {
 func ui(_ value:String)->String {
     guard DeckLanguage.selected.usesEnglish else{return value}
     if let text=DeckLanguage.text[value]{return text}
+    if value.hasPrefix("左 · ") || value.hasPrefix("右 · ") {
+        return (value.hasPrefix("左") ? "L · ":"R · ")+ui(String(value.dropFirst(4)))
+    }
     if value.contains("请检查系统音频录制权限"){return "Check System Audio Recording permission in Privacy settings."}
     for prefix in ["手柄打开失败","混响","回声","滑音","高音","低音","混音中","就绪"] where value.hasPrefix(prefix) {
         return (DeckLanguage.text[prefix] ?? "Controller unavailable")+value.dropFirst(prefix.count)

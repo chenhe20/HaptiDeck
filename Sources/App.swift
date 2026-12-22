@@ -239,19 +239,42 @@ struct PadGlyph:View {
     @ViewBuilder private func motion(_ mark:GestureMark)->some View {
         switch mark {
         case let .stick(left,d):
-            HStack(spacing:1) {
-                Image(systemName:left ? "l.circle":"r.circle").font(.system(size:13,weight:.semibold))
-                Image(systemName:["arrow.up","arrow.right","arrow.down","arrow.left"][d]).font(.system(size:9,weight:.bold))
-            }
+            // The index is part of the cap, never a second arrow glyph.
+            ZStack {
+                Circle().fill(paint).frame(width:15,height:15)
+                Text(left ? "L":"R").font(.system(size:10,weight:.bold,design:.rounded))
+                    .foregroundStyle(graphite)
+                Path { p in
+                    p.move(to:CGPoint(x:6.5,y:3.75))
+                    p.addLine(to:CGPoint(x:10,y:0))
+                    p.addLine(to:CGPoint(x:13.5,y:3.75))
+                    p.closeSubpath()
+                }
+                .frame(width:20,height:24)
+                .rotationEffect(.degrees(Double(d)*90))
+            }.frame(width:24,height:20)
         case let .swipe(right):
             RoundedRectangle(cornerRadius:3.5).strokeBorder(lineWidth:1.4).frame(width:23,height:15)
                 .overlay(Image(systemName:right ? "arrow.right":"arrow.left").font(.system(size:10,weight:.bold)))
         case let .wrist(left):
-            HStack(spacing:1) {
-                Text(left ? "L":"R").font(.system(size:10,weight:.bold,design:.rounded))
-                    .frame(width:12,height:17).overlay(Capsule().strokeBorder(lineWidth:1.35))
-                Image(systemName:"arrow.down.to.line").font(.system(size:10,weight:.bold))
-            }
+            // Flat rail, rounded outer shell and opposite stick positions.
+            // A single silhouette per hit leaves space between fast repeats.
+            Canvas { ctx,_ in
+                let shell=UnevenRoundedRectangle(topLeadingRadius:left ? 5:1,
+                    bottomLeadingRadius:left ? 5:1,bottomTrailingRadius:left ? 1:5,
+                    topTrailingRadius:left ? 1:5,style:.circular)
+                    .path(in:CGRect(x:0.75,y:0.75,width:10.5,height:18.5))
+                if latest {ctx.fill(shell,with:.color(ice))}
+                ctx.stroke(shell,with:.color(paint),lineWidth:1.3)
+                let ink:Color=latest ? graphite:paint
+                func dot(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat) {
+                    ctx.fill(Path(ellipseIn:CGRect(x:x-r,y:y-r,width:2*r,height:2*r)),with:.color(ink))
+                }
+                dot(6,left ? 6.25:13.75,2.05)
+                let y:CGFloat=left ? 13.5:6.5
+                dot(6,y-2,0.85);dot(6,y+2,0.85)
+                dot(4,y,0.85);dot(8,y,0.85)
+            }.frame(width:12,height:20)
         case let .tilt(verb):
             Image(systemName:verb ? "rotate.left":"rotate.right").font(.system(size:15,weight:.semibold))
         }
@@ -266,8 +289,10 @@ struct PadGlyph:View {
                     .frame(maxWidth:i==12 || i==13 ? 16:25,maxHeight:i==12 || i==13 ? 15:19)
             } else {hardware}
         }
-        .frame(width:25,height:20).foregroundStyle(paint)
-        .accessibilityElement(children:.ignore).accessibilityLabel(key.title(pad))
+        .frame(width:25,height:20)
+        .scaleEffect(0.72)
+        .foregroundStyle(paint)
+        .accessibilityElement(children:.ignore).accessibilityLabel(ui(key.title(pad)))
     }
 }
 
@@ -498,6 +523,7 @@ struct Panel:View {
             } else {
                 ForEach(keys.indices,id:\.self) { i in
                     PadGlyph(key:keys[i],pad:model.pad,latest:i==keys.count-1)
+                        .opacity(i==keys.count-1 ? 1:0.64+0.06*Double(i))
                 }
             }
             Spacer(minLength:1)
@@ -606,6 +632,16 @@ struct Panel:View {
             }
         }.frame(height:30)
     }
+    private func drumChoice(_ hand:String,_ tone:Binding<JoyTone>)->some View {
+        HStack(spacing:7) {
+            Text(ui(hand)).foregroundStyle(.secondary).fixedSize()
+            Picker(ui(hand),selection:tone) {
+                ForEach(JoyTone.allCases,id:\.self) { sound in
+                    Text(ui(sound.rawValue)).tag(sound)
+                }
+            }.labelsHidden().pickerStyle(.menu)
+        }.frame(maxWidth:.infinity,alignment:hand=="左手" ? .leading:.trailing)
+    }
     private var touch:some View {
         VStack(spacing:8) {
             slider("震动强度",$model.options.intensity,"调整两侧握把的震动力度。")
@@ -617,9 +653,15 @@ struct Panel:View {
                     effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。",compact:model.pad.isJoy)
                     if model.pad.isJoy {
                         Spacer(minLength:16)
-                        effect("体感鼓",$model.options.play.motion,"左手甩腕打底鼓，右手打边击，重甩加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。",compact:true)
+                        effect("体感鼓",$model.options.play.motion,"左右手可分别选音色。「边击＋镲」重甩时叠加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。",compact:true)
                     }
                 }
+            }
+            if model.pad.isJoy && model.options.play.motion {
+                HStack(spacing:20) {
+                    drumChoice("左手",$model.options.play.leftTone)
+                    drumChoice("右手",$model.options.play.rightTone)
+                }.frame(height:30)
             }
             Button{detail=1} label:{
                 HStack{Label(ui("触感微调"),systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right").font(.caption)}
@@ -1003,7 +1045,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(sleep),name:NSWorkspace.willSleepNotification,object:nil)
         DispatchQueue.main.async {
-            self.show()
+            if !CommandLine.arguments.contains("--background") {self.show()}
             if !CommandLine.arguments.contains("--paused") {self.model.enable()}
         }
     }

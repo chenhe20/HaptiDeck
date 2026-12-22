@@ -128,6 +128,41 @@ private func checkJoyMotion(_ check:(Bool,String)->Void) {
     for t in [1.0,1.08,1.16] {radio.send(empty,now:t,idle:true,motion:true)}
     check(pro.sent.count==2 && pro.sent.allSatisfy{$0[10] != 0x40},"Pro mode never requests motion")
     radio.close()
+    // Before user-selectable drums, saved profiles had no joyLeft/joyRight.
+    let old=Data(#"{"savedPlay":{"aftershock":false,"dj":false,"keys":true,"motion":true,"tone":"木鱼","sensitivity":0.4,"volume":0.52},"intensity":0.8,"punch":0.9,"weight":0.7,"light":0,"output":1}"#.utf8)
+    let migrated=try! JSONDecoder().decode(Options.self,from:old)
+    check(migrated.play.leftTone == .kick && migrated.play.rightTone == .accent && !migrated.play.dj && migrated.play.tone == .wood && migrated.intensity==0.8,"old profiles retain sound and user preferences")
+    for pad in [Pad.joy,.joy2] {
+        var options=Options.initial(for:pad)
+        options.play.leftTone = .wood;options.play.rightTone = .snare
+        let saved=try! JSONEncoder().encode(options)
+        let loaded=try! JSONDecoder().decode(Options.self,from:saved)
+        check(loaded==options && loaded.play.leftTone == .wood && loaded.play.rightTone == .snare,"independent saved drum assignments on "+pad.rawValue)
+        for side in [SwitchSide.left,.right] {
+            var patterns=Set<[Float]>()
+            for tone in JoyTone.allCases {
+                var play=loaded.play
+                if side == .left {play.leftTone=tone} else {play.rightTone=tone}
+                let voice=JoyDrums()
+                var pcm=[Float]()
+                for tick in 0..<40 {
+                    let now=Double(tick*pad.count)/3000
+                    let hits=tick==0 ? [JoyHit(side:side,power:0.96,time:now)]:[]
+                    var grip=Grip([])
+                    let block=voice.render(PadInput(joyHits:hits,live:true),play:play,now:now,grip:&grip,intensity:0.8,samples:pad.count)
+                    if tick==0 {
+                        let title=(side == .left ? "左 · ":"右 · ")+tone.rawValue
+                        let isolated=side == .left ? grip.left>0 && grip.right==0:grip.right>0 && grip.left==0
+                        check(voice.label==title && isolated && grip.pitch==(tone == .kick ? 53:103),pad.rawValue+" "+title+" label and haptics")
+                    }
+                    pcm+=block.notes
+                }
+                check(pcm.allSatisfy{$0.isFinite && abs($0)<0.52} && pcm.contains{abs($0)>0.015} && pcm.suffix(500).allSatisfy{$0==0},pad.rawValue+" "+tone.rawValue+" attack and decay")
+                patterns.insert(pcm)
+            }
+            check(patterns.count==9,pad.rawValue+" "+side.label+" nine unique sounds")
+        }
+    }
     var opt=Options.initial(for:.joy).play
     check(opt.motion && !Options.initial(for:.classic).play.motion,"new Joy-Con profile enables drums only on Joy-Con")
     let kit=JoyDrums()
@@ -166,7 +201,7 @@ private func checkJoyMotion(_ check:(Bool,String)->Void) {
         grip=empty
         total |= kit.render(p,play:opt,now:t,grip:&grip,intensity:0).cut
     }
-    check(total==0 && kit.label=="右 · 三连镲" && grip.level==0,"DJ off keeps heavy right rolls but disables cuts; zero intensity mutes feedback")
+    check(total==0 && kit.label=="右 · 边击＋镲" && grip.level==0,"DJ off keeps heavy right rolls but disables cuts; zero intensity mutes feedback")
 }
 
 private func checkJoy2(_ check:(Bool,String)->Void) {
