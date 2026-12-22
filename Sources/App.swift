@@ -408,7 +408,6 @@ struct Panel:View {
     @ObservedObject var model:Model
     @AppStorage(DeckLanguage.key) private var language=DeckLanguage.chinese.rawValue
     @State private var page=0
-    @State private var keyboardFocus=false
     @State private var detail=0
     @State private var guidePad=Pad.sony
     private func showGuide(){guidePad=model.pad;detail=3}
@@ -793,10 +792,7 @@ struct Panel:View {
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("HaptiDeck.page"))){ note in
             if let target=note.object as? Int {if target==3 {showGuide()} else {detail=target}}
         }
-        .focusEffectDisabled(!keyboardFocus)
-        .onReceive(NotificationCenter.default.publisher(for:Notification.Name("HaptiDeck.focus"))){ note in
-            keyboardFocus=(note.object as? Bool) ?? false
-        }
+        .focusEffectDisabled()
         .overlayPreferenceValue(HelpAnchor.self){positions in
             if let key=currentHelp,let hint=positions[key] {
                 GeometryReader { proxy in
@@ -829,14 +825,98 @@ struct Panel:View {
     }
 }
 
-// A status item can lack an on-screen anchor while macOS lays out the menu
-// bar. Recheck after resizing, including page changes and connection banners.
-func menuOrigin(_ frame:NSRect,visible:NSRect,anchor:NSRect?)->NSPoint {
-    let safe=visible.insetBy(dx:6,dy:6)
-    guard !visible.contains(frame) else{return frame.origin}
-    let x=anchor.map{$0.midX-frame.width/2} ?? (safe.maxX-frame.width)
-    return NSPoint(x:max(safe.minX,min(x,safe.maxX-frame.width)),
-                   y:max(safe.minY,min(frame.minY,safe.maxY-frame.height)))
+// Capture the menu bar once per opening. A resize must never choose a new display.
+struct MenuAnchor {
+    let visible:NSRect
+    let center,top:CGFloat
+
+    init?(button:NSRect,screen:NSRect,visible:NSRect,click:NSPoint?=nil,barHeight:CGFloat=24) {
+        let band=max(barHeight,screen.maxY-visible.maxY)
+        func inBar(_ p:NSPoint)->Bool {
+            screen.contains(p) && p.y>=screen.maxY-band-2
+        }
+        let valid = !button.isEmpty && inBar(NSPoint(x:button.midX,y:button.midY))
+        if let click {
+            guard inBar(click) else{return nil}
+            center = valid && abs(button.midX-click.x)<=max(button.width/2,barHeight*0.7) ? button.midX:click.x
+        } else {
+            guard valid else{return nil}
+            center=button.midX
+        }
+        self.visible=visible
+        top=min(visible.maxY,screen.maxY-barHeight,valid ? button.minY:screen.maxY)-5
+    }
+    func frame(_ size:NSSize)->NSRect {
+        let safe=visible.insetBy(dx:6,dy:0)
+        let x=max(safe.minX,min((center-size.width/2).rounded(),safe.maxX-size.width))
+        return NSRect(x:x,y:max(safe.minY,top-size.height),width:size.width,height:size.height)
+    }
+}
+
+final class DeckPanel:NSPanel {
+    // Leave the input method and its composition window with the editor.
+    override var canBecomeKey:Bool {false}
+    override var canBecomeMain:Bool {false}
+    private var anchor:MenuAnchor?
+    private var outside:Any?
+    private var measured=NSSize.zero
+
+    init(content:Panel) {
+        super.init(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        isReleasedWhenClosed=false
+        level = .popUpMenu
+        collectionBehavior=[.moveToActiveSpace,.fullScreenAuxiliary,.transient,.ignoresCycle]
+        hidesOnDeactivate=false
+        becomesKeyOnlyIfNeeded=true
+        isMovable=false
+        animationBehavior = .none
+        isOpaque=false
+        backgroundColor = .clear
+        hasShadow=true
+        appearance=NSAppearance(named:.darkAqua)
+        acceptsMouseMovedEvents=true
+        let host=NSHostingView(rootView:content.fixedSize().onGeometryChange(for:CGSize.self) { $0.size } action: { [weak self] size in
+            self?.resize(to:size)
+        })
+        host.wantsLayer=true
+        host.layer?.cornerRadius=14
+        host.layer?.cornerCurve = .continuous
+        host.layer?.masksToBounds=true
+        host.layer?.backgroundColor=NSColor(graphite).cgColor
+        host.sizingOptions=[.intrinsicContentSize]
+        contentView=host
+    }
+
+    private func resize(to size:NSSize) {
+        guard size.width>0,size.height>0 else{return}
+        measured=NSSize(width:ceil(size.width),height:ceil(size.height))
+        guard let anchor else{return}
+        let target=anchor.frame(measured)
+        if frame != target {setFrame(target,display:true,animate:false);invalidateShadow()}
+    }
+
+    func position(at position:MenuAnchor) {
+        anchor=position
+        let size=contentView!.fittingSize
+        resize(to:size.width>0 && size.height>0 ? size:measured)
+    }
+
+    func present(at position:MenuAnchor) {
+        self.position(at:position)
+        guard measured != .zero else{return}
+        orderFrontRegardless()
+        if outside==nil {
+            outside=NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak self] _ in
+                self?.dismiss()
+            }
+        }
+    }
+
+    @objc func dismiss(_ notification:Notification?=nil) {
+        if let outside {NSEvent.removeMonitor(outside);self.outside=nil}
+        anchor=nil
+        orderOut(nil)
+    }
 }
 
 enum MenuGlyph {
@@ -886,7 +966,8 @@ enum MenuGlyph {
 
 final class Delegate:NSObject,NSApplicationDelegate {
     let model=Model()
-    private let panel=NSPopover()
+    private lazy var panel=DeckPanel(content:Panel(model:model))
+    private var pendingShow:DispatchWorkItem?
     private var item:NSStatusItem!
     private var glyph=MenuGlyph.State.paused
     private var appearanceObserver:NSKeyValueObservation?
@@ -897,30 +978,16 @@ final class Delegate:NSObject,NSApplicationDelegate {
     }
     private var diagnosticTick=0.0
     func applicationDidFinishLaunching(_ notification:Notification){
-        NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown]) { event in
-            if event.type == .leftMouseDown || event.keyCode == 48 {
-                NotificationCenter.default.post(name:Notification.Name("HaptiDeck.focus"),object:event.type == .keyDown)
-            }
-            return event
-        }
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         appearanceObserver=item.button?.observe(\.effectiveAppearance,options:[.initial,.new]) { [weak self] _,_ in
             self?.refreshIcon()
         }
         item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
         item.button?.target=self; item.button?.action=#selector(toggle)
-        panel.behavior = .transient
-        panel.hasFullSizeContent=true
-        panel.animates=false;panel.appearance=NSAppearance(named:.darkAqua)
-        let host=NSHostingController(rootView:Panel(model:model))
-        host.sizingOptions=[.preferredContentSize]
-        host.view.wantsLayer=true
-        host.view.layer?.backgroundColor=NSColor(graphite).cgColor
-        panel.contentViewController=host
-        for name in [NSWindow.didMoveNotification,NSWindow.didResizeNotification] {
-            NotificationCenter.default.addObserver(self,selector:#selector(reposition(_:)),name:name,object:nil)
+        NotificationCenter.default.addObserver(panel,selector:#selector(DeckPanel.dismiss),name:NSApplication.didChangeScreenParametersNotification,object:nil)
+        for name in [NSWorkspace.activeSpaceDidChangeNotification,NSWorkspace.didActivateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(panel,selector:#selector(DeckPanel.dismiss),name:name,object:nil)
         }
-        NotificationCenter.default.addObserver(self,selector:#selector(reposition(_:)),name:NSApplication.didChangeScreenParametersNotification,object:nil)
         model.icon={ [weak self] active in
             let button=self?.item.button
             let waiting=active && self?.model.meter.connected==false
@@ -940,7 +1007,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
             if !CommandLine.arguments.contains("--paused") {self.model.enable()}
         }
     }
-    @objc func sleep(){model.off()}
+    @objc func sleep(){panel.dismiss();model.off()}
     private func contextMenu()->NSMenu {
         let menu=NSMenu()
         menu.autoenablesItems=false
@@ -981,52 +1048,61 @@ final class Delegate:NSObject,NSApplicationDelegate {
     }
     @objc private func openSettings(){present(2)}
     @objc private func openGuide(){present(3)}
+    private var menuClick:NSPoint?
     private func present(_ page:Int){
-        DispatchQueue.main.async { [weak self] in
-            guard let self else{return}
-            self.show()
-            NotificationCenter.default.post(name:Notification.Name("HaptiDeck.page"),object:page)
-        }
+        let location=menuClick
+        DispatchQueue.main.async { [weak self] in self?.show(click:location,page:page) }
     }
     @objc func toggle(){
+        pendingShow?.cancel()
         let event=NSApp.currentEvent
+        let click=event.flatMap { e in
+            [.leftMouseUp,.rightMouseUp].contains(e.type) ? NSEvent.mouseLocation:nil
+        }
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control)==true {
             guard let button=item.button else{return}
-            panel.performClose(nil)
+            panel.dismiss()
+            menuClick=click
             let menu=contextMenu()
             menu.popUp(positioning:nil,at:NSPoint(x:0,y:button.isFlipped ? button.bounds.maxY:button.bounds.minY),in:button)
         } else {
-            panel.isShown ? panel.performClose(nil):show()
+            panel.isVisible ? panel.dismiss():show(click:click)
         }
     }
-    @objc private func reposition(_ notification:Notification){
-        guard panel.isShown,notification.name == NSApplication.didChangeScreenParametersNotification ||
-                notification.object as? NSWindow === panel.contentViewController?.view.window else{return}
-        DispatchQueue.main.async { [weak self] in self?.fitMenu() }
+    private func locate(_ button:NSStatusBarButton,click:NSPoint?)->MenuAnchor? {
+        guard let window=button.window else{return nil}
+        var rect=window.convertToScreen(button.convert(button.bounds,to:nil))
+        // The menu bar host can park its proxy above the sole display while
+        // keeping the correct X. Never project this across multiple displays.
+        if NSScreen.screens.count==1,let screen=NSScreen.screens.first,
+           rect.minY>=screen.frame.maxY,rect.minY-screen.frame.maxY<=3*NSStatusBar.system.thickness {
+            rect.origin.y=screen.frame.maxY-max(rect.height,NSStatusBar.system.thickness)
+        }
+        for screen in NSScreen.screens {
+            if let anchor=MenuAnchor(button:rect,screen:screen.frame,visible:screen.visibleFrame,
+                                     click:click,barHeight:NSStatusBar.system.thickness) {return anchor}
+        }
+        return nil
     }
-    private func fitMenu(){
-        guard panel.isShown,let window=panel.contentViewController?.view.window else{return}
-        let anchor=item.button?.window?.frame
-        let screen=anchor.flatMap { a in NSScreen.screens.first{$0.frame.contains(NSPoint(x:a.midX,y:a.midY))} }
-        guard let visible=(screen ?? window.screen ?? NSScreen.main)?.visibleFrame else{return}
-        let origin=menuOrigin(window.frame,visible:visible,anchor:screen == nil ? nil:anchor)
-        if origin != window.frame.origin {window.setFrameOrigin(origin)}
-    }
-    private func show(){
+    private func show(click:NSPoint?=nil,page:Int?=nil,attempt:Int=0){
         guard let button=item.button else{return}
-        model.route=try? Route.current();model.loadDelay()
-        NotificationCenter.default.post(name:Notification.Name("HaptiDeck.focus"),object:false)
-        NSApp.activate()
-        panel.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
-        if let window=panel.contentViewController?.view.window {
-            window.makeKey()
-            window.makeFirstResponder(nil)
+        if attempt==0 {pendingShow?.cancel()}
+        // AppKit can report an off-screen status item on launch. Never flash a
+        // guessed position while waiting for the menu bar to finish layout.
+        guard let anchor=locate(button,click:click) else{
+            guard attempt<8 else{return}
+            let retry=DispatchWorkItem { [weak self] in self?.show(page:page,attempt:attempt+1) }
+            pendingShow=retry
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.08,execute:retry)
+            return
         }
-        fitMenu()
-        DispatchQueue.main.async { [weak self] in self?.fitMenu() }
+        pendingShow=nil
+        model.route=try? Route.current();model.loadDelay()
+        if let page {NotificationCenter.default.post(name:Notification.Name("HaptiDeck.page"),object:page)}
+        panel.present(at:anchor)
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool) -> Bool{show();return true}
-    func applicationWillTerminate(_ notification:Notification){model.quit()}
+    func applicationWillTerminate(_ notification:Notification){panel.dismiss();model.quit()}
 }
 @main struct App {
     static func main(){

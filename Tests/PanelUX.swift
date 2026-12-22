@@ -31,14 +31,27 @@ final class Model: ObservableObject {
 
 @main struct PanelUX {
     @MainActor static func main() throws{
-        let screen=NSRect(x:0,y:0,width:1920,height:1050)
-        var frame=NSRect(x:0,y:691,width:374,height:425)
-        frame.origin=menuOrigin(frame,visible:screen,anchor:nil)
-        precondition(screen.contains(frame))
-        precondition(menuOrigin(frame,visible:screen,anchor:nil)==frame.origin)
-        let external=NSRect(x:-1440,y:0,width:1440,height:880)
-        frame.origin=menuOrigin(frame,visible:external,anchor:NSRect(x:-1440,y:880,width:24,height:20))
-        precondition(external.contains(frame))
+        let screen=NSRect(x:0,y:0,width:1920,height:1080)
+        let usable=NSRect(x:0,y:0,width:1920,height:1050)
+        let icon=NSRect(x:1387,y:1054,width:22,height:22)
+        let anchor=MenuAnchor(button:icon,screen:screen,visible:usable,barHeight:30)!
+        let size=NSSize(width:348,height:425)
+        let home=anchor.frame(size)
+        precondition(home.midX==1398 && home.maxY==1045)
+        precondition(MenuAnchor(button:.zero,screen:screen,visible:usable)==nil)
+        let parked=NSRect(x:1379,y:1112,width:38,height:30)
+        precondition(MenuAnchor(button:parked,screen:screen,visible:usable)==nil)
+        let menuClick=NSPoint(x:1398,y:1064)
+        precondition(MenuAnchor(button:parked,screen:screen,visible:usable,click:menuClick,barHeight:30)?.frame(size)==home)
+        let second=NSRect(x:-1440,y:0,width:1440,height:900)
+        for x:CGFloat in [-1439,-700,-2] {
+            let pt=NSPoint(x:x,y:889)
+            precondition(MenuAnchor(button:icon,screen:screen,visible:usable,click:pt)==nil)
+            let other=MenuAnchor(button:icon,screen:second,visible:second,click:pt)!
+            precondition(second.contains(other.frame(size)))
+            precondition(other.frame(size).maxY==871)
+            if x == -700 {precondition(other.frame(size).midX==x)}
+        }
         let app=NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.finishLaunching()
@@ -57,11 +70,11 @@ final class Model: ObservableObject {
         let sheet=NSBitmapImageRep(data:icons.tiffRepresentation!)!
         try sheet.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:".build/panel/icons.png"))
         let model=Model()
-        let view=NSHostingView(rootView:Panel(model:model))
-        let window=NSWindow(contentRect:NSRect(origin:NSPoint(x:-3200,y:0),size:view.fittingSize),styleMask:[.borderless],backing:.buffered,defer:false)
-        window.contentView=view;window.appearance=NSAppearance(named:.darkAqua)
-        window.acceptsMouseMovedEvents=true
-        window.isReleasedWhenClosed=false
+        let window=DeckPanel(content:Panel(model:model))
+        precondition(!window.canBecomeKey && !window.canBecomeMain && window.styleMask.contains(.nonactivatingPanel))
+        let view=window.contentView!
+        let testAnchor=MenuAnchor(button:icon.offsetBy(dx:-4800,dy:0),screen:screen.offsetBy(dx:-4800,dy:0),visible:usable.offsetBy(dx:-4800,dy:0),barHeight:30)!
+        window.position(at:testAnchor)
         window.alphaValue=0
         window.orderFrontRegardless()
         defer {window.close()}
@@ -71,12 +84,14 @@ final class Model: ObservableObject {
                 app.sendEvent(event)
                 if Date() >= until {break}
             }
-            window.setContentSize(view.fittingSize)
             view.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
         }
         @discardableResult func shot(_ name:String)->NSBitmapImageRep {
             wait(0.15)
+            precondition(!window.isKeyWindow && !window.isMainWindow,name)
+            precondition(window.frame.origin.x==home.origin.x-4800 && window.frame.maxY==home.maxY,name)
+            precondition(view.fittingSize.height.rounded(.up)==view.bounds.height,name)
             let rect=view.bounds
             let rep=view.bitmapImageRepForCachingDisplay(in:rect)!
             view.cacheDisplay(in:rect,to:rep)
@@ -179,7 +194,7 @@ final class Model: ObservableObject {
         precondition(model.options.intensity==1)
         click(312,159);precondition(!model.options.stage.triggers)
         click(142,195);shot("fine-short")
-        click(31,31);click(312,159);click(142,195)
+        click(31,31);wait(0.15);click(312,159);wait(0.15);click(142,195);wait(0.15)
         for y:CGFloat in [75,113,151,189,227,265,303] {click(162,y)}
         let o=model.options
         precondition([o.punch,o.weight,o.crisp,o.density,o.stage.width,o.stage.glide,o.stage.force].allSatisfy{$0>0.2 && $0<0.3})
