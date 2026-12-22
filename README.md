@@ -16,7 +16,7 @@
 
 | 平台 | 系统播放时 | 手柄交互 | 安装 |
 | --- | --- | --- | --- |
-| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch Pro 和 Joy-Con 支持 HD 震动及 DJ，Switch 2 Pro 保留实验性触感 | 解压后打开 HaptiDeck.app，点击菜单栏波形图标，允许系统音频录制。仅本地签名，未公证 |
+| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch Pro 和 Joy-Con 支持 HD 震动及 DJ，Switch 2 Pro 保留实验性触感 | 解压后打开 HaptiDeck.app，点击菜单栏的手柄音符图标，允许系统音频录制。仅本地签名，未公证 |
 | Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 HaptiDeck.exe。关窗后在托盘右键暂停或退出。未签名 |
 | Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统提供的手柄震动，实验性 DualSense / Switch Pro USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
 
@@ -29,21 +29,24 @@
 | DualSense | 关机后按住 Create + PS，快闪后在蓝牙设置配对。已有人手确认无线短脉冲和系统混音 | 先在系统蓝牙里配对或接 USB。SDL3 增强报告和兼容震动路径待实机验证 | 蓝牙取决于系统是否暴露手柄振动器。USB OTG 接入后在开启前授权。HID 接口被占用时回退到系统振动器 |
 | Switch Pro | 蓝牙 HID、独立左右 HD 震动、系统混音 | SDL3 HIDAPI、兼容震动、本地混音 | 蓝牙系统振动器，实验性 USB OTG |
 | Joy-Con L / R | 单只或双只，蓝牙自动分左右、断开后合并 | 单只或双只，独立输出和按键合并 | 各自的系统振动器，单只折叠或双只分声道 |
-| Switch 2 Pro | 选择型号后长按 SYNC，临时 BLE 会话，未实测 | 无专用协议，兼容性未确认 | 无专用协议，兼容性未确认 |
+| Joy-Con 2 L / R | 源码版「连接」→「Joy-Con 2」，长按内侧 SYNC 后点「一键连接」。临时 BLE 会话，已实测双侧输入、体感鼓触发和系统混音 | 无专用协议 | 无专用协议 |
+| Switch 2 Pro | 源码版「连接」→「Switch 2 Pro」，长按顶部 SYNC 后点「一键连接」。临时 BLE 会话，未实测 | 无专用协议，兼容性未确认 | 无专用协议，兼容性未确认 |
 
 **初代 Switch Pro 和 Joy-Con 暂未实机验收。** Windows 使用第一个能打开的 SDL 手柄，若为 Joy-Con 则额外查找另一侧。Android 优先已授权且可写的 USB 手柄，再找系统可震动的手柄。手机回退默认关闭，界面显示实际选择的输出。三端未做同一硬件上的延迟对比。
 
 ## Mac 菜单栏
 
-主分支新增 [Joy-Con 体感鼓](docs/nintendo.md)。左手打底鼓，右手打边击，双手合击加重音。开启 DJ 后快速交替三次即可切片。
+主分支新增 [Joy-Con 和 Joy-Con 2 体感鼓](docs/nintendo.md)。左手打底鼓，右手打边击，双手合击加重音。开启 DJ 后快速交替三次即可切片。
 
-连接 DualSense、Switch Pro 或 Joy-Con 后，波形上方保留最近六次按键，右侧短暂显示对应效果。图标对应实体键形，最新输入高亮。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
+连接 DualSense、Switch Pro、Joy-Con 或 Joy-Con 2 后，波形上方保留最近六次按键，右侧短暂显示对应效果。图标对应实体键形，最新输入高亮。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
 
 **DualSense · Switch Pro · Joy-Con**
 
 <img src="docs/key-icons.png" width="292" alt="三种手柄的输入序列与混音反馈，从上到下依次为 DualSense、Switch Pro、Joy-Con">
 
 <p><img src="docs/sequence.png" width="300" alt="六次按键和 R1 循环提示">　<img src="docs/waiting.png" width="300" alt="等待连接"></p>
+
+左键打开面板。右键或按住 Control 点按，可开关触感、连接手柄、进入设置、切换语言或退出。语言支持简体中文、English 和跟随系统。
 
 总开关控制运行。暂停时仍可调整各项效果，冰蓝色为已选，灰色为关闭。问号悬停显示、点击固定，再点收起。菜单栏图标被挤出时，重新打开 HaptiDeck.app 可唤出面板。
 

@@ -45,6 +45,13 @@ final class Model: ObservableObject {
         engine.stop();pad=next;prefs.set(next.rawValue,forKey:"pad");load()
         if resume {enable()}
     }
+    func connect(_ next:Pad){
+        guard !pending,!meter.testing,!meter.practice else{return}
+        let resume=meter.running
+        if next != pad {choose(next)}
+        else if resume && next.directBLE {engine.rescan()}
+        if !resume {engine.start(next,test:false,linkOnly:true)}
+    }
     func enable(test:Bool=false,lightTest:Bool=false,speakerTest:Bool=false,practice:Bool=false){
         pending=true;route=try? Route.current();loadDelay()
         engine.start(pad,test:test,lightTest:lightTest,speakerTest:speakerTest,practice:practice)
@@ -144,7 +151,7 @@ private struct DeckSlider:NSViewRepresentable {
     }
     func updateNSView(_ view:NSSlider,context:Context){
         context.coordinator.slider=self
-        view.setAccessibilityLabel(title)
+        view.setAccessibilityLabel(ui(title))
         if view.maxValue != maximum {view.maxValue=maximum}
         if view.doubleValue != value {view.doubleValue=value}
     }
@@ -192,7 +199,7 @@ struct PadGlyph:View {
             return (sony ? ["square","xmark","circle","triangle"]:["y","b","a","x"])[i]+".circle"
         case 4...7:
             let direction=["up","right","down","left"][i-4]
-            return pad == .joy ? "arrowtriangle."+direction+".circle":"dpad."+direction+".filled"
+            return pad.isJoy ? "arrowtriangle."+direction+".circle":"dpad."+direction+".filled"
         case 8,9: return (i==8 ? "l":"r")+(sony ? "1":"")+".button.roundedbottom.horizontal"
         case 10,11: return (sony ? (i==10 ? "l2":"r2"):(i==10 ? "zl":"zr"))+".button.roundedtop.horizontal"
         case 12: return sony ? nil:"minus"
@@ -233,7 +240,7 @@ struct PadGlyph:View {
         Group {
             if let symbol {
                 Image(systemName:symbol).resizable().symbolRenderingMode(.monochrome)
-                    .symbolVariant(latest && (i<4 || (8...11).contains(i) || (pad == .joy && (4...7).contains(i))) ? .fill:.none)
+                    .symbolVariant(latest && (i<4 || (8...11).contains(i) || (pad.isJoy && (4...7).contains(i))) ? .fill:.none)
                     .scaledToFit().fontWeight(.medium)
                     .frame(maxWidth:i==12 || i==13 ? 16:25,maxHeight:i==12 || i==13 ? 15:19)
             } else {hardware}
@@ -243,11 +250,147 @@ struct PadGlyph:View {
     }
 }
 
+// The guide can be browsed without changing the active controller.
+extension Pad {
+    var pairingAsset:String {
+        switch self {
+        case .sony:return "DualSense"
+        case .joy2:return "Joy2"
+        case .joy:return "Joy"
+        case .pro:return "Pro2"
+        case .classic:return "Pro"
+        }
+    }
+    var pairingHint:String {
+        switch self {
+        case .sony:return "关机后按住 Create + PS，直到灯条快闪。"
+        case .joy2:return "取下手柄，长按内侧 SYNC 键直到指示灯滚动。连接两只时，左右各长按一次。"
+        case .joy:return "取下手柄，长按导轨上的 SYNC 键直到指示灯滚动。在系统蓝牙中分别配对左右手柄。"
+        case .pro,.classic:return "长按 USB-C 旁的 SYNC 键直到指示灯滚动。"
+        }
+    }
+}
+
+private struct PairingArt:View {
+    let pad:Pad
+    private static let images:[Pad:NSImage]=Dictionary(uniqueKeysWithValues:Pad.allCases.compactMap { pad -> (Pad,NSImage)? in
+        guard let path=Bundle.main.url(forResource:pad.pairingAsset,withExtension:"png",subdirectory:"Pairing"),
+              let image=NSImage(contentsOf:path) else{return nil}
+        return (pad,image)
+    })
+    private func marker(_ x:CGFloat,_ y:CGFloat,_ text:String,_ dx:CGFloat=0,_ dy:CGFloat = -22)->some View {
+        Circle().stroke(.black.opacity(0.8),lineWidth:4)
+            .overlay(Circle().stroke(Color.white,lineWidth:1.8))
+            .frame(width:18,height:18)
+            .overlay {
+                Text(text).font(.system(size:10,weight:.bold,design:.rounded)).fixedSize()
+                    .foregroundStyle(graphite).padding(.horizontal,6).padding(.vertical,2)
+                    .background(ice,in:Capsule()).offset(x:dx,y:dy)
+            }.position(x:x,y:y)
+    }
+    var body:some View {
+        ZStack {
+            if let image=Self.images[pad] {
+                Image(nsImage:image).resizable().scaledToFit().frame(width:280,height:140)
+                if pad.isJoy {
+                    let x:CGFloat=pad == .joy2 ? 166:155
+                    marker(x,38,"SYNC",0,-25)
+                    marker(x,104,"SYNC",0,25)
+                } else if pad == .sony {
+                    marker(100,29,"Create",-39,-9)
+                    marker(140,71,"PS",0,23)
+                } else {marker(159,72,"SYNC",0,23)}
+            } else {
+                Image(systemName:"gamecontroller").font(.system(size:54)).foregroundStyle(ice)
+            }
+        }.frame(width:280,height:140)
+         .frame(maxWidth:.infinity).padding(.vertical,8)
+         .background(RadialGradient(colors:[ice.opacity(0.12),.black.opacity(0.19)],center:.center,startRadius:0,endRadius:165),in:RoundedRectangle(cornerRadius:10))
+         .accessibilityHidden(true)
+    }
+}
+
+private struct ConnectionPage:View {
+    @ObservedObject var model:Model
+    let pad:Pad
+    let done:()->Void
+    private var m:Meter {model.meter}
+    private var selected:Bool {pad==model.pad}
+    private var linked:Bool {selected && m.connected}
+    private var searching:Bool {selected && (m.linkOnly || m.running || m.testing || m.practice)}
+    private var needsAccess:Bool {searching && m.bluetoothIssue == .access}
+    private var bluetoothOff:Bool {searching && m.bluetoothIssue == .off}
+    private var title:String {
+        if needsAccess {return "允许蓝牙访问"}
+        if bluetoothOff {return "打开蓝牙设置"}
+        if linked {return m.linkOnly ? "开启音乐触感":"完成"}
+        if !pad.directBLE {return "打开蓝牙设置"}
+        if searching {return m.linkOnly ? "取消搜索":"重新搜索"}
+        return "一键连接"
+    }
+    private func bluetooth(){
+        NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.BluetoothSettings")!)
+    }
+    private func connect(){
+        if needsAccess {
+            NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!)
+        } else if bluetoothOff {bluetooth()}
+        else if linked {
+            if m.linkOnly {model.enable()}
+            done()
+        } else if pad.directBLE && searching && m.linkOnly {model.off()}
+        else {
+            model.connect(pad)
+            if !pad.directBLE {bluetooth()}
+        }
+    }
+    private func side(_ label:String,_ ready:Bool)->some View {
+        let ok=selected && ready
+        return Label(ui(label)+" · "+ui(ok ? "已连接":searching ? "搜索中":"未连接"),systemImage:ok ? "checkmark.circle.fill":"circle")
+            .foregroundStyle(ok ? ice:Color.secondary)
+    }
+    var body:some View {
+        VStack(spacing:14) {
+            PairingArt(pad:pad)
+            Text(ui(pad.pairingHint)).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
+                .frame(maxWidth:.infinity,alignment:.leading)
+            HStack(spacing:18){
+                if needsAccess || bluetoothOff {Text(ui(m.linkStatus)).foregroundStyle(lilac)}
+                else if pad.isJoy {
+                    side("左",m.leftReady);side("右",m.rightReady)
+                } else if linked {Label(ui("已连接"),systemImage:"checkmark.circle.fill").foregroundStyle(ice)}
+                else if searching && pad.directBLE {Text(ui(m.linkStatus)).foregroundStyle(ice)}
+                else if !pad.directBLE {Text(ui("在「附近的设备」中选择 ")+(pad == .sony ? "DualSense Wireless Controller":"Pro Controller")).lineLimit(2)}
+                else {Text(ui("允许 HaptiDeck 使用蓝牙后即可直连。"))}
+            }.font(.system(size:12)).foregroundStyle(.secondary).frame(minHeight:18)
+            Button(action:connect) {
+                Text(ui(title)).font(.system(size:13,weight:.semibold)).foregroundStyle(graphite)
+                    .frame(maxWidth:.infinity).frame(height:34).background(ice,in:RoundedRectangle(cornerRadius:8))
+            }.buttonStyle(.plain).disabled(model.pending || m.testing || m.practice)
+            let addSide=linked && pad == .joy && !(m.leftReady && m.rightReady)
+            let cancel=m.linkOnly && (!pad.directBLE || linked || needsAccess || bluetoothOff)
+            if searching && (addSide || cancel) {
+                HStack(spacing:22) {
+                    if addSide {
+                        Button(ui("配对另一只")){bluetooth()}
+                    }
+                    if cancel {
+                        Button(ui(linked ? "断开连接":"取消搜索")){model.off()}
+                    }
+                }.buttonStyle(.plain).font(.caption).foregroundStyle(ice)
+            }
+        }
+    }
+}
+
 struct Panel:View {
     @ObservedObject var model:Model
+    @AppStorage(DeckLanguage.key) private var language=DeckLanguage.chinese.rawValue
     @State private var page=0
     @State private var keyboardFocus=false
     @State private var detail=0
+    @State private var guidePad=Pad.sony
+    private func showGuide(){guidePad=model.pad;detail=3}
     @State private var hovered:String?
     @State private var pinned:String?
     private var currentHelp:String? {hovered ?? pinned}
@@ -264,7 +407,7 @@ struct Panel:View {
         if m.running && sony && model.options.play.dj && interactive && !m.remixing {return "连接混音中"}
         if !m.performance.isEmpty && (page==2 || m.practice || (m.remixing && !m.performance.hasPrefix("混音中"))) {return m.performance}
         if m.practice {return "试奏中"}
-        if model.pad.originalSwitch {return m.status}
+        if model.pad.switchControls {return m.status}
         if !m.input {return "等待音乐"}
         return sony ? m.scene:"已连接"
     }
@@ -279,7 +422,7 @@ struct Panel:View {
     }
     private func name(_ text:String,_ tip:String)->some View {
         HStack(spacing:1) {
-            Text(text).fixedSize()
+            Text(ui(text)).fixedSize()
             Button {
                 if pinned==text {dismissHelp()} else {hovered=nil;pinned=text}
             } label:{
@@ -288,29 +431,30 @@ struct Panel:View {
                     .frame(width:22,height:26).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(text+"说明")
-            .accessibilityHint(tip)
+            .accessibilityLabel(ui(text)+(DeckLanguage.selected.usesEnglish ? " help":"说明"))
+            .accessibilityHint(ui(tip))
             .background(HelpTracking {inside in
                 if inside {
                     if pinned != text {pinned=nil}
                     hovered=text
                 } else if hovered==text {hovered=nil}
             })
-            .anchorPreference(key:HelpAnchor.self,value:.bounds){[text:HelpAnchor.Hint(bounds:$0,text:tip)]}
+            .anchorPreference(key:HelpAnchor.self,value:.bounds){[text:HelpAnchor.Hint(bounds:$0,text:ui(tip))]}
         }
     }
     private func slider(_ title:String,_ v:Binding<Double>,_ tip:String)->some View {
         HStack(spacing:10){
-            name(title,tip).frame(width:89,alignment:.leading)
+            name(title,tip).frame(width:DeckLanguage.selected.usesEnglish ? 108:89,alignment:.leading)
             DeckSlider(title:title,value:v)
             Text("\(Int((v.wrappedValue*100).rounded()))%").font(.system(size:12).monospacedDigit())
                 .foregroundStyle(.secondary).frame(width:40,alignment:.trailing)
         }.frame(height:30)
     }
-    private func effect(_ title:String,_ enabled:Binding<Bool>,_ tip:String)->some View {
-        HStack(spacing:8){
-            name(title,tip);Spacer(minLength:8)
-            Toggle(title,isOn:enabled).toggleStyle(DeckSwitch())
+    private func effect(_ title:String,_ enabled:Binding<Bool>,_ tip:String,compact:Bool=false)->some View {
+        HStack(spacing:compact ? 6:8){
+            name(title,tip)
+            if !compact {Spacer(minLength:8)}
+            Toggle(ui(title),isOn:enabled).toggleStyle(DeckSwitch())
         }.frame(height:30)
     }
     private func choice<C:View>(_ title:String,_ tip:String,@ViewBuilder _ items:()->C)->some View {
@@ -322,14 +466,14 @@ struct Panel:View {
     private func icon(_ symbol:String,_ tip:String,_ action:@escaping ()->Void)->some View {
         Button(action:action){Image(systemName:symbol).font(.system(size:15,weight:.medium))
             .frame(width:26,height:26).contentShape(Rectangle())}
-            .buttonStyle(.plain).foregroundStyle(.secondary).help(tip).accessibilityLabel(tip)
+            .buttonStyle(.plain).foregroundStyle(.secondary).help(ui(tip)).accessibilityLabel(ui(tip))
     }
     private var historyStrip:some View {
         let keys=m.history.strokes
         return HStack(spacing:4) {
             if keys.isEmpty {
                 Image(systemName:"music.note").font(.system(size:11,weight:.medium)).foregroundStyle(ice)
-                Text(status).font(.system(size:12,weight:.regular,design:.rounded))
+                Text(ui(status)).font(.system(size:12,weight:.regular,design:.rounded))
                     .foregroundStyle(.white.opacity(0.86)).lineLimit(1).minimumScaleFactor(0.8)
             } else {
                 ForEach(keys.indices,id:\.self) { i in
@@ -337,16 +481,16 @@ struct Panel:View {
                 }
             }
             Spacer(minLength:1)
-            if model.pad == .joy && !m.gesture.isEmpty {
-                Text(m.gesture).foregroundStyle(ice)
+            if model.pad.isJoy && !m.gesture.isEmpty {
+                Text(ui(m.gesture)).foregroundStyle(ice)
             } else if !m.history.hint.isEmpty {
-                Text(m.history.hint).foregroundStyle(ice)
+                Text(ui(m.history.hint)).foregroundStyle(ice)
             } else if m.scope.cutoff != 0 {
                 Text((m.scope.cutoff>0 ? "HP ":"LP ")+String(Int(abs(m.scope.cutoff)))+" Hz").foregroundStyle(ice)
             } else if m.scope.wet>0.01 {
                 Text("FX "+String(Int(m.scope.wet*100))+"%").foregroundStyle(ice)
             } else if !keys.isEmpty && (m.mixOffline || m.practice) {
-                Text(m.practice ? "试奏":"原声").foregroundStyle(.secondary)
+                Text(ui(m.practice ? "试奏":"原声")).foregroundStyle(.secondary)
             }
         }.font(.system(size:11,weight:.regular,design:.rounded)).monospacedDigit()
          .lineLimit(1).minimumScaleFactor(0.84).frame(height:21)
@@ -358,16 +502,16 @@ struct Panel:View {
             if !m.connected || model.pending {
                 HStack(spacing:6) {
                     if sony && !model.pending {
-                        Text("按")
+                        Text(ui("按"))
                         Text("PS").font(.system(size:11,weight:.semibold,design:.rounded))
                             .foregroundStyle(ice).frame(width:30,height:20)
                             .background(ice.opacity(0.11),in:RoundedRectangle(cornerRadius:6))
                             .overlay(RoundedRectangle(cornerRadius:6).strokeBorder(ice.opacity(0.24)))
-                        Text("键连接")
-                    } else {Text(status).lineLimit(2).minimumScaleFactor(0.9)}
+                        Text(ui("键连接"))
+                    } else {Text(ui(status)).lineLimit(2).minimumScaleFactor(0.9)}
                     Spacer(minLength:0)
-                    if model.pad != .pro && !model.pending {
-                        Button("蓝牙设置"){NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.BluetoothSettings")!)}
+                    if !model.pending && !m.testing && !m.practice {
+                        Button(ui("连接指南")){showGuide()}
                             .buttonStyle(.plain).foregroundStyle(ice).font(.system(size:11))
                     }
                 }.font(.system(size:12,weight:.regular,design:.rounded)).foregroundStyle(.white.opacity(0.82))
@@ -413,7 +557,7 @@ struct Panel:View {
                             strip(x-1.6,x+1.6,phase<0 ? lilac:ice,4)
                         }
                     }.frame(height:50)
-                     .help((cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:"右侧相位 %+.2f",$0)} ?? ""))
+                     .help(ui(cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:ui("右侧相位 %+.2f"),$0)} ?? ""))
                 }
             }
         }.padding(.horizontal,12).padding(.vertical,9)
@@ -423,17 +567,23 @@ struct Panel:View {
     private var header:some View {
         HStack(spacing:10){
             if detail==0 {
-                Image(systemName:"waveform").font(.system(size:18,weight:.semibold)).foregroundStyle(ice)
+                Image(nsImage:MenuGlyph.headerIcon).accessibilityHidden(true)
                 Text("HaptiDeck").font(.system(size:17,weight:.semibold))
             } else {
                 icon("chevron.left","返回"){detail=0}
-                Text(detail==1 ? "触感微调":"设置").font(.system(size:15,weight:.semibold))
+                Text(detail==3 && DeckLanguage.selected.usesEnglish ? "Connect":ui(detail==3 ? "连接手柄":detail==1 ? "触感微调":"设置")).font(.system(size:15,weight:.semibold))
             }
             Spacer()
             if detail==0 {icon("gearshape","设置"){detail=2}}
-            Toggle("音乐触感",isOn:Binding(get:{active},set:{v in v ? model.enable():model.off()}))
-                .toggleStyle(DeckSwitch(large:true))
-                .help(active ? "停止所有效果":"跟随系统音乐")
+            if detail==3 {
+                Picker(ui("手柄"),selection:$guidePad){
+                    ForEach(Pad.allCases,id: \.self){Text(ui($0.rawValue)).tag($0)}
+                }.labelsHidden().fixedSize().pickerStyle(.menu)
+            } else {
+                Toggle(ui("音乐触感"),isOn:Binding(get:{active},set:{v in v ? model.enable():model.off()}))
+                    .toggleStyle(DeckSwitch(large:true))
+                    .help(ui(active ? "停止所有效果":"跟随系统音乐"))
+            }
         }.frame(height:30)
     }
     private var touch:some View {
@@ -442,16 +592,17 @@ struct Panel:View {
             if sony {
                 effect("自适应扳机",$model.options.stage.triggers,"L2 随低音加重，R2 跟鼓点弹动。")
             }
-            if model.pad.originalSwitch {
-                HStack(spacing:20) {
-                    effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。")
-                    if model.pad == .joy {
-                        effect("体感鼓",$model.options.play.motion,"左手甩腕打底鼓，右手打边击，重甩加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。")
+            if model.pad.switchControls {
+                HStack(spacing:0) {
+                    effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。",compact:model.pad.isJoy)
+                    if model.pad.isJoy {
+                        Spacer(minLength:16)
+                        effect("体感鼓",$model.options.play.motion,"左手甩腕打底鼓，右手打边击，重甩加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。",compact:true)
                     }
                 }
             }
             Button{detail=1} label:{
-                HStack{Label("触感微调",systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right").font(.caption)}
+                HStack{Label(ui("触感微调"),systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right").font(.caption)}
                     .contentShape(Rectangle()).frame(height:28)
             }.buttonStyle(.plain).foregroundStyle(.secondary)
         }
@@ -476,9 +627,9 @@ struct Panel:View {
                 slider("亮度",$model.options.stage.brightness,"调整灯条亮度。")
             }
             choice("扬声器","低音余震为重拍加回响。\n空间声外放所有系统声音，需关闭演奏页的三个开关。"){
-                Picker("扬声器",selection:speaker){
-                    Text("关闭").tag(0);Text("低音余震").tag(1)
-                    Text(model.options.stage.speaker && model.options.play.interactive ? "空间声（暂停）":"空间声").tag(2).disabled(model.options.play.interactive)
+                Picker(ui("扬声器"),selection:speaker){
+                    Text(ui("关闭")).tag(0);Text(ui("低音余震")).tag(1)
+                    Text(ui(model.options.stage.speaker && model.options.play.interactive ? "空间声（暂停）":"空间声")).tag(2).disabled(model.options.play.interactive)
                 }
             }
             if speaker.wrappedValue==1 {
@@ -495,8 +646,8 @@ struct Panel:View {
             effect("体感乐器",$model.options.play.motion,"甩腕敲击，动作越快声音越响。")
             if model.options.play.motion {
                 choice("音色","选择甩腕时的打击乐音色。"){
-                    Picker("音色",selection:$model.options.play.tone){
-                        ForEach(Percussion.allCases,id:\.self){Text($0.rawValue).tag($0)}
+                    Picker(ui("音色"),selection:$model.options.play.tone){
+                        ForEach(Percussion.allCases,id:\.self){Text(ui($0.rawValue)).tag($0)}
                     }
                 }
                 slider("灵敏度",$model.options.play.sensitivity,"调高后，轻转手腕即可触发。")
@@ -515,8 +666,8 @@ struct Panel:View {
             }.frame(height:30)
             if sony {
                 choice("蓝牙输出","自动优先使用波形，蓝牙拥堵或外放时切换为普通震动。"){
-                    Picker("蓝牙输出",selection:$model.options.output) {
-                        Text("自动").tag(0);Text("波形").tag(1);Text("普通震动").tag(2)
+                    Picker(ui("蓝牙输出"),selection:$model.options.output) {
+                        Text(ui("自动")).tag(0);Text(ui("波形")).tag(1);Text(ui("普通震动")).tag(2)
                     }
                 }
             }
@@ -524,43 +675,52 @@ struct Panel:View {
                 name("测试",sony ? "测试握把震动、灯条或扬声器。":"测试手柄震动。").controlSize(.regular)
                 Spacer()
                 let grip=m.testing && !m.lightTest && !m.speakerTest
-                Button(grip ? "停止":"握把"){grip ? model.cancelTest():model.enable(test:true)}
+                Button(ui(grip ? "停止":"握把")){grip ? model.cancelTest():model.enable(test:true)}
                     .disabled(m.testing && !grip)
                 if sony {
-                    Button(m.lightTest ? "停止":"灯条"){m.lightTest ? model.cancelTest():model.enable(test:true,lightTest:true)}
+                    Button(ui(m.lightTest ? "停止":"灯条")){m.lightTest ? model.cancelTest():model.enable(test:true,lightTest:true)}
                         .disabled(m.testing && !m.lightTest)
-                    Button(m.speakerTest ? "停止":"试音"){m.speakerTest ? model.cancelTest():model.enable(test:true,speakerTest:true)}
+                    Button(ui(m.speakerTest ? "停止":"试音")){m.speakerTest ? model.cancelTest():model.enable(test:true,speakerTest:true)}
                         .disabled(!m.speakerTest && (m.testing || model.options.stage.volume==0))
                 }
             }.controlSize(.small).frame(height:30).disabled(m.practice)
             if sony && m.connected && interactive {
                 let missing=PadInput.names.enumerated().compactMap{m.keyMask & (1 << $0.offset)==0 ? $0.element:nil}
                 HStack {
-                    name("按键",missing.isEmpty ? "全部按键已响应。":"待按下\n"+missing.joined(separator:"  "))
+                    name("按键",missing.isEmpty ? "全部按键已响应。":ui("待按下\n")+missing.joined(separator:"  "))
                     Spacer()
                     Text("\(PadInput.names.count-missing.count) / \(PadInput.names.count)").monospacedDigit().foregroundStyle(.secondary)
                 }.frame(height:26)
             }
+            HStack {
+                Text(ui("语言"))
+                Spacer()
+                Picker(ui("语言"),selection:$language){
+                    ForEach(DeckLanguage.allCases,id:\.rawValue){Text($0.title).tag($0.rawValue)}
+                }.labelsHidden().fixedSize()
+            }.frame(height:28)
             Divider().padding(.vertical,4)
             HStack{
-                Button("蓝牙设置"){NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.BluetoothSettings")!)}
+                Button(ui("连接手柄")){showGuide()}.disabled(m.testing || m.practice)
                 Spacer()
-                Button("退出 HaptiDeck"){NSApp.terminate(nil)}
+                Button(ui("退出 HaptiDeck")){NSApp.terminate(nil)}
             }.buttonStyle(.plain).foregroundStyle(.secondary).frame(height:26)
         }
     }
     private var footer:some View {
         HStack(spacing:8){
             Image(systemName:"gamecontroller.fill").foregroundStyle(m.connected ? ice:Color.secondary)
-            Picker("手柄",selection:Binding(get:{model.pad},set:model.choose)){
-                ForEach(Pad.allCases,id:\.self){Text($0.rawValue).tag($0)}
+            Picker(ui("手柄"),selection:Binding(get:{model.pad},set:model.choose)){
+                ForEach(Pad.allCases,id:\.self){Text(ui($0.rawValue)).tag($0)}
             }.labelsHidden().fixedSize().pickerStyle(.menu)
-            .help(model.pad == .joy ? "在系统蓝牙设置中分别配对左右 Joy-Con。":model.pad != .pro ? "通过系统蓝牙连接 \(model.pad.rawValue)。":"开启后长按顶部 SYNC，建立临时连接。")
-            Spacer()
+            .help(ui("选择手柄型号"))
+            Spacer(minLength:0)
+            Button(ui(m.connected ? "已连接":m.linkOnly ? "搜索中":"连接")){showGuide()}
+                .buttonStyle(.plain).foregroundStyle(ice).help(ui("连接手柄")).disabled(m.testing || m.practice)
             if sony && (m.practice || (page==2 && interactive && !m.running && !m.testing)) {
-                Button(m.practice ? "结束试奏":"自由试奏"){
+                Button(ui(m.practice ? "结束试奏":"自由试奏")){
                     m.practice ? model.off():model.enable(practice:true)
-                }.help("单独演奏手柄乐器。")
+                }.help(ui("单独演奏手柄乐器。"))
             }
         }.frame(height:28)
     }
@@ -574,7 +734,7 @@ struct Panel:View {
                         ForEach(["触感","声光","演奏"].indices,id:\.self){index in
                             let title=["触感","声光","演奏"][index]
                             Button{page=index} label:{
-                                Text(title).font(.system(size:13,weight:page==index ? .semibold:.regular))
+                                Text(ui(title)).font(.system(size:13,weight:page==index ? .semibold:.regular))
                                     .foregroundStyle(page==index ? ice:Color.white.opacity(0.68))
                                     .frame(maxWidth:.infinity).frame(height:26)
                                     .background(page==index ? ice.opacity(0.15):Color.clear,in:RoundedRectangle(cornerRadius:7))
@@ -588,24 +748,30 @@ struct Panel:View {
                 else if page==1 && sony {scene}
                 else {touch}
             } else if detail==1 {fine}
+            else if detail==3 {ConnectionPage(model:model,pad:guidePad){detail=0}}
             else {settings}
-            if let error=m.error {
-                Text(error).font(.caption).foregroundStyle(lilac).fixedSize(horizontal:false,vertical:true)
-            } else if active && m.mixOffline {
+            if let error=m.error,detail != 3 || model.pad==guidePad {
+                Text(ui(error)).font(.caption).foregroundStyle(lilac).fixedSize(horizontal:false,vertical:true)
+            } else if detail != 3 && active && m.mixOffline {
                 HStack {
-                    Text(m.status).font(.caption).foregroundStyle(lilac)
+                    Text(ui(m.status)).font(.caption).foregroundStyle(lilac)
                     Spacer()
-                    Button("重试混音"){model.retryMix()}.controlSize(.small)
+                    Button(ui("重试混音")){model.retryMix()}.controlSize(.small)
                 }
-            } else if active && (detail != 0 || m.status != status) && (m.status.contains("拥堵") || m.status.contains("失败") || m.status.contains("中断")) {
-                Text(m.status).font(.caption).foregroundStyle(lilac).fixedSize(horizontal:false,vertical:true)
-            } else if detail != 0 && active && !m.connected {
-                Text(status).font(.caption).foregroundStyle(lilac)
+            } else if detail != 3 && active && (detail != 0 || m.status != status) && (m.status.contains("拥堵") || m.status.contains("失败") || m.status.contains("中断")) {
+                Text(ui(m.status)).font(.caption).foregroundStyle(lilac).fixedSize(horizontal:false,vertical:true)
+            } else if detail != 0 && detail != 3 && active && !m.connected {
+                Text(ui(status)).font(.caption).foregroundStyle(lilac)
             }
             if detail==0 {Divider();footer}
         }
         .padding(.horizontal,18).padding(.vertical,16).frame(width:348).font(.system(size:13,weight:.regular,design:.rounded)).tint(ice).preferredColorScheme(.dark)
         .background(graphite)
+        .environment(\.locale,Locale(identifier:DeckLanguage.selected.usesEnglish ? "en":"zh-Hans"))
+        .onChange(of:language){dismissHelp()}
+        .onReceive(NotificationCenter.default.publisher(for:Notification.Name("HaptiDeck.page"))){ note in
+            if let target=note.object as? Int {if target==3 {showGuide()} else {detail=target}}
+        }
         .focusEffectDisabled(!keyboardFocus)
         .onReceive(NotificationCenter.default.publisher(for:Notification.Name("HaptiDeck.focus"))){ note in
             keyboardFocus=(note.object as? Bool) ?? false
@@ -633,7 +799,7 @@ struct Panel:View {
         .onChange(of:active){dismissHelp()}
         .onChange(of:page){dismissHelp()}
         .onChange(of:detail){dismissHelp()}
-        .onChange(of:model.pad){dismissHelp();page=0;detail=0}
+        .onChange(of:model.pad){dismissHelp();page=0;if detail != 3 {detail=0}}
         .onChange(of:model.options){
             dismissHelp();model.save()
             if m.practice && !interactive {model.off()}
@@ -654,24 +820,81 @@ func menuOrigin(_ frame:NSRect,visible:NSRect,anchor:NSRect?)->NSPoint {
 
 enum MenuGlyph {
     enum State:Int,CaseIterable {case paused,waiting,playing}
-    static func image(_ state:State)->NSImage {
-        let image=NSImage(size:NSSize(width:22,height:18),flipped:false){_ in
-            // A dark keyline and light centre keep the mark legible against photos.
-            let outline=NSBezierPath(roundedRect:NSRect(x:0.5,y:0.5,width:21,height:17),xRadius:5.5,yRadius:5.5)
-            NSColor(srgbRed:0.067,green:0.073,blue:0.125,alpha:0.94).setFill();outline.fill()
-            NSColor.white.withAlphaComponent(0.52).setStroke();outline.lineWidth=0.8;outline.stroke()
-            let heights:[CGFloat]=state == .playing ? [4,9,13,6,9] : state == .waiting ? [3,6,10,6,3]:[9,9]
-            for (i,h) in heights.enumerated(){
-                let x=state == .paused ? 8.5+CGFloat(i)*5:5+CGFloat(i)*3
-                let w:CGFloat=state == .paused ? 2.6:2.05
-                let c=state == .paused ? NSColor.white:NSColor(srgbRed:0.55+CGFloat(i)*0.078,green:0.86-CGFloat(i)*0.035,blue:1,alpha:1)
-                c.setFill()
-                NSBezierPath(roundedRect:NSRect(x:x-w/2,y:9-h/2,width:w,height:h),xRadius:w/2,yRadius:w/2).fill()
-            }
-            if state == .waiting {
-                NSColor(srgbRed:0.067,green:0.073,blue:0.125,alpha:1).setFill()
-                NSBezierPath(rect:NSRect(x:3,y:8.25,width:16,height:1.5)).fill()
-            }
+    // The status item drops the small face buttons to keep both notes legible.
+    static func body()->NSBezierPath {
+        let p=NSBezierPath()
+        p.move(to:NSPoint(x:60,y:15))
+        func line(_ x:CGFloat,_ y:CGFloat){p.line(to:NSPoint(x:x,y:y))}
+        func curve(_ x1:CGFloat,_ y1:CGFloat,_ x2:CGFloat,_ y2:CGFloat,_ x:CGFloat,_ y:CGFloat){
+            p.curve(to:NSPoint(x:x,y:y),controlPoint1:NSPoint(x:x1,y:y1),controlPoint2:NSPoint(x:x2,y:y2))
+        }
+        curve(46,15,39,11,29,12)
+        curve(13,13,10,25,6,43)
+        curve(1,66,-2,84,10,89)
+        curve(23,95,31,74,40,74)
+        line(80,74)
+        curve(89,74,97,95,110,89)
+        curve(122,84,119,66,114,43)
+        curve(110,25,107,13,91,12)
+        curve(81,11,74,15,60,15)
+        p.close()
+        return p
+    }
+    static func symbols(small:Bool)->NSBezierPath {
+        let p=NSBezierPath()
+        func dot(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat){
+            p.appendOval(in:NSRect(x:x-r,y:y-r,width:r*2,height:r*2))
+        }
+        func bar(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat){
+            p.appendRoundedRect(NSRect(x:x,y:y,width:w,height:h),xRadius:1.9,yRadius:1.9)
+        }
+        let k:CGFloat=small ? 1.23:1
+        let tr=NSAffineTransform()
+        tr.translateX(by:60,yBy:45);tr.scale(by:k);tr.translateX(by:-60,yBy:-45)
+        dot(45,55,9);dot(72,50,9)
+        bar(46,30,8,25);bar(73,24,8,26)
+        p.move(to:NSPoint(x:46,y:29));p.line(to:NSPoint(x:81,y:22))
+        p.line(to:NSPoint(x:81,y:34));p.line(to:NSPoint(x:46,y:41));p.close()
+        p.transform(using:tr as AffineTransform)
+        if !small {
+            bar(15,40,18,6);bar(21,34,6,18)
+            dot(93,48,4.4);dot(102,38,4.4)
+        }
+        return p
+    }
+    static func draw(_ state:State,in rect:NSRect,edge:Bool) {
+        NSGraphicsContext.saveGraphicsState()
+        defer {NSGraphicsContext.restoreGraphicsState()}
+        let transform=NSAffineTransform()
+        transform.translateX(by:rect.minX,yBy:rect.minY)
+        transform.scaleX(by:rect.width/120,yBy:rect.height/100)
+        transform.concat()
+        let p=body()
+        let ink=NSColor(srgbRed:0.043,green:0.049,blue:0.115,alpha:1)
+        if edge {
+            ink.withAlphaComponent(0.9).setStroke()
+            p.lineJoinStyle = .round;p.lineWidth=9;p.stroke()
+        }
+        if state == .paused {
+            NSColor.white.setFill();p.fill()
+        }else{
+            let ice=NSColor(srgbRed:0.42,green:0.83,blue:1,alpha:1)
+            let frost=NSColor(srgbRed:0.85,green:0.91,blue:1,alpha:1)
+            let violet=NSColor(srgbRed:0.67,green:0.54,blue:1,alpha:1)
+            NSGradient(colors:[ice,frost,violet])!.draw(in:p,angle:24)
+        }
+        ink.setFill()
+        symbols(small:rect.width<40).fill()
+        if edge && state == .waiting {
+            let ring=NSBezierPath(ovalIn:NSRect(x:94,y:66,width:24,height:24))
+            ink.setFill();ring.fill()
+            NSColor.white.setStroke();ring.lineWidth=6;ring.stroke()
+        }
+    }
+    static let headerIcon=image(.playing,header:true)
+    static func image(_ state:State,header:Bool=false)->NSImage {
+        let image=NSImage(size:NSSize(width:22,height:18),flipped:true){_ in
+            draw(state,in:NSRect(x:0.5,y:0.25,width:21,height:17.5),edge:!header)
             return true
         }
         image.isTemplate=false
@@ -695,6 +918,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         item.button?.image=MenuGlyph.image(.paused)
+        item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
         item.button?.target=self; item.button?.action=#selector(toggle)
         panel.behavior = .transient
         panel.hasFullSizeContent=true
@@ -713,11 +937,11 @@ final class Delegate:NSObject,NSApplicationDelegate {
             let waiting=active && self?.model.meter.connected==false
             let state:MenuGlyph.State=waiting ? .waiting:active ? .playing:.paused
             if self?.glyph != state {self?.glyph=state;button?.image=MenuGlyph.image(state)}
-            button?.toolTip=waiting ? (self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":self?.model.meter.status):"HaptiDeck"
+            button?.toolTip=waiting ? ui(self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":(self?.model.meter.status ?? "等待连接")):"HaptiDeck"
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime
                 let m=self.model.meter
-                let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
+                let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) imu=\(m.imuL),\(m.imuR) drums=\(m.hitsL),\(m.hitsR) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
                 try? line.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("undertone-state.txt"),atomically:true,encoding:.utf8)
             }
         }
@@ -728,7 +952,64 @@ final class Delegate:NSObject,NSApplicationDelegate {
         }
     }
     @objc func sleep(){model.off()}
-    @objc func toggle(){panel.isShown ? panel.performClose(nil):show()}
+    private func contextMenu()->NSMenu {
+        let menu=NSMenu()
+        menu.autoenablesItems=false
+        @discardableResult func add(_ title:String,_ action:Selector?,_ symbol:String,_ key:String="")->NSMenuItem {
+            let row=menu.addItem(withTitle:title,action:action,keyEquivalent:key)
+            row.target=self
+            row.image=NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
+            return row
+        }
+        let m=model.meter
+        let on=m.running || m.testing || m.practice || model.pending
+        add(ui(on ? "停止所有效果":"开启音乐触感"),#selector(toggleMusic),on ? "stop.circle":"play.circle")
+        menu.addItem(.separator())
+        add(ui("连接手柄")+"…",#selector(openGuide),"gamecontroller").isEnabled = !m.testing && !m.practice && !model.pending
+        add(ui("设置")+"…",#selector(openSettings),"gearshape",",")
+        let row=add(ui("语言"),nil,"globe")
+        let languages=NSMenu()
+        for lang in DeckLanguage.allCases {
+            let option=languages.addItem(withTitle:lang.title,action:#selector(languageChanged(_:)),keyEquivalent:"")
+            option.target=self
+            option.representedObject=lang.rawValue
+            option.state=lang == DeckLanguage.selected ? .on:.off
+        }
+        row.submenu=languages
+        menu.addItem(.separator())
+        add(ui("退出 HaptiDeck"),#selector(quitApp),"power","q")
+        return menu
+    }
+    @objc private func languageChanged(_ sender:NSMenuItem){
+        guard let code=sender.representedObject as? String,let value=DeckLanguage(rawValue:code) else{return}
+        DeckLanguage.selected=value
+        model.icon?(model.meter.running || model.meter.practice || model.meter.testing)
+    }
+    @objc private func quitApp(){NSApp.terminate(nil)}
+    @objc private func toggleMusic(){
+        let m=model.meter
+        if m.running || m.testing || m.practice || model.pending {model.off()} else {model.enable()}
+    }
+    @objc private func openSettings(){present(2)}
+    @objc private func openGuide(){present(3)}
+    private func present(_ page:Int){
+        DispatchQueue.main.async { [weak self] in
+            guard let self else{return}
+            self.show()
+            NotificationCenter.default.post(name:Notification.Name("HaptiDeck.page"),object:page)
+        }
+    }
+    @objc func toggle(){
+        let event=NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control)==true {
+            guard let button=item.button else{return}
+            panel.performClose(nil)
+            let menu=contextMenu()
+            menu.popUp(positioning:nil,at:NSPoint(x:0,y:button.isFlipped ? button.bounds.maxY:button.bounds.minY),in:button)
+        } else {
+            panel.isShown ? panel.performClose(nil):show()
+        }
+    }
     @objc private func reposition(_ notification:Notification){
         guard panel.isShown,notification.name == NSApplication.didChangeScreenParametersNotification ||
                 notification.object as? NSWindow === panel.contentViewController?.view.window else{return}

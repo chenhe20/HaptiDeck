@@ -14,6 +14,7 @@ private final class SwitchFixture:SwitchEndpoint {
 }
 
 func checkNintendo(_ check:(Bool,String)->Void) {
+    checkJoy2(check)
     let silent:[UInt8]=[0,1,64,64]
     var packet=SwitchPacket()
     let neutral=packet.make()
@@ -166,4 +167,65 @@ private func checkJoyMotion(_ check:(Bool,String)->Void) {
         total |= kit.render(p,play:opt,now:t,grip:&grip,intensity:0).cut
     }
     check(total==0 && kit.label=="右 · 三连镲" && grip.level==0,"DJ off keeps heavy right rolls but disables cuts; zero intensity mutes feedback")
+}
+
+private func checkJoy2(_ check:(Bool,String)->Void) {
+    let ad=Data([0,0,0,0,0,126,5,103,32]),other=Data([0,0,0,0,0,126,5,102,32])
+    check(SwitchRadio.matches(ad,side:.left) && !SwitchRadio.matches(ad,side:.right) &&
+          SwitchRadio.matches(other,side:.right) && !SwitchRadio.matches(other) &&
+          !SwitchRadio.matches(ad.dropLast(),side:.left),"Joy-Con 2 separates BLE advertisements")
+    check(Pad.joy2.directBLE && !Pad.joy2.originalSwitch && Options.initial(for:.joy2).play.motion,"Joy-Con 2 BLE profile")
+    var l=Joy2Input(),r=Joy2Input()
+    var v=Data(count:63)
+    check(!l.receive(v.prefix(48),side:.left,now:0),"Joy-Con 2 drops truncated input")
+    v[6]=0x42;v[10]=255;v[11]=15;v[12]=128
+    _=l.receive(v,side:.left,now:1)
+    v[4]=0x88;v[5]=2
+    _=r.receive(v,side:.right,now:1.01)
+    let input=SwitchReader.merge([r.take(1.02),l.take(1.02)])
+    check(input.held & (1<<4) != 0 && input.held & (1<<2) != 0 && input.right==1 && input.lx>0.9 &&
+          input.events.first?.time==1,"Joy-Con 2 merges D-pad, sticks, A, ZR and edges")
+    check(l.take(1.03).taps==0 && !r.take(1.4).live,"Joy-Con 2 releases stale input")
+    var grip=Grip([]);grip.right=0.65;grip.weight=0.6
+    let voice=JoyDrums().render(input,play:Options.initial(for:.joy2).play,now:1.1,grip:&grip,intensity:0.5,samples:Pad.joy2.count)
+    check(voice.notes.count==225 && Pad.joy2.count==45,"Joy-Con 2 drums match the 15 ms BLE packet cadence")
+    let lOut=SwitchRadio.packet(15,grip,side:.left,single:false)
+    let rOut=SwitchRadio.packet(15,grip,side:.right,single:false)
+    check(lOut[1]==0x1f && rOut[1]==0x5f && rOut.count==42 && rOut.dropFirst(7).allSatisfy{$0==0} &&
+          SwitchRadio.packet(15,grip,side:.left,single:true)==rOut,"Joy-Con 2 independent motor slots and single-side fold")
+    v=Data(count:63);v[49]=16
+    for i in 1...10 {
+        v[42]=UInt8(i);v[55]=i>6 ? 22:0
+        _=l.receive(v,side:.left,now:3+Double(i)*0.005)
+    }
+    check(l.take(3.06).joyHits.first?.side == .left && l.take(3.07).joyHits.isEmpty,"Joy-Con 2 wrist survives interleaved key reports once")
+    for i in 1...12 {
+        _=l.receive(v,side:.left,now:3.08+Double(i)*0.005)
+    }
+    check(l.take(3.15).joyHits.isEmpty,"Joy-Con 2 repeated IMU timestamps cannot retrigger a stroke")
+    var wrist=Joy2Strike()
+    func wave(_ rate:Double,_ g:Double,_ t:Double)->Bool {
+        wrist.read(rate:rate,gravity:g,now:t) != nil
+    }
+    check(!wave(410,1,0) && !wave(3,1,0.03) && !wave(95,1,0.06) && wave(108,1,0.09),
+          "two gentle BLE samples fire immediately after settling")
+    check(!wave(9,1.7,0.12) && !wave(2,1,0.15) && !wave(310,1,0.18),
+          "motor acceleration and rapid wrist return do not double trigger")
+    check(!wave(4,1,0.24) && wave(75,1.26,0.27) && !wave(440,1.4,0.30),
+          "a short wrist flick with acceleration fires once")
+    check(!wave(520,1.4,0.36) && !wave(610,1.4,0.42) && !wave(135,1.4,0.45) && wave(450,2,0.51),
+          "a fast second stroke after a velocity trough works without resting")
+    check(!wave(400,2,0.92) && !wave(3,1,0.95) && !wave(99,1,1.0) && !wave(98,1,1.12),
+          "stale motion and widely spaced noise cannot form a beat")
+    let drums=JoyDrums(),play=Options.initial(for:.joy2).play
+    func beat(_ t:Double)->Grip {
+        let hits=t==0 ? [JoyHit(side:.left,power:0.75,time:t)]:[]
+        var g=Grip([])
+        _=drums.render(PadInput(joyHits:hits,live:true),play:play,now:t,grip:&g,intensity:0.8,samples:45)
+        return g
+    }
+    let onset=beat(0),tail=beat(0.045),end=beat(0.075)
+    check(onset.left>tail.left && tail.left>0 && tail.right==0 && end.level==0 && drums.hitsL==1 &&
+          SwitchRadio.packet(0,onset,side:.left,single:false)[6]>30,
+          "Joy-Con 2 kick drives BLE impact and decays over several packets")
 }

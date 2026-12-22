@@ -16,10 +16,14 @@ struct Scope {
     }
 }
 struct Meter {
+    var linkOnly=false,leftReady=false,rightReady=false
+    var linkStatus=""
+    var bluetoothIssue:BluetoothIssue?
     var mixOffline=false,retrying=false,mixFailures=0
     var scope=Scope()
     var history=PlayHistory()
     var status = "等待连接"
+    var imuL=0,imuR=0,hitsL=0,hitsR=0
     var practice=false, performance="",gesture=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
     var remixing=false,reports=0,connections=0,writes=0,writeErrors=0
@@ -73,6 +77,9 @@ final class Session {
     private let sony=SonyRadio()
     private lazy var nintendo=NintendoRadio(queue:queue)
     private lazy var pro=SwitchRadio(queue:queue)
+    private lazy var joy2=JoyCon2Radio(queue:queue)
+    private var linkOnly=false,linkDeadline=0.0
+    private var joyKeys:UInt32=0
     private var scope=Scope()
     private var switchHistory=PlayHistory()
     private var drums:JoyDrums?
@@ -102,23 +109,28 @@ final class Session {
             if options.intensity==0 {utFlush(b)}
         }
     }
-    func start(_ pad:Pad, test:Bool, lightTest:Bool=false,speakerTest:Bool=false,practice:Bool=false) {
+    func start(_ pad:Pad, test:Bool, lightTest:Bool=false,speakerTest:Bool=false,practice:Bool=false,linkOnly:Bool=false) {
         queue.async {
             self.failed=nil
             self.pad=pad;self.practice=practice
             self.tones=speakerTest ? SpeakerTest():nil
-            if practice {
+            if linkOnly {
+                self.linkOnly=true;self.linkDeadline=self.time+45
+                self.testing=false;self.lightTest=false
+            } else if practice {
+                self.linkOnly=false
                 self.testing=false;self.lightTest=false
             } else if test {
                 self.testing=true;self.lightTest=lightTest;self.testStart=0;self.testDeadline=self.time+35
             } else {
-                self.testing=false
+                self.linkOnly=false;self.testing=false
                 if pad == .sony && !self.connected {self.sony.connect();self.lastConnect=self.time}
                 if self.capture==nil {self.beginTap()}
                 if self.capture==nil {self.stopNow();return}
             }
             if self.timer==nil {
                 if pad == .pro {self.pro.start()}
+                if pad == .joy2 {self.joy2.start()}
                 let t=DispatchSource.makeTimerSource(flags:.strict,queue:self.queue)
                 let interval=DispatchTimeInterval.nanoseconds(1_000_000_000*pad.count/3000)
                 t.schedule(deadline:.now(),repeating:interval,leeway:.microseconds(250))
@@ -127,9 +139,9 @@ final class Session {
             }
         }
     }
-    private var wantsDrums:Bool {pad == .joy && options.play.motion && options.play.volume>0}
+    private var wantsDrums:Bool {pad.isJoy && options.play.motion && options.play.volume>0}
     private var wantsMix:Bool {
-        let ready=pad == .sony ? connected:pad.originalSwitch && nintendo.hasInput
+        let ready=pad == .sony || pad == .joy2 ? connected:pad.originalSwitch && nintendo.hasInput
         return ready && (options.play.dj || wantsDrums) && options.play.playing
     }
     private var requestedMix=false
@@ -156,6 +168,13 @@ final class Session {
         requestedMix=wantsMix
         if requestedMix {openMix()} else {openDry()}
     }
+    func rescan(){
+        queue.async {
+            guard self.timer != nil,!self.connected else{return}
+            if self.pad == .joy2 {self.joy2.close();self.joy2.start()}
+            if self.pad == .pro {self.pro.close();self.pro.start()}
+        }
+    }
     func retryMix(){
         queue.async {
             guard self.wantsMix, self.capture != nil, self.capture?.remix==nil,
@@ -167,20 +186,21 @@ final class Session {
     func cancelTest(){
         queue.async {
             self.testing=false;self.tones=nil
-            if self.capture==nil {self.stopNow()}
+            if self.capture==nil && !self.linkOnly {self.stopNow()}
         }
     }
     func stop(){ queue.async {self.failed=nil;self.stopNow()} }
     func terminate(){queue.sync {stopNow()}}
     private func stopNow(){
         timer?.cancel();timer=nil;testing=false;practice=false;tones=nil
-        switchHistory=PlayHistory();drums=nil
+        switchHistory=PlayHistory();drums=nil;linkOnly=false;joyKeys=0;joy2.close()
         capture?.close();capture=nil;sony.close();pro.close();nintendo.close();lastSignal=0;peakL=0;peakR=0;silent=0;lastConnect=0
         report()
     }
-    private var connected:Bool { pad == .sony ? sony.connected : pad.originalSwitch ? nintendo.connected : pro.connected }
+    private var connected:Bool { pad == .sony ? sony.connected : pad.originalSwitch ? nintendo.connected : pad == .joy2 ? joy2.connected : pro.connected }
     private func report(){
         var m=Meter()
+        m.hitsL=drums?.hitsL ?? 0;m.hitsR=drums?.hitsR ?? 0
         m.practice=practice;m.performance=sony.performance
         m.status=pad == .sony ? sony.status : pro.status
         m.walls=sony.resistanceWrites;m.thumps=sony.attackWrites
@@ -196,6 +216,24 @@ final class Session {
             m.performance="";m.connections=nintendo.connections;m.writes=nintendo.writes
             m.writeErrors=nintendo.errors;m.lastWriteError=nintendo.lastError
         }
+        if pad == .pro {m.bluetoothIssue=pro.issue}
+        if pad == .joy {
+            m.leftReady=nintendo.ready(.left);m.rightReady=nintendo.ready(.right)
+        } else if pad == .joy2 {
+            let l=joy2.left,r=joy2.right
+            m.bluetoothIssue=l.issue ?? r.issue
+            m.leftReady=l.connected;m.rightReady=r.connected
+            m.status=joy2.status;m.performance="";m.gesture=drums?.label ?? ""
+            m.imuL=l.stream.samples;m.imuR=r.stream.samples
+            if m.gesture.isEmpty && wantsDrums && !testing && capture?.remix != nil {
+                let missing=[l,r].filter{$0.connected && $0.stream.reports>45 && time-$0.stream.lastSample>1.25}
+                if !missing.isEmpty {m.gesture="体感无信号"}
+            }
+            m.reports=l.stream.reports+r.stream.reports;m.keyMask=joyKeys
+            m.connections=l.connections+r.connections;m.writes=l.writes+r.writes
+            m.writeErrors=l.errors+r.errors;m.lastWriteError=0
+        }
+        m.linkOnly=linkOnly;m.linkStatus=m.status
         if let mix=capture?.remix {
             scope.cutoff=utRemixCutoff(mix);scope.wet=utRemixWet(mix)
             m.modified=utRemixChanged(mix)
@@ -236,6 +274,17 @@ final class Session {
         }
         if pad == .sony && !sony.connected && now-lastConnect>0.65 {lastConnect=now;sony.connect()}
         if pad.originalSwitch {nintendo.discover(pad,now:now)}
+        if linkOnly && !testing {
+            // Keep the link alive while paused, without tapping audio or playing cues.
+            if pad.originalSwitch {
+                _=nintendo.read(now:now)
+                nintendo.send(Grip([]),now:now,idle:true)
+            } else if pad == .joy2 {_=joy2.read(now:now)}
+            if connected {linkDeadline=now+45}
+            else if now>linkDeadline {failed="连接超时，请重新配对";stopNow();return}
+            if now-lastMeter>=0.15 {report()}
+            return
+        }
         if capture != nil && wantsMix != requestedMix {
             capture?.close();capture=nil;beginTap()
             if capture==nil {stopNow();return}
@@ -271,12 +320,13 @@ final class Session {
                 }
                 else {for i in frames.indices {frames[i]=Self.pulse(elapsed+Double(i)/3000)}}
             }
-            if !testing && capture==nil {stopNow();return}
+            if !testing && capture==nil && !linkOnly {stopNow();return}
         }
         var grip=Grip(frames)
         let sense=wantsDrums && !testing && capture?.remix != nil
-        if pad.originalSwitch {
-            let input=nintendo.read(now:now)
+        if pad.switchControls {
+            let input=pad == .joy2 ? joy2.read(now:now):nintendo.read(now:now)
+            if pad == .joy2 {joyKeys |= input.observed}
             if !connected {switchHistory=PlayHistory()}
             else if !testing {switchHistory.update(input,input,options.play,remix:options.play.dj && capture?.remix != nil,now:now,nintendo:true)}
             if !testing && options.play.dj && Cue.apply(&frames,input,level:Float(options.intensity)) {
@@ -288,7 +338,7 @@ final class Session {
                 if sense && input.live {
                     if drums==nil {drums=JoyDrums()}
                     if let drums {
-                        let result=drums.render(input,play:options.play,now:now,grip:&grip,intensity:options.intensity)
+                        let result=drums.render(input,play:options.play,now:now,grip:&grip,intensity:options.intensity,samples:pad.count)
                         control.taps |= result.cut
                         utRemixVoice(mix,result.notes,Int32(result.notes.count))
                     }
@@ -315,7 +365,8 @@ final class Session {
                     playback.stage.volume=min(options.stage.volume,0.23);playback.lightsEnabled=false
                 }
                 sony.write(frames,grip,playback,now:now,testColor:testColor,remix:testing ? nil:capture?.remix)
-            } else if pad == .pro && silent<6 {pro.write(grip)}
+            } else if pad == .joy2 && silent<6 {joy2.write(grip)}
+            else if pad == .pro && silent<6 {pro.write(grip)}
         }
         if pad.originalSwitch {nintendo.send(grip,now:now,idle:silent>=6,motion:sense)}
         if now-lastMeter>=0.034 {report()}

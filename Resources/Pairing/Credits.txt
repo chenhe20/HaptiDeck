@@ -1,0 +1,6 @@
+DualSense.png — PS5 Controller by Taohid Animation, CC BY 4.0
+https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6
+https://creativecommons.org/licenses/by/4.0/
+Mesh preparation by SafaElmali (dualsense-studio).
+https://github.com/SafaElmali/dualsense-studio/blob/77ad9437c85b0c8990b6a66b167a5f56332757a2/controller/ATTRIBUTION.md
+HaptiDeck adapted the geometry, materials, camera and lighting for the pairing guide.

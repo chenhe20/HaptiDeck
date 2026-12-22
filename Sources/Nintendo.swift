@@ -88,9 +88,9 @@ struct SwitchReader {
         if now-last>0.28 {edges=EdgeBuffer();latest=PadInput();wrist=JoyWrist()}
         var next=PadInput()
         next.live=true
+        if motion {next.joyHits=latest.joyHits}
         if motion && v[0]==0x30 && v.count>=49 {
             if v[13..<49].contains(where:{$0 != 0}) {lastMotion=now}
-            next.joyHits=latest.joyHits
             if let hit=wrist.read(v,side,now) {next.joyHits=[hit]}
         }
         func map(_ data:UInt8,_ table:[Int]) {
@@ -222,6 +222,7 @@ final class NintendoRadio {
     private(set) var lastError:IOReturn=0
     private(set) var observed:UInt32=0
     var reports:Int {lanes.values.reduce(0){$0+$1.link.reader.reports}}
+    func ready(_ side:SwitchSide)->Bool {lanes[side]?.ready==true}
     var connected:Bool {lanes.values.contains{$0.ready}}
     var hasInput:Bool {lanes.values.contains{$0.ready && $0.link.reader.reports>0}}
     var status:String {
@@ -319,12 +320,14 @@ final class NintendoRadio {
 final class JoyDrums {
     private let kit=PlayEngine()
     private var previous:JoyHit?
+    private var leftPulse:JoyHit?,rightPulse:JoyHit?
+    private(set) var hitsL=0,hitsR=0
     private var chain=0
     private var until=0.0
     private(set) var label=""
     var bpm:Int? {kit.bpm}
 
-    func render(_ input:PadInput,play:PlayOptions,now:Double,grip:inout Grip,intensity:Double)->(notes:[Float],cut:UInt32) {
+    func render(_ input:PadInput,play:PlayOptions,now:Double,grip:inout Grip,intensity:Double,samples:Int=Pad.joy.count)->(notes:[Float],cut:UInt32) {
         var cut:UInt32=0
         let music=grip
         if now>=until || !input.events.isEmpty {label=""}
@@ -335,16 +338,16 @@ final class JoyDrums {
             let delta=hit.time-(previous?.time ?? -1)
             let together=change && (0...0.07).contains(delta)
             previous=hit
-            until=now+0.42
-            let level=Float(hit.power*intensity)
+            until=now+0.6
             if left {
                 kit.drum(.subKick,hit.power)
                 label="左 · 底鼓"
-                grip.left=max(grip.left,level)
+                kit.drum(.kick,hit.power*0.35)
+                hitsL+=1;leftPulse=hit
             } else {
-                kit.drum(.rim,hit.power*0.9)
+                kit.drum(.rim,hit.power)
                 label="右 · 边击"
-                grip.right=max(grip.right,level)
+                hitsR+=1;rightPulse=hit
                 if hit.power>0.79 && !together {
                     kit.strike(.roll,power:hit.power*0.73,now:now)
                     label="右 · 三连镲"
@@ -352,7 +355,7 @@ final class JoyDrums {
             }
             if together {
                 kit.drum(.clap,0.68)
-                grip.left=max(grip.left,level);grip.right=max(grip.right,level)
+                leftPulse=hit;rightPulse=hit
                 previous=nil;chain=0;label="双手合击"
             } else if play.dj && input.observed==0 {
                 chain=change && (0.10...0.36).contains(delta) ? chain+1:1
@@ -362,11 +365,23 @@ final class JoyDrums {
                     if chain==4 {chain=0}
                 }
             } else {chain=0}
-            grip.attack=max(grip.attack,level)
-            grip.pitch=left ? 53:103
         }
-        // 60 vibration samples @ 3 kHz correspond to 300 audio samples @ 15 kHz.
-        let notes=kit.render(PlayOptions(volume:play.volume),PadInput(),music,now:now,count:Pad.joy.count*5)
+        // BLE amplitude uses impact, weight and accent. Give the kick a
+        // longer low tail and the rim a shorter, sharper high transient.
+        func pulse(_ hit:JoyHit?,_ duration:Double)->Float {
+            guard let hit else{return 0}
+            return Float(intensity*hit.power*max(0,min(1,(duration-(now-hit.time))/(duration-0.024))))
+        }
+        let l=pulse(leftPulse,0.068),r=pulse(rightPulse,0.052)
+        let peak=max(l,r)
+        if peak>0 {
+            grip.left=max(grip.left,l);grip.right=max(grip.right,r)
+            grip.attack=max(grip.attack,peak);grip.impact=max(grip.impact,peak*0.8)
+            grip.weight=max(grip.weight,l*0.84);grip.accent=max(grip.accent,r*0.86)
+            grip.pitch=l>r ? 53:103
+        }
+        // Match the 15 kHz voice to the 3 kHz haptic block (15 or 20 ms).
+        let notes=kit.render(PlayOptions(volume:play.volume),PadInput(),music,now:now,count:samples*5)
         return (notes,cut)
     }
 }

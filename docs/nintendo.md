@@ -1,8 +1,14 @@
 # Switch Pro 与 Joy-Con
 
-本页适用于初代 Switch Pro 和 Joy-Con L / R。Switch 2 Pro 使用独立的 BLE 通道。Joy-Con 2 未接入。
+### Joy-Con 2 与 Switch 2 Pro · macOS 实验支持
 
-### 蓝牙
+菜单栏打开 HaptiDeck，点「连接」，在右上角选型号。取下 Joy-Con 2，长按[内侧 SYNC 小圆键](https://www.nintendo.com/jp/hardware/switch2/specs/assets/img/joyCon_switcher_img03.png)直到指示灯滚动，点「一键连接」。Switch 2 Pro 的 SYNC 在顶部 USB-C 旁。首次使用请允许蓝牙访问。若已在搜索，直接长按 SYNC 即可。
+
+连接一只即可使用。第二只长按 SYNC，收到两侧输入后自动分左右。断开一侧时，保留另一侧并合并震动。总开关关闭时，单独连接不会启动系统音频采集。连接后点「开启音乐触感」。暂停状态下搜索 45 秒无结果会停止，可再试一次。
+
+HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC。Joy-Con 2 已在 Mac 上验证双侧输入、体感鼓触发和系统混音。震动强度仍需按手感调节。协议参考 [WaveBird](https://github.com/murphyjt/wavebird/tree/98de7b6503989a53611c5fab0c0710aea46c90a4)。
+
+### 初代 Switch Pro 与 Joy-Con 蓝牙配对
 
 - Switch Pro 长按顶部 SYNC，Joy-Con 长按导轨上的 SYNC，看到指示灯滚动后在系统蓝牙中分别配对。两只 Joy-Con 需要各配对一次。
 - Mac 在 HaptiDeck 下方选择「Switch Pro」或「Joy-Con」，打开总开关。设置中的「握把」会依次输出左侧、右侧、两侧短脉冲。连接一只 Joy-Con 时三下都发给同一只。双只接入后状态为「Joy-Con L + R」。只想保留震动时，关闭「DJ 互动」和「体感鼓」。
@@ -11,7 +17,7 @@
 
 ### Joy-Con 体感鼓 · macOS 主分支
 
-打开「体感鼓」，分别握住左右 Joy-Con。先保持静止，再短促甩腕，每次收回手腕后再打下一拍。新配置默认开启。体感鼓通过系统混音输出，波形右上角显示动作提示。
+初代 Joy-Con 和 Joy-Con 2 均支持。打开「体感鼓」，左右手各握一只，先停稳再轻甩手腕。新配置默认开启。体感鼓通过系统混音输出，波形右上角显示动作提示。
 
 | 动作 | 声音与触感 |
 | --- | --- |
@@ -38,6 +44,7 @@
 
 ### 技术与复测
 
+- Joy-Con 2 逐个读取 [0x05 报告的体感样本](https://eimu.vante.systems/docs/devices/joycon2/#motion-block-0x2a)，按时间戳去重。轻挥结合角速度和加速度判断，连打时根据速度回落和再次加速识别下一拍。
 - 初代 Joy-Con 在 macOS 上用 [0x40 子命令](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md#subcommand-0x40-enable-imu-6-axis-sensor)切换体感。每侧独立读取 [0x30 报告中的三组陀螺仪样本](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/imu_sensor_notes.md)，过滤单点尖峰，回稳后重新触发。
 
 - 按 Nintendo 供应商 057e 与产品 2006、2007、2009 筛选。HD 震动使用两个独立的四字节频带描述，高频反映鼓头与清脆度，低频跟随音高，强度取左右触感波形。单只给两个位置写入较强一侧，双只恢复原始左右信号。静音和退出发送中性值。参考 [HID 报告布局](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_notes.md)和[频率与幅度表](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/rumble_data_table.md)。

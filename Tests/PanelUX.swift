@@ -15,8 +15,12 @@ final class Model: ObservableObject {
         off();pad=next;options=choices[next.rawValue] ?? Options.initial(for:next)
         if resume {enable()}
     }
+    func connect(_ next:Pad){
+        if next != pad {choose(next)}
+        meter.linkOnly = !meter.running
+    }
     func enable(test:Bool=false,lightTest:Bool=false,speakerTest:Bool=false,practice:Bool=false){
-        if !practice && !test {meter.running=true}
+        if !practice && !test {meter.running=true;meter.linkOnly=false}
         meter.practice=practice;meter.testing=test
         meter.speakerTest=speakerTest;meter.lightTest=lightTest
     }
@@ -109,6 +113,33 @@ final class Model: ObservableObject {
         let initial=shot("initial")
         precondition(!iceAt(initial,298,31))
         precondition(iceAt(initial,302,159) && iceAt(initial,156,121))
+
+        click(310,view.bounds.height-30)
+        shot("guide-DualSense")
+        for p in [Pad.pro,.classic,.joy,.joy2] {
+            choose(290,31,p.rawValue)
+            precondition(model.pad == .sony && !model.meter.running)
+            shot("guide-"+p.rawValue)
+        }
+        click(160,view.bounds.height-32)
+        precondition(model.pad == .joy2 && model.meter.linkOnly && !model.meter.running)
+        shot("guide-scanning")
+        model.meter.bluetoothIssue = .access;model.meter.linkStatus="请在隐私设置中允许蓝牙"
+        shot("guide-permission")
+        model.meter.bluetoothIssue = .off;model.meter.linkStatus="蓝牙未开启或不可用"
+        shot("guide-power")
+        model.meter.bluetoothIssue=nil;model.meter.linkStatus=""
+        wait();click(160,view.bounds.height-32)
+        precondition(!model.meter.linkOnly && !model.meter.running)
+        click(160,view.bounds.height-32)
+        precondition(model.meter.linkOnly)
+        model.meter.leftReady=true;model.meter.connected=true
+        shot("guide-left")
+        model.meter.rightReady=true
+        shot("guide-both")
+        click(160,view.bounds.height-59)
+        precondition(model.meter.running && !model.meter.linkOnly)
+        model.off();model.choose(.sony);wait()
 
         // The test window is offscreen. Deliver local tracking events at the
         // actual question mark, independent of the user's mouse position.
@@ -205,24 +236,24 @@ final class Model: ObservableObject {
         shot("offline")
         click(293,view.bounds.height-83)
         precondition(!model.meter.mixOffline)
-        for pad in [Pad.pro,.classic,.joy,.sony] {
+        for pad in [Pad.pro,.classic,.joy,.joy2,.sony] {
             choose(145,view.bounds.height-30,pad.rawValue)
             precondition(model.pad==pad && model.meter.running)
             model.meter.status=pad == .pro ? "搜索中 · 请长按顶部 SYNC":"请先连接蓝牙"
             shot(pad.rawValue+"-waiting")
             model.meter.connected=true;model.meter.status=pad.rawValue;model.meter.remixing=true;model.meter.input=true
             shot(pad.rawValue)
-            if pad.originalSwitch {
-                let djX:CGFloat=pad == .joy ? 142:312
+            if pad.switchControls {
+                let djX:CGFloat=pad.isJoy ? 110:312
                 click(djX,222);precondition(!model.options.play.dj)
                 click(djX,222);precondition(model.options.play.dj)
-                if pad == .joy {
+                if pad.isJoy {
                     precondition(model.options.play.motion)
                     click(312,222);precondition(!model.options.play.motion && model.options.play.dj)
                     click(312,222);precondition(model.options.play.motion)
-                    click(235,222)
+                    click(277,222)
                     shot("Joy-Drums-Help")
-                    click(235,222)
+                    click(277,222)
                     model.meter.gesture="接力 · 三连切片"
                     shot("Joy-Drums")
                     model.meter.gesture=""
@@ -240,7 +271,7 @@ final class Model: ObservableObject {
             history.update(raw,raw,PlayOptions(dj:true),remix:true,now:1)
         }
         for pad in [Pad.sony,.classic,.joy] {
-            let count=pad == .sony ? 19:pad == .joy ? 21:18
+            let count=pad == .sony ? 19:pad.isJoy ? 21:18
             for n in 0..<count where n != 18 || pad == .sony {
                 let key=KeyStroke(index:n,time:1)
                 if let symbol=PadGlyph(key:key,pad:pad,latest:true).symbol {
@@ -250,7 +281,7 @@ final class Model: ObservableObject {
             model.pad=pad
             var trail=PlayHistory()
             let rows=pad == .sony ? [[11,0,2,11,0,11],[0,1,2,3,8,9],[4,5,6,7,10,11],[12,13,14,15,16,17],[0,1,2,3,17,18]]:[[0,1,2,3,8,9],[4,5,6,7,10,11],[12,13,14,15,16,17]]
-            for (j,group) in (rows+(pad == .joy ? [[8,9,10,11,19,20]]:[])).enumerated() {
+            for (j,group) in (rows+(pad.isJoy ? [[8,9,10,11,19,20]]:[])).enumerated() {
                 var raw=PadInput();raw.live=true;raw.events=group.map{KeyStroke(index:$0,time:1)}
                 trail.update(raw,raw,PlayOptions(dj:true,keys:true),remix:true,now:1,nintendo:pad != .sony)
                 model.meter.history=trail;shot("glyph-\(pad.rawValue)-\(j)")
@@ -261,6 +292,37 @@ final class Model: ObservableObject {
         model.meter.input=false;model.meter.scope=Scope();shot("silence")
         precondition(model.options.play.tone == .roll && model.options.output==2)
         click(308,31);precondition(!model.meter.running)
+        // Run the language picker and menu routes in this test process only.
+        let previous=UserDefaults.standard.string(forKey:DeckLanguage.key)
+        defer { UserDefaults.standard.set(previous,forKey:DeckLanguage.key) }
+        func navigate(_ page:Int){
+            NotificationCenter.default.post(name:Notification.Name("HaptiDeck.page"),object:page)
+            wait()
+        }
+        navigate(2)
+        choose(277,189,"English")
+        precondition(ui("连接手柄")=="Connect Controller")
+        shot("settings-en")
+        navigate(3)
+        shot("guide-en")
+        choose(290,31,Pad.pro.rawValue)
+        shot("guide-pro-en")
+        navigate(0)
+        click(40,76);shot("haptics-en")
+        click(171,76);shot("scene-en")
+        click(276,76);shot("play-en")
+        for pad in [Pad.joy,.joy2] {
+            model.choose(pad);wait();shot(pad.rawValue+"-en")
+            let dj=model.options.play.dj,drum=model.options.play.motion
+            click(110,113);precondition(model.options.play.dj != dj && model.options.play.motion==drum)
+            click(110,113);click(312,113);precondition(model.options.play.dj==dj && model.options.play.motion != drum)
+            click(312,113)
+        }
+        navigate(2)
+        // The Bluetooth picker is specific to DualSense.
+        choose(277,151,"简体中文")
+        precondition(ui("连接手柄")=="连接手柄")
+        shot("settings-zh")
         print("Panel UX passed. Screenshots in .build/panel/")
     }
 }
