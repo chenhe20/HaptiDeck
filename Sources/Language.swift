@@ -22,7 +22,8 @@ enum DeckLanguage:String,CaseIterable {
         "退出 HaptiDeck":"Quit HaptiDeck","音乐触感":"Music Haptics","开启音乐触感":"Start Haptics",
         "停止所有效果":"Stop All Effects","跟随系统音乐":"Follow system audio","返回":"Back",
         "触感":"Haptics","声光":"Sound & Light","演奏":"Play","触感微调":"Fine-tune Haptics",
-        "震动强度":"Strength","自适应扳机":"Adaptive Triggers","DJ 互动":"DJ Mix","体感鼓":"Air Drums",
+        "震动强度":"Strength","自适应扳机":"Adaptive Triggers","DJ 互动":"DJ Mix","体感":"Motion",
+        "声场":"Width","右手接拍":"Catch R","左手接拍":"Catch L","← 倒放":"← Reverse","倒放 →":"Reverse →",
         "鼓点冲击":"Punch","低音厚度":"Bass","清脆度":"Crispness","节奏密度":"Density","空间震动":"Stereo",
         "低音滑行":"Glide","扳机力度":"Resistance","灯光":"Light Bar","亮度":"Brightness","扬声器":"Speaker",
         "关闭":"Off","低音余震":"Bass Echo","空间声":"Spatial Audio","空间声（暂停）":"Spatial Audio (Paused)",
@@ -44,7 +45,7 @@ enum DeckLanguage:String,CaseIterable {
         "调整两侧握把的震动力度。":"Adjust vibration in both grips.",
         "L2 随低音加重，R2 跟鼓点弹动。":"L2 resists on bass notes. R2 pulses with the beat.",
         "用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。":"Bend and filter with the sticks, slice with the bumpers and shift pitch with ZL / ZR. Affects all audio, including calls and alerts.",
-        "左右手可分别选音色。「边击＋镲」重甩时叠加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。":"Choose a sound for each hand. Rim + hat adds triplets on hard hits. Strike together for a clap. With DJ on, alternate three times for a slice.",
+        "下挥击鼓，双手齐挥合击。\n开启 DJ 后，双腕外翻展开声场，回正收拢。\n单手横甩传拍，另一手震动时甩回倒放。":"Drum down or clap together.\nWith DJ on, roll both wrists out to widen the sound. Return to close.\nFlick sideways to pass. Flick back on the buzz to reverse.",
         "增强底鼓起音的冲击感。":"Accentuate the start of each kick.",
         "调整低音尾音的震动力度。":"Adjust how strongly bass notes linger.",
         "增强高频震动和右侧敲击感。":"Boost fine vibrations and right-side taps.",
@@ -108,7 +109,7 @@ func ui(_ value:String)->String {
         return (value.hasPrefix("左") ? "L · ":"R · ")+ui(String(value.dropFirst(4)))
     }
     if value.contains("请检查系统音频录制权限"){return "Check System Audio Recording permission in Privacy settings."}
-    for prefix in ["手柄打开失败","混响","回声","滑音","高音","低音","混音中","就绪"] where value.hasPrefix(prefix) {
+    for prefix in ["声场","手柄打开失败","混响","回声","滑音","高音","低音","混音中","就绪"] where value.hasPrefix(prefix) {
         return (DeckLanguage.text[prefix] ?? "Controller unavailable")+value.dropFirst(prefix.count)
     }
     return value

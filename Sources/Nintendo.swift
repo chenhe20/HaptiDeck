@@ -23,10 +23,40 @@ struct SwitchPacket {
     }
 }
 
+// Both generations expressed in the same frame: right edge up = positive,
+// buttons up = positive face. Rotation about the face normal is a sweep.
+struct JoyPose {
+    let time:Double, lateral:Double, face:Double
+    let gravity:Double, sweep:Double
+    init(_ v:[UInt8],at i:Int,side:SwitchSide,ble:Bool,now:Double) {
+        func g(_ k:Int)->Double {Double(Int16(bitPattern:UInt16(v[k]) | UInt16(v[k+1])<<8))/4096}
+        let x=g(i),y=g(i+2),z=g(i+4)
+        time=now
+        gravity=sqrt(x*x+y*y+z*z)
+        // Classic HID right-hand Y/Z axes are inverted (Linux hid-nintendo).
+        let sign:Double=side == .right ? -1:1
+        lateral=ble ? x : -sign*y
+        face=ble ? z : sign*z
+        // A strong horizontal swing can peak after the initial impact or
+        // between two drum onsets. Use gyro dominance, not transient gravity.
+        let pitch=g(i+6),roll=g(i+8),yaw=g(i+10)
+        let speed=yaw*4096*0.061
+        sweep=abs(speed)>310 && abs(yaw)>hypot(pitch,roll)*1.1 ? speed:0
+    }
+    var stable:Bool {(0.67...1.36).contains(gravity) && hypot(lateral,face)>0.54}
+}
+enum JoyStroke {
+    case drum,roll,sweep
+    static func classify(rate:Double,roll:Double,yaw:Double)->JoyStroke {
+        if abs(roll)>rate*0.73 {return .roll}
+        return abs(yaw)>max(310,rate*0.78) ? .sweep:.drum
+    }
+}
 struct JoyHit {
     let side:SwitchSide
     let power:Double
     let time:Double
+    var stroke:JoyStroke = .drum
 }
 
 // Standard 0x30 report, three 5 ms samples. Use angular velocity magnitude
@@ -41,12 +71,15 @@ private struct JoyWrist {
         func axis(_ i:Int)->Double {
             Double(Int16(bitPattern:UInt16(v[i]) | UInt16(v[i+1])<<8))
         }
-        var peak=0.0, strong=0
+        var peak=0.0, strong=0, stroke=JoyStroke.drum
         for i in [19,31,43] {
             let x=axis(i),y=axis(i+2),z=axis(i+4)
             let rate=sqrt(x*x+y*y+z*z)*0.06103
             if rate>175 {strong+=1}
-            peak=max(peak,rate)
+            if rate>peak {
+                peak=rate
+                stroke=JoyStroke.classify(rate:rate,roll:x*0.06103,yaw:z*0.06103)
+            }
         }
         if peak<74 {
             quiet+=1
@@ -56,7 +89,7 @@ private struct JoyWrist {
         armed=false
         guard now-lastHit>=0.13 else{return nil}
         lastHit=now
-        return JoyHit(side:side,power:min(1,0.42+(peak-175)/650),time:now)
+        return JoyHit(side:side,power:min(1,0.42+(peak-175)/650),time:now,stroke:stroke)
     }
 }
 struct SwitchReader {
@@ -65,7 +98,7 @@ struct SwitchReader {
     private(set) var imuRejected=false
     private(set) var lastMotion = -10.0
     mutating func setMotion(_ on:Bool) {
-        motion=on;wrist=JoyWrist();latest.joyHits=[];lastMotion = -10
+        motion=on;wrist=JoyWrist();latest.joyHits=[];latest.joyL=nil;latest.joyR=nil;lastMotion = -10
         if on {imuRejected=false}
     }
     private var latest=PadInput()
@@ -88,9 +121,12 @@ struct SwitchReader {
         if now-last>0.28 {edges=EdgeBuffer();latest=PadInput();wrist=JoyWrist()}
         var next=PadInput()
         next.live=true
-        if motion {next.joyHits=latest.joyHits}
+        if motion {next.joyHits=latest.joyHits;next.joyL=latest.joyL;next.joyR=latest.joyR}
         if motion && v[0]==0x30 && v.count>=49 {
-            if v[13..<49].contains(where:{$0 != 0}) {lastMotion=now}
+            if v[13..<49].contains(where:{$0 != 0}) {
+                lastMotion=now
+                next.pose(JoyPose(v,at:37,side:side,ble:false,now:now),side)
+            }
             if let hit=wrist.read(v,side,now) {next.joyHits=[hit]}
         }
         func map(_ data:UInt8,_ table:[Int]) {
@@ -140,6 +176,8 @@ struct SwitchReader {
         for a in inputs where a.live {
             p.events.append(contentsOf:a.events)
             p.joyHits.append(contentsOf:a.joyHits)
+            if let l=a.joyL {p.joyL=l}
+            if let r=a.joyR {p.joyR=r}
             p.live=true;p.held |= a.held;p.taps |= a.taps
             p.left=max(p.left,a.left);p.right=max(p.right,a.right)
             if abs(a.lx)>abs(p.lx){p.lx=a.lx}
@@ -315,10 +353,114 @@ final class NintendoRadio {
     }
 }
 
+// One state machine per pair. The drum path stays available for single
+// controllers, vertical strokes and simultaneous hits.
+struct JoyDuet {
+    private(set) var active=false, spread:Float=0, event:Int32=0
+    private(set) var opens=0,sends=0,catches=0
+    private(set) var label=""
+    private var last = -1.0, valid = -1.0, target=0.0, opened=false
+    private var origin:Int32=0, sent=0.0, flight=0.0, returned=0.0
+    // 430 ms separates a deliberate backhand from the initial recoil.
+    private var launchYaw=0.0, quietUntil = -1.0
+    private var pulseAt = -1.0, pulseSide:Int32=0
+
+    private func pulse(_ now:Double,_ intensity:Double,_ grip:inout Grip) {
+        let t=now-pulseAt
+        guard t>=0,t<0.084,intensity>0 else{return}
+        let power=Float(intensity*min(1,(0.084-t)/0.05))
+        grip.left=pulseSide>0 ? grip.left*0.26:max(grip.left,power)
+        grip.right=pulseSide<0 ? grip.right*0.26:max(grip.right,power)
+        grip.impact=max(grip.impact,power);grip.attack=max(grip.attack,power)
+        grip.accent=max(grip.accent,power*0.82);grip.pitch=88
+    }
+    mutating func update(_ input:PadInput,_ play:PlayOptions,_ now:Double,_ tempo:Int?,
+                         _ grip:inout Grip,_ intensity:Double)->[JoyHit] {
+        event=0;label=""
+        guard play.dj,play.motion,play.volume>0,input.live,input.observed==0,
+              let l=input.joyL,let r=input.joyR,l.gravity>0,r.gravity>0,now-min(l.time,r.time)<0.18 else {
+            active=false;origin=0;spread=0;opened=false;target=0;pulseAt = -1;valid = -1;quietUntil = -1
+            return input.joyHits
+        }
+        active=true
+        let dt=min(0.05,max(0,now-last))
+        last=now
+        // Past vertical, the lateral component shrinks again. Hold the
+        // full opening across the +/-pi wrap until the hands turn back.
+        if l.stable && r.stable {
+            func angle(_ p:JoyPose,_ sign:Double)->Double {
+                if p.face < -0.25 && opened {return .pi/2}
+                return atan2(sign*p.lateral,p.face)
+            }
+            let tilt=min(angle(l,1),angle(r,-1))
+            target=max(0,min(1,(tilt-0.31)/0.51))
+            valid=now
+        } else if now-valid>0.12 {target=0}
+        spread+=Float(dt/(0.052+dt))*(Float(target)-spread)
+        if spread<0.002 {spread=0}
+        if !opened && spread>0.32 {
+            opened=true;opens+=1;pulseSide=0;pulseAt=now
+        } else if opened && spread<0.055 {
+            opened=false;pulseSide=0;pulseAt=now
+        }
+        defer {pulse(now,intensity,&grip)}
+        if origin != 0 {
+            if returned>=sent {
+                let t=now-returned
+                if t<flight+0.23 {
+                    label=origin<0 ? "← 倒放":"倒放 →"
+                    if t>=flight {pulseSide=origin;pulseAt=returned+flight}
+                } else {origin=0}
+            } else if now-sent>1.16 {
+                origin=0
+            } else {
+                if now-sent>=flight {pulseSide = -origin;pulseAt=sent+flight}
+                label=origin<0 ? "右手接拍":"左手接拍"
+            }
+        }
+        if spread>0.055 && origin==0 {label="声场 \(Int((spread*100).rounded()))%"}
+        let hits=input.joyHits.filter{$0.time>=now-0.09}
+        let together=hits.count>1 && hits.first?.side != hits.last?.side
+        let horizontal=hits.first{$0.stroke == .sweep}
+        // A peak must settle before it can start another pass. The other
+        // hand can catch immediately on the haptic cue.
+        let peak:Int32=l.sweep != 0 ? -1:r.sweep != 0 ? 1:0
+        let side:Int32=peak != 0 ? peak:horizontal.map{$0.side == .left ? -1:1} ?? 0
+        let yaw=side<0 ? l.sweep:r.sweep
+        let ready=now>=quietUntil
+        if side != 0 {quietUntil=now+0.19}
+        if !together && (l.sweep==0 || r.sweep==0) {
+            if origin != 0 && returned<sent && now-sent>=flight {
+                let other=hits.contains{($0.side == .left ? -1:1) == -origin && $0.stroke != .roll}
+                let backhand=side==origin && ready && now-sent>=0.43 && abs(yaw)>310 && yaw*launchYaw<0
+                if (side == -origin && ready) || other || backhand {
+                    event = -2*origin;returned=now;catches+=1
+                    pulseSide = -origin;pulseAt=now
+                    label=origin<0 ? "← 倒放":"倒放 →"
+                }
+            } else if origin==0 && ready && side != 0 && !opened && target<0.25 {
+                origin=side;launchYaw=yaw;sent=now;returned = -1;event=side;sends+=1
+                flight=30.0/Double(min(200,max(75,tempo ?? 140)))
+                pulseSide=side;pulseAt=now
+                label=side<0 ? "右手接拍":"左手接拍"
+            }
+        }
+        if event != 0 || (origin != 0 && returned<sent && !together) {return []}
+        return hits.filter { hit in
+            if hit.stroke == .roll {return false}
+            if together {return true}
+            let pose=hit.side == .left ? l:r
+            return hit.stroke != .sweep && pose.sweep==0
+        }
+    }
+}
+
 // Independent Joy-Con drum voices share the existing system remix output.
 // Keep synthetic cuts separate from the physical button history.
 final class JoyDrums {
     private let kit=PlayEngine()
+    private(set) var duet=JoyDuet()
+    var display:String {duet.label.isEmpty ? label:duet.label}
     private var previous:JoyHit?
     private var leftPulse:JoyHit?,rightPulse:JoyHit?
     private var leftBass=true,rightBass=false
@@ -333,7 +475,9 @@ final class JoyDrums {
         let music=grip
         if now>=until || !input.events.isEmpty {label=""}
         if !play.dj || input.observed != 0 {chain=0}
-        for hit in input.joyHits where now-hit.time<=0.09 {
+        let hits=duet.update(input,play,now,bpm,&grip,intensity)
+        if duet.event != 0 {chain=0;previous=nil;label=""}
+        for hit in hits where now-hit.time<=0.09 {
             let left=hit.side == .left
             let change=previous.map{$0.side != hit.side} ?? false
             let delta=hit.time-(previous?.time ?? -1)

@@ -640,7 +640,7 @@ struct Panel:View {
                     effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。",compact:model.pad.isJoy)
                     if model.pad.isJoy {
                         Spacer(minLength:16)
-                        effect("体感鼓",$model.options.play.motion,"左右手可分别选音色。「边击＋镲」重甩时叠加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。",compact:true)
+                        effect("体感",$model.options.play.motion,"下挥击鼓，双手齐挥合击。\n开启 DJ 后，双腕外翻展开声场，回正收拢。\n单手横甩传拍，另一手震动时甩回倒放。",compact:true)
                     }
                 }
             }
@@ -1026,7 +1026,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime
                 let m=self.model.meter
-                let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) imu=\(m.imuL),\(m.imuR) drums=\(m.hitsL),\(m.hitsR) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
+                let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) imu=\(m.imuL),\(m.imuR) drums=\(m.hitsL),\(m.hitsR) opens=\(m.opens) sends=\(m.sends) catches=\(m.catches) spread=\(m.spread) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
                 try? line.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("undertone-state.txt"),atomically:true,encoding:.utf8)
             }
         }

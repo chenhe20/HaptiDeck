@@ -36,6 +36,7 @@ struct Joy2Input {
     private var reader=SwitchReader()
     private var strike=Joy2Strike()
     private var pending:JoyHit?
+    private var pose:(JoyPose,SwitchSide)?
     private var lastStamp:UInt32?
     private(set) var lastSample = -10.0
     private(set) var lastReport = -10.0
@@ -53,14 +54,16 @@ struct Joy2Input {
         let stamp=v[42..<46].reversed().reduce(UInt32(0)){($0<<8)|UInt32($1)}
         if side != .pro && stamp != lastStamp && v[48..<60].contains(where:{$0 != 0}) {
             lastSample=now;lastStamp=stamp;samples+=1
-            func squared(_ i:Int)->Double {
-                let a=Double(Int16(bitPattern:UInt16(v[i]) | UInt16(v[i+1])<<8))
-                return a*a
+            let sample=JoyPose(v,at:48,side:side,ble:true,now:now)
+            pose=(sample,side)
+            func gyro(_ i:Int)->Double {
+                Double(Int16(bitPattern:UInt16(v[i]) | UInt16(v[i+1])<<8))*0.061
             }
-            let gravity=sqrt(squared(48)+squared(50)+squared(52))/4096
-            let rate=sqrt(squared(54)+squared(56)+squared(58))*0.061
-            if let power=strike.read(rate:rate,gravity:gravity,now:now) {
-                pending=JoyHit(side:side,power:power,time:now)
+            let x=gyro(54),y=gyro(56),z=gyro(58)
+            let rate=sqrt(x*x+y*y+z*z)
+            if let power=strike.read(rate:rate,gravity:sample.gravity,now:now) {
+                let stroke=JoyStroke.classify(rate:rate,roll:y,yaw:z)
+                pending=JoyHit(side:side,power:power,time:now,stroke:stroke)
             }
         }
         reader.receive(frame,side:side,now:now);lastReport=now
@@ -68,6 +71,7 @@ struct Joy2Input {
     }
     mutating func take(_ now:Double)->PadInput {
         var input=reader.take(now)
+        if input.live,let (p,s)=pose {input.pose(p,s)}
         if let hit=pending,input.live,now-hit.time<=0.09 {input.joyHits=[hit]}
         pending=nil
         return input

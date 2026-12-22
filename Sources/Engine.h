@@ -9,6 +9,8 @@ void utRemixDestroy(UTRemix *);
 void utRemixControl(UTRemix *, uint32_t taps, uint32_t held, float lx, float ly, float rx, float ry,
                     float left, float right, float amount, float bpm);
 void utDeck(UTRemix *,float scratch,float room,float echo);
+// Paired Joy-Con: hand -1 left, +1 right, doubled for a return.
+void utJoyDuet(UTRemix *,int active,float spread,int hand);
 float utRemixWet(UTRemix *);
 float utRemixCutoff(UTRemix *);
 void utRemixVoice(UTRemix *, const float *samples, int count);

@@ -15,6 +15,7 @@ private final class SwitchFixture:SwitchEndpoint {
 
 func checkNintendo(_ check:(Bool,String)->Void) {
     checkJoy2(check)
+    checkDuet(check)
     let silent:[UInt8]=[0,1,64,64]
     var packet=SwitchPacket()
     let neutral=packet.make()
@@ -268,4 +269,117 @@ private func checkJoy2(_ check:(Bool,String)->Void) {
     check(onset.left>tail.left && tail.left>0 && tail.right==0 && end.level==0 && drums.hitsL==1 &&
           SwitchRadio.packet(0,onset,side:.left,single:false)[6]>30,
           "Joy-Con 2 kick drives BLE impact and decays over several packets")
+}
+
+private func checkDuet(_ check:(Bool,String)->Void) {
+    var play=PlayOptions(dj:true,motion:true,volume:0.65)
+    func pair(_ t:Double,_ x:Int=0,_ z:Int=4096,_ mirrored:Bool=true)->PadInput {
+        var a=[Joy2Input(),Joy2Input()]
+        for i in 0...1 {
+            var v=Data(count:62)
+            let lateral=i==0 || !mirrored ? x:-x
+            v[49]=UInt8(truncatingIfNeeded:lateral>>8);v[53]=UInt8(truncatingIfNeeded:z>>8)
+            _=a[i].receive(v,side:i==0 ? .left:.right,now:t)
+        }
+        return SwitchReader.merge([a[0].take(t),a[1].take(t)])
+    }
+    var d=JoyDuet(),g=Grip([])
+    func tick(_ p:PadInput,_ t:Double)->[JoyHit] {
+        g=Grip([])
+        return d.update(p,play,t,120,&g,1)
+    }
+    for i in 0..<18 {
+        let t=Double(i)*0.02
+        _=tick(pair(t,3072,2816,false),t)
+    }
+    check(d.active && d.spread==0,"same-direction tilt stays dry")
+    for i in 0..<18 {
+        let t=0.4+Double(i)*0.02
+        _=tick(pair(t,3072,2816),t)
+    }
+    check(d.opens==1 && d.spread>0.97,"mirrored BLE roll opens the field")
+    for i in 0..<20 {
+        let t=0.8+Double(i)*0.02
+        _=tick(pair(t,-512,-4096),t)
+    }
+    check(d.opens==1 && d.spread>0.99,"full wrist turn stays wide past vertical")
+    let old=pair(1.2)
+    _=tick(old,1.42)
+    check(!d.active && d.spread==0,"stale IMU releases field")
+    var readers=[SwitchReader(),SwitchReader()]
+    for i in 0...1 {
+        var v=[UInt8](repeating:0,count:49)
+        v[0]=0x30;v[40]=244;v[42]=i==0 ? 11:245
+        readers[i].setMotion(true)
+        readers[i].receive(v,side:i==0 ? .left:.right,now:1.5)
+    }
+    let legacy=SwitchReader.merge([readers[0].take(1.5),readers[1].take(1.5)])
+    _=tick(legacy,1.5)
+    check(d.spread>0.4,"classic HID hands normalize opposite axes")
+    func flick(_ t:Double,_ side:SwitchSide)->PadInput {
+        var p=pair(t)
+        p.joyHits=[JoyHit(side:side,power:1,time:t,stroke:.sweep)]
+        return p
+    }
+    d=JoyDuet()
+    let start=tick(flick(2,.left),2)
+    check(start.isEmpty && d.event == -1 && g.left>0 && g.right==0,"throw starts on left without playing a drum")
+    _=tick(flick(2.12,.left),2.12)
+    check(d.event==0 && d.sends==1,"wrist rebound cannot retrigger a throw")
+    _=tick(pair(2.26),2.26)
+    check(g.left==0 && g.right>0 && d.label=="右手接拍","receiver pulses half a beat later")
+    _=tick(flick(2.42,.right),2.42)
+    check(d.event==2 && d.catches==1 && d.label=="← 倒放","right catch reverses clip")
+    _=tick(pair(2.68),2.68)
+    check(g.left>0 && g.right==0,"return pulses original hand")
+    _=tick(flick(3,.right),3)
+    check(d.event==1 && d.sends==2,"right can initiate the next pass")
+    var one=flick(3.3,.left);one.joyR=nil
+    let solo=tick(one,3.3)
+    check(!d.active && d.event==0 && solo.count==1,"losing a hand cancels transfer and preserves solo drums")
+    play.dj=false
+    let noDJ=tick(flick(3.6,.right),3.6)
+    check(!d.active && noDJ.count==1,"DJ off preserves motion drums")
+    play.dj=true
+    func backhand(_ t:Double,_ rate:Int)->PadInput {
+        var p=pair(t)
+        var v=[UInt8](repeating:0,count:62)
+        v[53]=16;v[59]=UInt8(truncatingIfNeeded:rate>>8)
+        p.joyL=JoyPose(v,at:48,side:.left,ble:true,now:t)
+        return p
+    }
+    _=tick(backhand(4,-10000),4)
+    _=tick(backhand(4.3,10000),4.3)
+    check(d.event==0 && d.sends==3,"quick recoil does not catch a pass")
+    _=tick(backhand(5.03,10000),5.03)
+    check(d.event==2 && d.catches==2,"deliberate backhand after a pause catches on the same wrist")
+    _=tick(backhand(5.7,10000),5.7)
+    _=tick(backhand(6.93,-10000),6.93)
+    check(d.event == -1 && d.catches==2,"late motion starts a new clip instead of returning expired history")
+    let mix=utRemixCreate(48000)!
+    defer {utRemixDestroy(mix)}
+    var forward=[Float](),back=[Float](),modified=0.0
+    for k in 0..<160 {
+        let send:Int32=k==25 ? -1:k==65 ? 2:0
+        utJoyDuet(mix,1,k>=95 && k<116 ? 1:0,send)
+        PadInput().control(mix,play,120)
+        var src=[Float](repeating:0,count:960),dst=src
+        if k<25 || k>=95 {
+            for j in 0..<480 {
+                let a=Float(sin(Double(k*480+j)*0.117)*0.18)
+                src[j*2]=a;src[j*2+1]=k<25 ? a:-a
+            }
+        }
+        utRemixProcess(mix,src,&dst,480)
+        if (25..<50).contains(k) {forward+=dst}
+        if (65..<90).contains(k) {back+=dst}
+        if k==110 {modified=zip(src,dst).reduce(0.0){$0+Double(abs($1.0-$1.1))}}
+    }
+    func energy(_ start:Int,_ ch:Int)->Float {
+        stride(from:start+ch,to:start+4800,by:2).reduce(Float(0)){$0+abs(forward[$1])}
+    }
+    check(energy(0,0)>energy(0,1)*3 && energy(19200,1)>energy(19200,0)*3,"audio travels left to right")
+    let error=(480..<11520).reduce(Float(0)){$0+abs(forward[2*$1]-back[23998-2*$1])}
+    check(error<0.01 && back.contains{abs($0)>0.1},"catch reverses the original audio sample for sample")
+    check(modified>10 && utRemixWet(mix)<0.04,"stereo widening reaches mixer and decays on close")
 }

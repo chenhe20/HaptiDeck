@@ -24,6 +24,7 @@ struct Meter {
     var history=PlayHistory()
     var status = "等待连接"
     var imuL=0,imuR=0,hitsL=0,hitsR=0
+    var opens=0,sends=0,catches=0,spread=0
     var practice=false, performance="",gesture=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
     var remixing=false,reports=0,connections=0,writes=0,writeErrors=0
@@ -202,6 +203,9 @@ final class Session {
     private var connected:Bool { pad == .sony ? sony.connected : pad.originalSwitch ? nintendo.connected : pad == .joy2 ? joy2.connected : pro.connected }
     private func report(){
         var m=Meter()
+        if let d=drums?.duet {
+            m.opens=d.opens;m.sends=d.sends;m.catches=d.catches;m.spread=Int(d.spread*100)
+        }
         m.hitsL=drums?.hitsL ?? 0;m.hitsR=drums?.hitsR ?? 0
         m.practice=practice;m.performance=sony.performance
         m.status=pad == .sony ? sony.status : pro.status
@@ -210,7 +214,7 @@ final class Session {
         m.keyMask=sony.observed;m.reports=sony.inputCount
         m.connections=sony.connections;m.writes=sony.successes;m.writeErrors=sony.errors;m.lastWriteError=sony.lastError
         if pad.originalSwitch {
-            m.gesture=drums?.label ?? ""
+            m.gesture=drums?.display ?? ""
             if m.gesture.isEmpty && wantsDrums && !testing && capture?.remix != nil {
                 m.gesture=nintendo.motionIssue(now:time)
             }
@@ -229,7 +233,7 @@ final class Session {
             let l=joy2.left,r=joy2.right
             m.bluetoothIssue=l.issue ?? r.issue
             m.leftReady=l.connected;m.rightReady=r.connected
-            m.status=joy2.status;m.performance="";m.gesture=drums?.label ?? ""
+            m.status=joy2.status;m.performance="";m.gesture=drums?.display ?? ""
             m.imuL=l.stream.samples;m.imuR=r.stream.samples
             if m.gesture.isEmpty && wantsDrums && !testing && capture?.remix != nil {
                 let missing=[l,r].filter{$0.connected && $0.stream.reports>45 && time-$0.stream.lastSample>1.25}
@@ -350,6 +354,8 @@ final class Session {
                         utRemixVoice(mix,result.notes,Int32(result.notes.count))
                     }
                 }
+                let d=drums?.duet
+                utJoyDuet(mix,d?.active==true ? 1:0,d?.spread ?? 0,d?.event ?? 0)
                 control.control(mix,options.play,drums?.bpm)
             }
         }

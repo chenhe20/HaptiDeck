@@ -157,6 +157,11 @@ struct PlayHistory {
 
 struct PadInput {
     var joyHits=[JoyHit]()
+    var joyL:JoyPose?,joyR:JoyPose?
+    mutating func pose(_ p:JoyPose,_ side:SwitchSide) {
+        if side == .left {joyL=p}
+        if side == .right {joyR=p}
+    }
     var events=[KeyStroke]()
     var taps:UInt32=0, held:UInt32=0
     var stickL=0.0, stickR=0.0
