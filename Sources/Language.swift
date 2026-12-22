@@ -20,6 +20,7 @@ enum DeckLanguage:String,CaseIterable {
     static let text:[String:String]=[
         "手柄打开失败":"Controller unavailable","跟随系统":"System Default","语言":"Language","设置":"Settings","连接手柄":"Connect Controller",
         "退出 HaptiDeck":"Quit HaptiDeck","音乐触感":"Music Haptics","开启音乐触感":"Start Haptics",
+        "总开关":"Master Switch","已暂停":"Paused","暂停所有效果":"Pause All Effects","开启所有效果":"Enable All Effects",
         "停止所有效果":"Stop All Effects","跟随系统音乐":"Follow system audio","返回":"Back",
         "触感":"Haptics","声光":"Sound & Light","演奏":"Play","触感微调":"Fine-tune Haptics",
         "震动强度":"Strength","自适应扳机":"Adaptive Triggers","DJ 互动":"DJ Mix","体感":"Motion",

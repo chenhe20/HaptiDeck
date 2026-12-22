@@ -11,11 +11,11 @@ def store(name,img):
     a=np.array(img.convert('RGBA'))
     a[:,:,:3]=(a[:,:,:3].astype('f')*(a[:,:,3:4]/255)).round().astype('B')
     a.tofile(name+'.rgba')
-# Primary panels are captured at 4x. Keep archived 60pt headers usable.
+# Primary panels are captured at 4x. Keep archived headers usable.
 shots=[Image.open('panel%d.png'%i).convert('RGBA') for i in (474,0,758)]
 joy_h,sony_h,pro_h=[img.height for img in shots]
 header=pro_h-4*286
-assert header in (4*44,4*60) and sony_h==header+4*448
+assert header in (4*16,4*44,4*60) and sony_h==header+4*448
 panels=Image.new('RGBA',(1392,joy_h+sony_h+pro_h))
 for img,y in zip(shots,(0,joy_h,joy_h+sony_h)):
     assert img.width==panels.width

@@ -61,14 +61,22 @@ final class Model: ObservableObject {
     func cancelTest(){engine.cancelTest()}
     func quit(){engine.terminate()}
 }
+extension Model {
+    var effectsActive:Bool {
+        get {meter.running || meter.practice || meter.testing || pending}
+        set {
+            guard newValue != effectsActive else {return}
+            if newValue {enable()} else {off()}
+        }
+    }
+}
 // A menu-bar popover can be non-key. The system switch and slider then draw
 // their "on" color as graphite even though editing is still possible.
 private struct DeckSwitch:ToggleStyle {
-    var large=false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration:Configuration)->some View {
-        let height:CGFloat=large ? 24:20
-        let width:CGFloat=large ? 44:36
+        let height:CGFloat=20
+        let width:CGFloat=36
         return Button {configuration.isOn.toggle()} label:{
             Capsule().fill(configuration.isOn ? ice:Color.white.opacity(0.24))
                 .frame(width:width,height:height)
@@ -435,7 +443,7 @@ struct Panel:View {
     private func dismissHelp(){hovered=nil;pinned=nil}
     private var m:Meter {model.meter}
     private var sony:Bool {model.pad == .sony}
-    private var active:Bool {m.running || m.practice || m.testing || model.pending}
+    private var active:Bool {model.effectsActive}
     private var interactive:Bool {model.options.play.interactive && model.options.play.volume>0}
     private var status:String {
         if model.pending {return "启动中"}
@@ -618,26 +626,13 @@ struct Panel:View {
     }
     private var header:some View {
         HStack(spacing:10){
-            if detail==0 {
-                Button { detail=2 } label: {
-                    HStack(spacing:6) {
-                        Image(systemName:"gearshape").font(.system(size:14,weight:.medium))
-                        Text(ui("设置")).font(.system(size:13,weight:.medium))
-                    }.frame(height:30).contentShape(Rectangle())
-                }.buttonStyle(.plain).foregroundStyle(.secondary)
-            } else {
-                icon("chevron.left","返回"){detail=0}
-                Text(detail==3 && DeckLanguage.selected.usesEnglish ? "Connect":ui(detail==3 ? "连接手柄":detail==1 ? "触感微调":"设置")).font(.system(size:15,weight:.semibold))
-            }
+            icon("chevron.left","返回"){detail=0}
+            Text(detail==3 && DeckLanguage.selected.usesEnglish ? "Connect":ui(detail==3 ? "连接手柄":detail==1 ? "触感微调":"设置")).font(.system(size:15,weight:.semibold))
             Spacer()
             if detail==3 {
                 Picker(ui("手柄"),selection:$guidePad){
                     ForEach(Pad.allCases,id: \.self){Text(ui($0.rawValue)).tag($0)}
                 }.labelsHidden().fixedSize().pickerStyle(.menu)
-            } else {
-                Toggle(ui("音乐触感"),isOn:Binding(get:{active},set:{v in v ? model.enable():model.off()}))
-                    .toggleStyle(DeckSwitch(large:detail != 0))
-                    .help(ui(active ? "停止所有效果":"跟随系统音乐"))
             }
         }.frame(height:30)
     }
@@ -735,6 +730,14 @@ struct Panel:View {
     }
     private var settings:some View {
         VStack(spacing:8){
+            HStack {
+                Text(ui("总开关")).fontWeight(.medium).accessibilityHidden(true)
+                Spacer()
+                Toggle(ui("总开关"),isOn:$model.effectsActive)
+                    .toggleStyle(DeckSwitch())
+                    .help(ui(active ? "暂停所有效果":"开启所有效果"))
+            }.frame(height:30)
+            Divider().padding(.vertical,4)
             HStack(spacing:8) {
                 name("触感延后","震动早于声音时调高。每台播放设备单独保存。")
                 DeckSlider(title:"触感延后",value:$model.delay,maximum:300,step:5)
@@ -784,26 +787,42 @@ struct Panel:View {
         }
     }
     private var footer:some View {
-        HStack(spacing:8){
-            Image(systemName:"gamecontroller.fill").foregroundStyle(m.connected ? ice:Color.secondary)
+        let showJam=sony && (m.practice || (page==2 && interactive && !m.running && !m.testing))
+        return HStack(spacing:showJam ? 6:8){
+            if !showJam {
+                Image(systemName:"gamecontroller.fill").foregroundStyle(m.connected ? ice:Color.secondary)
+            }
             Picker(ui("手柄"),selection:Binding(get:{model.pad},set:model.choose)){
                 ForEach(Pad.allCases,id:\.self){Text(ui($0.rawValue)).tag($0)}
             }.labelsHidden().fixedSize().pickerStyle(.menu)
             .help(ui("选择手柄型号"))
             Spacer(minLength:0)
-            Button(ui(m.connected ? "已连接":m.linkOnly ? "搜索中":"连接")){showGuide()}
-                .buttonStyle(.plain).foregroundStyle(ice).help(ui("连接手柄")).disabled(m.testing || m.practice)
-            if sony && (m.practice || (page==2 && interactive && !m.running && !m.testing)) {
+            Button {showGuide()} label:{
+                Text(ui(m.connected ? "已连接":m.linkOnly ? "搜索中":"连接"))
+                    .lineLimit(1).minimumScaleFactor(0.84)
+            }.buttonStyle(.plain).foregroundStyle(ice).help(ui("连接手柄")).disabled(m.testing || m.practice)
+            if showJam {
                 Button(ui(m.practice ? "结束试奏":"自由试奏")){
                     m.practice ? model.off():model.enable(practice:true)
-                }.help(ui("单独演奏手柄乐器。"))
+                }.controlSize(.small).fixedSize().help(ui("单独演奏手柄乐器。"))
             }
+            Divider().frame(height:14).padding(.leading,4)
+            Button {detail=2} label:{
+                Image(systemName:"gearshape").font(.system(size:15,weight:.medium))
+                    .foregroundStyle(.white.opacity(0.77)).frame(width:26,height:28).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(ui("设置")).accessibilityLabel(ui("设置"))
         }.frame(height:28)
     }
     private var controls:some View {
         VStack(spacing:14){
             if detail==0 {
-                if active {meter}
+                if active {meter} else {
+                    HStack(spacing:6) {
+                        Image(systemName:"pause.circle").accessibilityHidden(true)
+                        Text(ui("已暂停"))
+                        Spacer()
+                    }.font(.system(size:12)).foregroundStyle(.secondary).frame(height:24)
+                }
                 if sony {
                     HStack(spacing:3) {
                         ForEach(["触感","声光","演奏"].indices,id:\.self){index in
@@ -843,8 +862,8 @@ struct Panel:View {
     }
     var body:some View {
         VStack(spacing:0) {
-            header.padding(.top,detail==0 ? 7:16).padding(.bottom,detail==0 ? 7:14)
-            controls
+            if detail != 0 {header.padding(.top,13).padding(.bottom,10)}
+            controls.padding(.top,detail==0 ? 16:0)
         }
         .padding(.horizontal,18).padding(.bottom,16).frame(width:348).font(.system(size:13,weight:.regular,design:.rounded)).tint(ice).preferredColorScheme(.dark)
         .background(graphite)
@@ -1078,11 +1097,11 @@ final class Delegate:NSObject,NSApplicationDelegate {
             return row
         }
         let m=model.meter
-        let on=m.running || m.testing || m.practice || model.pending
-        add(ui(on ? "停止所有效果":"开启音乐触感"),#selector(toggleMusic),on ? "stop.circle":"play.circle")
+        let on=model.effectsActive
+        add(ui(on ? "暂停所有效果":"开启所有效果"),#selector(toggleMusic),on ? "pause.circle":"play.circle")
         menu.addItem(.separator())
-        add(ui("连接手柄")+"…",#selector(openGuide),"gamecontroller").isEnabled = !m.testing && !m.practice && !model.pending
-        add(ui("设置")+"…",#selector(openSettings),"gearshape",",")
+        add(ui("连接手柄"),#selector(openGuide),"gamecontroller").isEnabled = !m.testing && !m.practice && !model.pending
+        add(ui("设置"),#selector(openSettings),"gearshape",",")
         let row=add(ui("语言"),nil,"globe")
         let languages=NSMenu()
         for lang in DeckLanguage.allCases {
@@ -1103,8 +1122,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
     }
     @objc private func quitApp(){NSApp.terminate(nil)}
     @objc private func toggleMusic(){
-        let m=model.meter
-        if m.running || m.testing || m.practice || model.pending {model.off()} else {model.enable()}
+        model.effectsActive.toggle()
     }
     @objc private func openSettings(){present(2)}
     @objc private func openGuide(){present(3)}

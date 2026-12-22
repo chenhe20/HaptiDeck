@@ -8,7 +8,7 @@ opus="${OPUS_PREFIX:-$(brew --prefix opus)}"
 mkdir -p "$out"
 cp -R Resources/Pairing "$out/"
 # Compile the production controls, replacing only the live model and app lifecycle.
-sed '/^final class Model:/,/^}/d; /^final class Delegate:/,$d' Sources/App.swift > "$out/Panel.swift"
+sed '/^final class Model:/,/^}/d; /^@main struct App/,$d; s/private func contextMenu()/func contextMenu()/' Sources/App.swift > "$out/Panel.swift"
 clang++ -std=c++17 -I"$opus/include/opus" -c Sources/Speaker.cpp -o "$out/speaker.o"
 clang++ -std=c++17 -c Sources/Engine.cpp -o "$out/engine.o"
 xcrun swiftc -swift-version 5 -import-objc-header Sources/Engine.h \

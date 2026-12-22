@@ -62,8 +62,8 @@ R 键只循环一次。Joy-Con 方向键上、右依次升八度和五度。Swit
 
 15.70–16.88 秒，Joy-Con 装入握把，右摇杆接续 Switch Pro 的低通动作。红蓝手柄与握把共用一个运动轴，右摇杆的倾角和光圈位置由低通参数与模型坐标驱动。第 1013 帧（从 0 开始）切回 DualSense。音乐、总时长和片尾沿用 Punch。
 
-## Field · 20 秒 · 紧凑设置栏
+## Field · 20 秒 · 底部设置入口
 
-在 Chorus 生成后执行 `FIELD=1 bash film/encore/groove.sh`。新版写入 `.build/compact/HaptiDeck-Compact-9x16.mp4` 和 `.build/compact/HaptiDeck-Compact-4K.mp4`，保留 Grip 和旧 Field 成片。应用图标与名称在视频顶部居中，进入片尾时淡出。加 `PREVIEW=1` 可只渲染检查帧。
+在 Chorus 生成后执行 `FIELD=1 bash film/encore/groove.sh`。新版写入 `.build/footer/HaptiDeck-Footer-9x16.mp4` 和 `.build/footer/HaptiDeck-Footer-4K.mp4`，保留 Grip 和旧 Field 成片。应用图标与名称在视频顶部居中，进入片尾时淡出。加 `PREVIEW=1` 可只渲染检查帧。
 
 5.03–9.77 秒，Joy-Con 敲击三次后，两次向外翻转。7.63 秒慢收，回声随波纹散开。8.93 秒快收，重拍伴随双柄回弹。转角曲线同时驱动 Blender 模型和模拟的双手加速度输入，应用混音器处理声音，面板和光效读取同一次识别的声场宽度与回收速度。其余镜头沿用 Grip 的编排。
