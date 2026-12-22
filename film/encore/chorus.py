@@ -33,7 +33,8 @@ score=read(a,'score.bin')
 score[join:]=0
 score[join:758,0]=1
 score[758:995,0]=2
-score[995:1042,0]=1
+# Finish on two grip attacks. Earlier Joy-Con shots already show the relay.
+score[995:,0]=0
 actions=read(b,'actions.bin')
 controls=read(b,'controls.bin')
 score[join:,1]=actions[join:,0]
@@ -41,14 +42,8 @@ score[join:,2:4]=controls[join:,4:6]
 score[join:,5]=controls[join:,7]
 score[join:,10:14]=100
 # Map the return to full-band drums to the matching moving shells.
-for at,ch in [(996,0),(1020,1),(1044,2),(1067,0),(1091,1),(1115,2)]:
+for at,ch in [(996,2),(1020,0),(1043,1)]:
     for lane in ([0,1] if ch==2 else [ch]):
-        x=np.arange(1200)-at
-        if at<1042:
-            score[:,8+lane]+=.85*(np.exp(-(x/2.8)**2)-.66*np.exp(-((x+5)/3.6)**2)-.32*np.exp(-((x-5)/3.4)**2))
-            col=10+lane
-        else:
-            score[at,14+lane]=1
-            col=12+lane
-        score[at:,col]=x[at:]
+        score[at,14+lane]=1
+        score[at:,12+lane]=np.arange(1200-at)
 score.tofile(out/'score.bin')

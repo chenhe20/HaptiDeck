@@ -128,8 +128,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
     float tick=fract(beat),sub=fract(4*(beat-(edit ? 21.3222:0.)));
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
-    float outro=extended ? smoothstep(1090.f,1112.f,f):edit ? smoothstep(794.f,815.f,f):smoothstep(1020.f,1050.f,f);
-    float live=1-outro;
+    float outro=extended ? smoothstep(1030.f,1052.f,f):edit ? smoothstep(794.f,815.f,f):smoothstep(1020.f,1050.f,f);
+    float live=1-smoothstep(0.f,.73f,outro);
     float kick=s[96]*live,hit=s[97]*live,side=s[99]*live;
     float trip=s[104],echo=s[105],jump=s[106],loop=s[107];
     float2 center=float2(2720,mix(987.f,947.f,lift));
@@ -236,7 +236,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     c+=outro*(1-veil)*tint*glow(d,.23)*(.13+.23*fine);
     // A curling luminous edge travels out from each bass strike. When an
     // effect is held, the contour takes on the shape and rhythm of its key.
-    if(f<(extended ? 1112:edit ? 815:1050)){
+    if(f<(extended ? 1052:edit ? 815:1050)){
         float motion=0;
         float waveRadius=mix(rho+.063*flare,field,trip+.58*echo);
         for(int j=0;j<2;j++){
@@ -477,9 +477,9 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     }
     if(outro>0){
         float2 v=(p-canvasCenter)/(portrait ? 1.06:1.);
-        if(v.y> -490 && v.y<734)c=over(c,type.sample(px,v+float2(1080,1300)),outro);
-        // Same gamepad-and-notes glyph as the menu bar, settling on the downbeat.
-        float scale=.77+.14*outro+.037*s[19];
+        if(v.y> -490 && v.y<734)c=over(c,type.sample(px,v+float2(1080,1300)),smoothstep(.38,1.,outro));
+        // Hold the dual-wave mark still while the outer field continues on beat.
+        float scale=.77+.14*outro+.037*s[19]*(1.-outro);
         float2 mark=(v+float2(0,584))/scale;
         if(all(abs(mark)<float2(256))){
             float4 symbol=type.sample(px,mark+float2(1080,576));

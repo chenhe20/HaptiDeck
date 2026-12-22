@@ -236,9 +236,30 @@ struct PadGlyph:View {
                 .overlay(Circle().strokeBorder(lineWidth:1.55).frame(width:10,height:10))
         }
     }
+    @ViewBuilder private func motion(_ mark:GestureMark)->some View {
+        switch mark {
+        case let .stick(left,d):
+            HStack(spacing:1) {
+                Image(systemName:left ? "l.circle":"r.circle").font(.system(size:13,weight:.semibold))
+                Image(systemName:["arrow.up","arrow.right","arrow.down","arrow.left"][d]).font(.system(size:9,weight:.bold))
+            }
+        case let .swipe(right):
+            RoundedRectangle(cornerRadius:3.5).strokeBorder(lineWidth:1.4).frame(width:23,height:15)
+                .overlay(Image(systemName:right ? "arrow.right":"arrow.left").font(.system(size:10,weight:.bold)))
+        case let .wrist(left):
+            HStack(spacing:1) {
+                Text(left ? "L":"R").font(.system(size:10,weight:.bold,design:.rounded))
+                    .frame(width:12,height:17).overlay(Capsule().strokeBorder(lineWidth:1.35))
+                Image(systemName:"arrow.down.to.line").font(.system(size:10,weight:.bold))
+            }
+        case let .tilt(verb):
+            Image(systemName:verb ? "rotate.left":"rotate.right").font(.system(size:15,weight:.semibold))
+        }
+    }
     var body:some View {
         Group {
-            if let symbol {
+            if let mark=key.gesture {motion(mark)}
+            else if let symbol {
                 Image(systemName:symbol).resizable().symbolRenderingMode(.monochrome)
                     .symbolVariant(latest && (i<4 || (8...11).contains(i) || (pad.isJoy && (4...7).contains(i))) ? .fill:.none)
                     .scaledToFit().fontWeight(.medium)
@@ -820,81 +841,40 @@ func menuOrigin(_ frame:NSRect,visible:NSRect,anchor:NSRect?)->NSPoint {
 
 enum MenuGlyph {
     enum State:Int,CaseIterable {case paused,waiting,playing}
-    // The status item drops the small face buttons to keep both notes legible.
-    static func body()->NSBezierPath {
-        let p=NSBezierPath()
-        p.move(to:NSPoint(x:60,y:15))
-        func line(_ x:CGFloat,_ y:CGFloat){p.line(to:NSPoint(x:x,y:y))}
-        func curve(_ x1:CGFloat,_ y1:CGFloat,_ x2:CGFloat,_ y2:CGFloat,_ x:CGFloat,_ y:CGFloat){
-            p.curve(to:NSPoint(x:x,y:y),controlPoint1:NSPoint(x:x1,y:y1),controlPoint2:NSPoint(x:x2,y:y2))
+    // 48-unit, y-up artwork shared by the menu, app tiles and end card.
+    static let bars:[(CGFloat,CGFloat,CGFloat)]=[(-21,0,11),(-14,1,27),(-7,0,17),(7,0,17),(14,-1,27),(21,0,11)]
+    static let radius:CGFloat=2.35
+    static let ice=NSColor(srgbRed:169/255,green:199/255,blue:1,alpha:1)
+    static let navy=NSColor(srgbRed:25/255,green:42/255,blue:81/255,alpha:1)
+    static func draw(_ state:State,in rect:NSRect,light:Bool=false,menu:Bool=false) {
+        let scale=rect.width/48
+        let shape=NSBezierPath()
+        func bar(_ x:CGFloat,_ y:CGFloat,_ height:CGFloat) {
+            let b=NSRect(x:rect.midX+(x-radius)*scale,y:rect.midY+(y-height/2)*scale,
+                         width:2*radius*scale,height:height*scale)
+            shape.appendRoundedRect(b,xRadius:radius*scale,yRadius:radius*scale)
         }
-        curve(46,15,39,11,29,12)
-        curve(13,13,10,25,6,43)
-        curve(1,66,-2,84,10,89)
-        curve(23,95,31,74,40,74)
-        line(80,74)
-        curve(89,74,97,95,110,89)
-        curve(122,84,119,66,114,43)
-        curve(110,25,107,13,91,12)
-        curve(81,11,74,15,60,15)
-        p.close()
-        return p
-    }
-    static func symbols(small:Bool)->NSBezierPath {
-        let p=NSBezierPath()
-        func dot(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat){
-            p.appendOval(in:NSRect(x:x-r,y:y-r,width:r*2,height:r*2))
+        for (x,y,h) in bars {bar(x,state == .paused ? 0:y,state == .paused ? 9:h)}
+        if state == .waiting {
+            // A gap through the bars signals that the controller is offline.
+            let mask=NSBezierPath(rect:rect)
+            mask.appendRect(NSRect(x:rect.minX,y:rect.midY-0.75,width:rect.width,height:1.5))
+            mask.windingRule = .evenOdd
+            NSGraphicsContext.saveGraphicsState()
+            mask.addClip()
+        } else {bar(0,0,2*radius)}
+        if menu {
+            (light ? NSColor.white:NSColor.black).withAlphaComponent(0.65).setStroke()
+            shape.lineWidth=0.65;shape.stroke()
         }
-        func bar(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat){
-            p.appendRoundedRect(NSRect(x:x,y:y,width:w,height:h),xRadius:1.9,yRadius:1.9)
-        }
-        let k:CGFloat=small ? 1.23:1
-        let tr=NSAffineTransform()
-        tr.translateX(by:60,yBy:45);tr.scale(by:k);tr.translateX(by:-60,yBy:-45)
-        dot(45,55,9);dot(72,50,9)
-        bar(46,30,8,25);bar(73,24,8,26)
-        p.move(to:NSPoint(x:46,y:29));p.line(to:NSPoint(x:81,y:22))
-        p.line(to:NSPoint(x:81,y:34));p.line(to:NSPoint(x:46,y:41));p.close()
-        p.transform(using:tr as AffineTransform)
-        if !small {
-            bar(15,40,18,6);bar(21,34,6,18)
-            dot(93,48,4.4);dot(102,38,4.4)
-        }
-        return p
-    }
-    static func draw(_ state:State,in rect:NSRect,edge:Bool) {
-        NSGraphicsContext.saveGraphicsState()
-        defer {NSGraphicsContext.restoreGraphicsState()}
-        let transform=NSAffineTransform()
-        transform.translateX(by:rect.minX,yBy:rect.minY)
-        transform.scaleX(by:rect.width/120,yBy:rect.height/100)
-        transform.concat()
-        let p=body()
-        let ink=NSColor(srgbRed:0.043,green:0.049,blue:0.115,alpha:1)
-        if edge {
-            ink.withAlphaComponent(0.9).setStroke()
-            p.lineJoinStyle = .round;p.lineWidth=9;p.stroke()
-        }
-        if state == .paused {
-            NSColor.white.setFill();p.fill()
-        }else{
-            let ice=NSColor(srgbRed:0.42,green:0.83,blue:1,alpha:1)
-            let frost=NSColor(srgbRed:0.85,green:0.91,blue:1,alpha:1)
-            let violet=NSColor(srgbRed:0.67,green:0.54,blue:1,alpha:1)
-            NSGradient(colors:[ice,frost,violet])!.draw(in:p,angle:24)
-        }
-        ink.setFill()
-        symbols(small:rect.width<40).fill()
-        if edge && state == .waiting {
-            let ring=NSBezierPath(ovalIn:NSRect(x:94,y:66,width:24,height:24))
-            ink.setFill();ring.fill()
-            NSColor.white.setStroke();ring.lineWidth=6;ring.stroke()
-        }
+        let color=state == .paused ? (light ? NSColor.black:NSColor.white):(light ? navy:ice)
+        color.setFill();shape.fill()
+        if state == .waiting {NSGraphicsContext.restoreGraphicsState()}
     }
     static let headerIcon=image(.playing,header:true)
-    static func image(_ state:State,header:Bool=false)->NSImage {
-        let image=NSImage(size:NSSize(width:22,height:18),flipped:true){_ in
-            draw(state,in:NSRect(x:0.5,y:0.25,width:21,height:17.5),edge:!header)
+    static func image(_ state:State,header:Bool=false,light:Bool=false)->NSImage {
+        let image=NSImage(size:NSSize(width:header ? 24:22,height:18),flipped:false){rect in
+            draw(state,in:rect,light:light,menu:!header)
             return true
         }
         image.isTemplate=false
@@ -903,11 +883,18 @@ enum MenuGlyph {
     }
 }
 
+
 final class Delegate:NSObject,NSApplicationDelegate {
     let model=Model()
     private let panel=NSPopover()
     private var item:NSStatusItem!
     private var glyph=MenuGlyph.State.paused
+    private var appearanceObserver:NSKeyValueObservation?
+    private func refreshIcon(){
+        guard let button=item.button else{return}
+        let light=button.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua
+        button.image=MenuGlyph.image(glyph,light:light)
+    }
     private var diagnosticTick=0.0
     func applicationDidFinishLaunching(_ notification:Notification){
         NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown]) { event in
@@ -917,7 +904,9 @@ final class Delegate:NSObject,NSApplicationDelegate {
             return event
         }
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-        item.button?.image=MenuGlyph.image(.paused)
+        appearanceObserver=item.button?.observe(\.effectiveAppearance,options:[.initial,.new]) { [weak self] _,_ in
+            self?.refreshIcon()
+        }
         item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
         item.button?.target=self; item.button?.action=#selector(toggle)
         panel.behavior = .transient
@@ -936,7 +925,7 @@ final class Delegate:NSObject,NSApplicationDelegate {
             let button=self?.item.button
             let waiting=active && self?.model.meter.connected==false
             let state:MenuGlyph.State=waiting ? .waiting:active ? .playing:.paused
-            if self?.glyph != state {self?.glyph=state;button?.image=MenuGlyph.image(state)}
+            if self?.glyph != state {self?.glyph=state;self?.refreshIcon()}
             button?.toolTip=waiting ? ui(self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":(self?.model.meter.status ?? "等待连接")):"HaptiDeck"
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime

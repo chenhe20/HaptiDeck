@@ -21,10 +21,23 @@ enum PadKey:Int,CaseIterable {
     var mask:UInt32 {1 << rawValue}
 }
 // Keep edges between HID reads in order, even if two taps fall in the same audio tick.
+enum GestureMark:Equatable {
+    case stick(left:Bool,direction:Int),swipe(right:Bool),wrist(left:Bool),tilt(verb:Bool)
+    var title:String {
+        switch self {
+        case let .stick(left,d):return (left ? "L ":"R ")+["↑","→","↓","←"][d]
+        case let .swipe(right):return right ? "触摸板 →":"触摸板 ←"
+        case let .wrist(left):return left ? "左手甩腕":"右手甩腕"
+        case let .tilt(verb):return verb ? "倾斜混响":"倾斜回声"
+        }
+    }
+}
 struct KeyStroke:Equatable {
     let index:Int
     let time:Double
+    var gesture:GestureMark?=nil
     func title(_ pad:Pad)->String {
+        if let gesture {return gesture.title}
         let sony=["□","×","○","△","↑","→","↓","←","L1","R1","L2","R2","创建","选项","L3","R3","PS","触板","静音"]
         let nintendo=["Y","B","A","X","↑","→","↓","←","L","R","ZL","ZR","−","+","LS","RS","⌂","截屏","静音","SL","SR"]
         return (pad == .sony ? sony:nintendo)[index]
@@ -55,16 +68,54 @@ struct PlayHistory {
     private(set) var strokes=[KeyStroke]()
     private(set) var hint=""
     private var until=0.0
+    private var left:Int?,right:Int?,swipe:Bool?,tilt:Bool?
+    private var swiped = -10.0
+    // Schmitt thresholds keep a held stick and small diagonal jitter out of history.
+    private static func direction(_ x:Float,_ y:Float,_ old:Int?)->Int? {
+        let a=max(abs(x),abs(y))
+        guard a >= (old==nil ? 0.25:0.14) else{return nil}
+        if let old,[y,x,-y,-x][old] >= a*0.78 {return old}
+        return abs(x)>abs(y) ? (x>0 ? 1:3):(y>0 ? 0:2)
+    }
     mutating func update(_ raw:PadInput,_ input:PadInput,_ options:PlayOptions,remix:Bool,now:Double,nintendo:Bool=false){
-        if !raw.events.isEmpty {
-            strokes=Array((strokes+raw.events).suffix(6))
+        func record(_ mark:GestureMark) {
+            strokes.append(KeyStroke(index:-1,time:now,gesture:mark))
         }
-        guard raw.live,options.playing,options.interactive else {hint="";return}
-        if nintendo && !remix {hint="";return}
-        let key=raw.events.last ?? strokes.last(where:{raw.observed & (1 << $0.lane) != 0})
+        if !raw.events.isEmpty {strokes+=raw.events}
+        defer {if strokes.count>6 {strokes.removeFirst(strokes.count-6)}}
+        guard raw.live,options.playing,options.interactive,!nintendo || remix else {
+            hint="";left=nil;right=nil;swipe=nil;tilt=nil;return
+        }
+        var gestureHint=""
+        if options.dj && remix {
+            let l=Self.direction(input.lx,input.ly,left),r=Self.direction(input.rx,input.ry,right)
+            if let d=l,d != left {record(.stick(left:true,direction:d))}
+            if let d=r,d != right {record(.stick(left:false,direction:d))}
+            left=l;right=r
+            if let d=l {gestureHint=["上滑音","快推","下滑音","回拉"][d]}
+            if let d=r {gestureHint=["高通","长回声","低通","短回声"][d]}
+            if now-swiped>0.10 {swipe=nil}
+            if abs(input.scratch)>0.02 {
+                let positive=input.scratch>0
+                if swipe != positive {record(.swipe(right:positive))}
+                swipe=positive;swiped=now
+            }
+            let depth=max(input.room,input.delay)
+            if depth>0.04 {
+                let verb=input.room>=input.delay
+                if tilt != verb {record(.tilt(verb:verb))}
+                tilt=verb
+            } else if depth<0.015 {tilt=nil}
+        } else {left=nil;right=nil;swipe=nil;tilt=nil}
+        if options.motion && nintendo {
+            for hit in input.joyHits where now-hit.time<=0.09 {
+                record(.wrist(left:hit.side == .left))
+            }
+        }
+        let key=raw.events.last ?? strokes.last(where:{$0.gesture==nil && raw.observed & (1 << $0.lane) != 0})
         let changed = !raw.events.isEmpty
         let presenting = changed || (key.map{raw.observed & (1 << $0.lane) != 0} ?? false)
-        var text=""
+        var text=gestureHint
         if let i=key?.lane,presenting {
             if i==10 || i==11 {
                 if options.keys {text=remix ? (i==10 ? "降调":"升调"):(i==10 ? "贝斯":"合成音")}

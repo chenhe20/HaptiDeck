@@ -62,17 +62,14 @@ private var demoPage=0
             raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room
             edges.read(key,0,raw.right,Double(f)/60)
             raw.events=edges.drain()
-            // Hide the last scratch hint during the haptic close-up. Keep the
-            // input history in place as the track plays without a DJ gesture.
-            var display=raw
-            display.live = short ? (fx || key != 0 || pitch>0) : !active(14,16)
-            pressLog.update(display,raw,PlayOptions(dj:true,keys:true),remix:true,now:Double(f)/60,nintendo:pad != .sony)
-            r.history=pressLog
             if short {
                 for i in 0...1 where cue(6+i)>0 {
                     drumInput.joyHits.append(JoyHit(side:i==0 ? .left:.right,power:Double(cue(6+i)),time:Double(f)/60))
                 }
             }
+            raw.joyHits=drumInput.joyHits
+            pressLog.update(raw,raw,PlayOptions(dj:true,keys:true,motion:pad.isJoy),remix:true,now:Double(f)/60,nintendo:pad != .sony)
+            r.history=pressLog
             src.withUnsafeBufferPointer {ip in
                 dst.withUnsafeMutableBufferPointer {op in
                     for chunk in 0..<4 {

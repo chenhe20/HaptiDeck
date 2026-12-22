@@ -21,6 +21,18 @@ func checkPerformance(_ check:(Bool,String)->Void) throws {
     check(log.hint=="军鼓","solo instrument names follow live mapping")
     sample.events=[];log.update(sample,sample,enabled,remix:false,now:12)
     check(log.hint.isEmpty && log.strokes.count==6,"release expires label, leaves six events")
+    var gestures=PlayHistory(),move=PadInput(live:true)
+    func show(_ t:Double) {gestures.update(move,move,enabled,remix:true,now:t)}
+    move.lx=0.8;show(0);move.ly=0.82;show(0.01);show(0.3)
+    check(gestures.strokes.count==1 && gestures.hint=="快推","stick hold and diagonal jitter do not spam the history")
+    move.lx=0;show(0.4);move.ry = -0.8;show(0.5)
+    check(gestures.strokes.map{$0.title(.sony)}==["L →","L ↑","R ↓"] && gestures.hint=="低通","both sticks log direction changes")
+    move.scratch=0.5;show(0.6);show(0.61);move.scratch = -0.6;show(0.64)
+    check(gestures.strokes.count==5 && gestures.hint=="搓碟 ◀","scratch logs swipe and reversal separately")
+    move=PadInput(live:true);move.room=0.6;show(0.72)
+    move=PadInput(joyHits:[JoyHit(side:.right,power:1,time:1)],live:true)
+    gestures.update(move,move,PlayOptions(motion:true),remix:true,now:1,nintendo:true)
+    check(gestures.strokes.count==6 && gestures.strokes.last?.gesture == .wrist(left:false),"motion shares the bounded key history")
     var a=PadInput(),b=PadInput()
     a.live=true;b.live=true
     a.events=[KeyStroke(index:9,time:1.5)];b.events=[KeyStroke(index:0,time:1.4)]

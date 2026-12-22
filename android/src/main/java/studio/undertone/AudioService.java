@@ -60,7 +60,7 @@ public class AudioService extends Service {
                              .setContentTitle("HaptiDeck")
                              .setContentText(local ? "正在演奏" : "正在分析系统声音")
                              .setOngoing(true)
-                             .setSmallIcon(R.drawable.icon)
+                             .setSmallIcon(R.drawable.notification_wave)
                              .setContentIntent(show)
                              .addAction(new Notification.Action.Builder(null, "停止", end).build())
                              .build();

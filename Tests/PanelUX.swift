@@ -47,7 +47,7 @@ final class Model: ObservableObject {
                 (row==0 ? NSColor.black:NSColor.white).setFill()
                 NSBezierPath(rect:NSRect(x:0,y:row*32,width:126,height:32)).fill()
                 for state in MenuGlyph.State.allCases {
-                    let glyph=MenuGlyph.image(state)
+                    let glyph=MenuGlyph.image(state,light:row==1)
                     precondition(!glyph.isTemplate)
                     glyph.draw(at:NSPoint(x:10+state.rawValue*42,y:7+row*32),from:.zero,operation:.sourceOver,fraction:1)
                 }
@@ -288,6 +288,13 @@ final class Model: ObservableObject {
             }
         }
         model.pad = .sony
+        var moves=PlayHistory()
+        for m:GestureMark in [.stick(left:true,direction:0),.stick(left:false,direction:2),.tilt(verb:true),.swipe(right:false),.swipe(right:true),.wrist(left:true)] {
+            var raw=PadInput(live:true)
+            raw.events=[KeyStroke(index:9,time:0,gesture:m)]
+            moves.update(raw,raw,PlayOptions(dj:true),remix:true,now:0)
+        }
+        model.meter.history=moves;shot("gesture-strip")
         model.meter.history=history;shot("sequence")
         model.meter.input=false;model.meter.scope=Scope();shot("silence")
         precondition(model.options.play.tone == .roll && model.options.output==2)

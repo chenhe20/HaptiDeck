@@ -27,11 +27,11 @@ def center(x,y,txt,size,col,face):
     f=font(size,face);l,t,r,b=d.textbbox((0,0),txt,font=f)
     d.text((round(x-(r+l)/2),round(y-(b+t)/2)),txt,col,font=f)
 center(1080,1124,'HaptiDeck',275,ink,'HelveticaNeue.ttc')
-center(1080,1825,repository,85,'#ABA9FF','HelveticaNeue.ttc')
+center(1080,1825,repository,97,'#D2D1FF','HelveticaNeue.ttc')
 clear=(0,0,0,0)
 def dot(x,y,r,c=clear):
     d.ellipse((x-r,y-r,x+r,y+r),c)
-center(1080,1570,'DualSense   ·   Joy-Con   ·   Switch Pro',66,'#E4E3FA','SFNS.ttf')
+center(1080,1570,'DualSense   ·   Joy-Con   ·   Switch Pro',72,'#E4E3FA','SFNS.ttf')
 # macOS system glyph, four panes and Android's antenna silhouette.
 center(853,1355,'\uf8ff',124,slate,'SFNS.ttf')
 for dx in (-49,4):
