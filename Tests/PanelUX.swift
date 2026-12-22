@@ -289,12 +289,23 @@ final class Model: ObservableObject {
         }
         model.pad = .sony
         var moves=PlayHistory()
-        for m:GestureMark in [.stick(left:true,direction:0),.stick(left:false,direction:2),.tilt(verb:true),.swipe(right:false),.swipe(right:true),.wrist(left:true)] {
-            var raw=PadInput(live:true)
-            raw.events=[KeyStroke(index:9,time:0,gesture:m)]
-            moves.update(raw,raw,PlayOptions(dj:true),remix:true,now:0)
+        let swipes=[PadInput(live:true,lx:0.9),PadInput(live:true,ly:0.7),
+                    PadInput(live:true,ry: -0.7),PadInput(live:true,room:0.5),
+                    PadInput(live:true,scratch: -0.8),PadInput(live:true,scratch:0.7)]
+        for (i,raw) in swipes.enumerated() {
+            moves.update(raw,raw,PlayOptions(dj:true),remix:true,now:Double(i)*0.15)
         }
+        precondition(moves.strokes.count==6 && moves.hint=="搓碟 ▶")
         model.meter.history=moves;shot("gesture-strip")
+        model.pad = .joy2
+        var wrists=PlayHistory()
+        for (i,side) in [JoyHit(side:.left,power:1,time:0),JoyHit(side:.right,power:1,time:1)].enumerated() {
+            let raw=PadInput(joyHits:[side],live:true)
+            wrists.update(raw,raw,PlayOptions(motion:true),remix:true,now:Double(i),nintendo:true)
+        }
+        precondition(wrists.strokes.count==2 && wrists.hint.isEmpty)
+        model.meter.history=wrists;shot("wrist-strip")
+        model.pad = .sony
         model.meter.history=history;shot("sequence")
         model.meter.input=false;model.meter.scope=Scope();shot("silence")
         precondition(model.options.play.tone == .roll && model.options.output==2)

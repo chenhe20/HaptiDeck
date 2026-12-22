@@ -8,6 +8,12 @@ public class NintendoJvm {
             assert Nintendo.kind(0x054c,pid)==0;
         }
         assert Nintendo.kind(0x057e,0x2069)==0;
+        byte[] ad={0,0,0,126,5,103,32};
+        assert Nintendo.bleLane(ad)==0;
+        ad[5]=102; assert Nintendo.bleLane(ad)==1;
+        ad[5]=105; assert Nintendo.bleLane(ad)==2;
+        ad[3]=0; assert Nintendo.bleLane(ad)==-1;
+        assert Nintendo.bleLane(null)==-1 && Nintendo.bleLane(new byte[3])==-1;
         assert Nintendo.amplitude(29,192,false,false)==192;
         assert Nintendo.amplitude(29,192,true,false)==29;
         assert Nintendo.amplitude(29,192,true,true)==192;

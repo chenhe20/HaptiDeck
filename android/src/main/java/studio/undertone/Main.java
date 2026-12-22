@@ -15,9 +15,9 @@ import android.view.*;
 import android.widget.*;
 
 public class Main extends Activity {
-    static final int BG = 0xff0d1117, PANEL = 0xff19212b, ACCENT = 0xff66f0c6, TEXT = 0xfff1f6fb,
+    static final int BG = 0xff0d1117, PANEL = 0xff19212b, ACCENT = 0xffa9c7ff, TEXT = 0xfff1f6fb,
                      MUTED = 0xffa1afc1;
-    TextView state, caption, source, play, demo, file, amount;
+    TextView controller,state, caption, source, play, demo, file, amount;
     Switch handset;
     LinearLayout body;
     Scope scope;
@@ -92,7 +92,13 @@ public class Main extends Activity {
         });
         scroll.addView(body);
         setContentView(scroll);
-        add(text("HaptiDeck", 34, TEXT, true), -1, 0);
+        LinearLayout heading=row();
+        wide(heading,text("HaptiDeck", 29, TEXT, true));
+        controller=button("手柄 ▾", v -> chooseController());
+        controller.setPadding(dp(13),0,dp(13),0);
+        controller.setMinHeight(dp(44));
+        heading.addView(controller);
+        add(heading,-1,0);
         state = text(route, 15, MUTED, false);
         add(state, -1, 6);
         LinearLayout outer = body;
@@ -156,9 +162,27 @@ public class Main extends Activity {
         wide(second, file);
         add(second, -1, 12);
     }
+    void chooseController() {
+        new AlertDialog.Builder(this).setTitle("手柄").setSingleChoiceItems(
+            new String[]{"系统手柄 · Switch Pro / Joy-Con / DualSense","Joy-Con 2 · 长按内侧 SYNC","Switch 2 Pro · 长按顶部 SYNC"},
+            mode,(dialog,which)->{
+                dialog.dismiss(); mode=which;
+                route=mode==1 ? "Joy-Con 2 · 启动后长按内侧 SYNC" :
+                    mode==2 ? "Switch 2 Pro · 启动后长按顶部 SYNC":"系统手柄";
+            }).show();
+    }
     void begin(boolean song, Uri uri) {
         pendingLocal = song;
         pendingSong = uri;
+        if(mode!=0){
+            String[] perms=Build.VERSION.SDK_INT>=31 ?
+                new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT}:
+                new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+            for(String perm:perms)if(checkSelfPermission(perm)!=PackageManager.PERMISSION_GRANTED){
+                requestPermissions(perms,10);return;
+            }
+            authorize();return;
+        }
         UsbManager mgr = getSystemService(UsbManager.class);
         UsbDevice d = Output.find(mgr);
         if (d != null && !mgr.hasPermission(d)) {
@@ -197,6 +221,13 @@ public class Main extends Activity {
         startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), 9);
     }
     public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
+        if(code==10){
+            if(grants.length==0){route="蓝牙授权已取消";return;}
+            for(int result:grants)if(result!=PackageManager.PERMISSION_GRANTED){
+                route=Build.VERSION.SDK_INT>=31 ? "需要附近设备权限":"蓝牙搜索需要位置权限";return;
+            }
+            authorize();return;
+        }
         if (code == 7 && grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED)
             authorize();
         else
@@ -230,7 +261,7 @@ public class Main extends Activity {
             p.setStrokeWidth(w * .58f);
             for (int j = 0; j < 94; j++) {
                 float h = mid * .91f * (float) Math.sqrt(samples[j]);
-                p.setColor(Color.rgb(102 + j / 2, 240 - j * 3 / 4, 198 + j * 3 / 5));
+                p.setColor(Color.rgb(102 + j, 201 - j / 3, 255));
                 c.drawLine((j + .5f) * w, mid - h, (j + .5f) * w, mid + h + .5f, p);
             }
         }
@@ -244,6 +275,9 @@ public class Main extends Activity {
             caption.setText("相位  " + Math.round(phase * 100) + "%"
                 + (active && local ? "       混音  " + Math.round(wet * 100) + "%" : ""));
             play.setText(active ? "停止" : "开启系统声音");
+            controller.setEnabled(!active);
+            controller.setAlpha(active?.6f:1);
+            handset.setVisibility(mode==0 ? View.VISIBLE:View.GONE);
             handset.setEnabled(!active);
             demo.setEnabled(!active);
             file.setEnabled(!active);

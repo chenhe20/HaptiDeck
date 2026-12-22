@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include "../portable/Player.hpp"
 #include "Loopback.hpp"
+#include "Switch2.hpp"
 #include <SDL3/SDL.h>
 #include <commdlg.h>
 #include <memory>
@@ -43,6 +44,7 @@ struct Controller {
         return SDL_RumbleGamepad(p, l * 257, r * 257, 75);
     }
     Controls c;
+    Wrist wrists[3];
     bool finger = false, failed = false;
     float lastX = 0;
     ULONGLONG retry = 0;
@@ -83,6 +85,7 @@ struct Controller {
         retry = 0;
         finger = failed = false;
         c = {};
+        for(auto &w:wrists)w={};
     }
     ~Controller() { close(); }
     void poll() {
@@ -134,6 +137,22 @@ struct Controller {
             }
             SDL_free(ids);
         }
+        auto motion=[&](SDL_Gamepad* device){
+            if(!kind(device) || !SDL_GamepadHasSensor(device,SDL_SENSOR_GYRO))return;
+            if(!SDL_GamepadSensorEnabled(device,SDL_SENSOR_GYRO)){
+                SDL_SetGamepadSensorEnabled(device,SDL_SENSOR_GYRO,true);
+                SDL_SetGamepadSensorEnabled(device,SDL_SENSOR_ACCEL,true);
+            }
+            float v[3],a[3];
+            if(!SDL_GetGamepadSensorData(device,SDL_SENSOR_GYRO,v,3))return;
+            auto norm=[](float* x){return std::sqrt(x[0]*x[0]+x[1]*x[1]+x[2]*x[2]);};
+            float g=SDL_GetGamepadSensorData(device,SDL_SENSOR_ACCEL,a,3) ? norm(a)/9.80665f : 1;
+            int lane=kind(device)==0x2006 ? Left : kind(device)==0x2007 ? Right : Pro;
+            float power=wrists[lane].read(norm(v)*57.29578f,g,GetTickCount64()*.001);
+            if(lane!=Right)c.hitL=std::max(c.hitL,power);
+            if(lane!=Left)c.hitR=std::max(c.hitR,power);
+        };
+        motion(pad); motion(peer);
         c.held = 0;
         for (unsigned i = 0; i < std::size(mapping); i++)
             if (mapping[i] >= 0 && (SDL_GetGamepadButton(pad, SDL_GamepadButton(i)) ||
@@ -221,7 +240,7 @@ struct Track {
         return true;
     }
 };
-constexpr COLORREF mint = RGB(100, 241, 199), bg = RGB(13, 17, 23), pale = RGB(238, 244, 248),
+constexpr COLORREF mint = RGB(169, 199, 255), bg = RGB(13, 17, 23), pale = RGB(238, 244, 248),
                    muted = RGB(154, 166, 182), card = RGB(27, 34, 43);
 struct App {
     HWND window = nullptr;
@@ -230,6 +249,23 @@ struct App {
     Loopback capture;
     Track track;
     Controller game;
+    SwitchRadio ble;
+    void send(Pulse p={},bool release=true){
+        if(ble.radio)ble.send(p);
+        else game.send(p,lights,triggers,release);
+    }
+    void choose(){
+        HMENU m=CreatePopupMenu();
+        AppendMenuW(m,ble.radio?0:MF_CHECKED,1,L"系统手柄 · Switch Pro / Joy-Con / DualSense");
+        AppendMenuW(m,ble.radio && !ble.pro?MF_CHECKED:0,2,L"Joy-Con 2 · 长按内侧 SYNC");
+        AppendMenuW(m,ble.radio && ble.pro?MF_CHECKED:0,3,L"Switch 2 Pro · 长按顶部 SYNC");
+        POINT pt;GetCursorPos(&pt);
+        int id=TrackPopupMenu(m,TPM_RETURNCMD,pt.x,pt.y,0,window,nullptr);
+        DestroyMenu(m);
+        if(!id)return;
+        reset();game.close();ble.stop();
+        if(id>1)ble.start(id==3);
+    }
     std::unique_ptr<Player> engine;
     std::vector<float> in, out;
     Pulse pulse;
@@ -245,7 +281,7 @@ struct App {
         probe = 0;
         pulse = {};
         history.fill(0);
-        game.send({}, false, false, true);
+        send();
     }
     void toggle() {
         on = !on;
@@ -279,9 +315,12 @@ struct App {
     }
     void tick() {
         auto now = GetTickCount64();
-        game.poll();
+        if(ble.radio) {
+            SDL_PumpEvents();
+            SDL_FlushEvents(SDL_EVENT_FIRST,SDL_EVENT_LAST);
+        } else game.poll();
         if (!on) {
-            game.c.taps = 0;
+            game.c.taps = 0;game.c.hitL=game.c.hitR=0;
             return;
         }
         in.clear();
@@ -318,18 +357,19 @@ struct App {
             if (now - last < 45)
                 return;
             if (track.stream) {
-                game.send({}, false, false, true);
+                send();
                 return;
             }
             in.resize((rate / 50) * 2, 0.f);
         }
         last = now;
+        if(ble.radio)game.c=ble.poll(now*.001);
         out.resize(in.size());
         for (int i = 0, n = int(in.size()) / 2; i < n;) {
             int len = std::min(n - i, rate / 50);
             pulse = engine->tick(in.data() + i * 2, track.stream ? out.data() + i * 2 : nullptr, len, level,
                                  game.c);
-            game.c.taps = 0;
+            game.c.taps = 0;game.c.hitL=game.c.hitR=0;
             i += len;
         }
         if (track.stream && !SDL_PutAudioStreamData(track.stream, out.data(), int(out.size() * 4))) {
@@ -337,7 +377,7 @@ struct App {
             reset();
             return;
         }
-        game.send(pulse, lights, triggers);
+        send(pulse,false);
         std::rotate(history.begin(), history.begin() + 1, history.end());
         history.back() = pulse.wave;
     }
@@ -372,11 +412,14 @@ struct App {
             rect(321 + (yes ? 22 : 0), y + 3, 20, 20, bg, 20);
         };
         rect(0, 0, 390, 440, bg, 0);
-        label(24, 17, 260, L"HaptiDeck", 27, pale, 750);
+        label(24, 17, 198, L"HaptiDeck", 27, pale, 750);
+        rect(221,21,78,32,card,12);
+        label(235,25,65,L"手柄 ▾",15,mint);
         sw(24, on);
         label(24, 59, 340,
               !on           ? L"已暂停"
               : !rate       ? L"等待音频设备"
+              : ble.radio   ? ble.label()
               : !game.pad   ? L"等待手柄连接"
               : game.failed ? L"手柄震动不可用"
                             : game.label(),
@@ -392,9 +435,9 @@ struct App {
         rect(97, 258, 263, 6, card);
         rect(97, 258, int(263 * level), 6, mint);
         rect(90 + int(263 * level), 253, 16, 16, mint, 16);
-        if (Controller::kind(game.pad)) {
+        if (ble.radio || Controller::kind(game.pad)) {
             label(24, 293, 326, L"HD 震动", 16, pale);
-            label(24, 337, 326, game.single() && !game.peer ? L"单只 · 合并左右声道" : L"左右独立", 16, mint);
+            label(24, 337, 326, ble.radio ? (ble.pro ? L"Switch 2 Pro · 蓝牙" : L"Joy-Con 2 · 蓝牙") : game.single() && !game.peer ? L"单只 · 合并左右声道" : L"左右独立", 16, mint);
         } else {
             label(24, 293, 200, L"灯光", 16, pale);
             sw(292, lights);
@@ -431,11 +474,12 @@ struct App {
             return 0;
         case WM_LBUTTONDOWN: {
             int y = GET_Y_LPARAM(l), x = GET_X_LPARAM(l);
-            if (y < 61 && x > 297)
+            if(y<61 && x>=218 && x<=300) {choose();return 0;}
+            if (y < 61 && x > 300)
                 toggle();
-            if (!Controller::kind(game.pad) && y >= 280 && y < 325)
+            if (!ble.radio && !Controller::kind(game.pad) && y >= 280 && y < 325)
                 lights = !lights;
-            if (!Controller::kind(game.pad) && y >= 325 && y < 371)
+            if (!ble.radio && !Controller::kind(game.pad) && y >= 325 && y < 371)
                 triggers = !triggers;
             if (y >= 383 && y < 425)
                 file();

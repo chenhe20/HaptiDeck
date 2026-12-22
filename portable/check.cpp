@@ -1,7 +1,85 @@
-#include "Player.hpp"
+#include "Switch2.hpp"
+#include <cassert>
 #include <cstdio>
 using namespace undertone;
+static void checkSwitch2() {
+    for (bool pro : {false, true}) {
+        auto boot = switchBoot(pro);
+        assert(sizeof boot == 140 && boot[3][5] == 20 && boot[3][17] == 53);
+        assert(boot[2][8] == (pro ? 47 : 39) && boot[4][8] == boot[2][8]);
+    }
+    Pulse p;
+    p.left = .77f;
+    p.impact = .6f;
+    p.weight = .68f;
+    for (int i = 0; i < 32; i++) {
+        auto l = switchMotor(p, Left, false, i), r = switchMotor(p, Right, false, i);
+        auto pro = switchMotor(p, Pro, false, i);
+        assert(l[1] == (80 | (i & 15)) && l[6] > 30 && r[1] == (16 | (i & 15)));
+        assert(std::equal(l.begin() + 1, l.begin() + 7, pro.begin() + 1));
+        assert(std::equal(r.begin() + 1, r.begin() + 7, pro.begin() + 17));
+        assert(switchMotor(p, Right, true, i) == l);
+        assert(std::all_of(l.begin() + 7, l.end(), [](uint8_t b) { return b == 0; }));
+    }
+    auto idle = switchMotor({}, Pro, false);
+    assert(idle[1] == 16 && idle[17] == 16 && idle[6] == 0 && idle[22] == 0);
+    uint8_t report[62] = {};
+    report[4] = 0x88;
+    report[6] = 0x42;
+    report[10] = 255;
+    report[11] = 15;
+    report[12] = 128;
+    report[49] = 16;
+    SwitchInput left, right, pro;
+    pro.read(report, 61, Pro, 0);
+    assert(pro.c.held == 0);
+    pro.read(report, 62, Pro, 0);
+    left.read(report, 62, Left, 0);
+    right.read(report, 62, Right, 0);
+    Controls pair;
+    left.merge(pair, .02);
+    right.merge(pair, .02);
+    assert(pair.held == pro.c.held && pair.rt == 1 && pair.lx > .9f);
+    assert((pair.held & 0x914) == 0x914);
+    assert((left.c.held & right.c.held) == 0);
+    report[42] = 1;
+    report[55] = 12;
+    left.read(report, 62, Left, .03);
+    pair = {};
+    left.merge(pair, .04);
+    assert(pair.hitL > .6f && !pair.hitR && pair.taps == 0);
+    left.read(report, 62, Left, .05);
+    pair = {};
+    left.merge(pair, .06);
+    assert(!pair.hitL);
+    pair = {};
+    left.merge(pair, .50);
+    assert(pair.held == 0 && !pair.lx);
+    Wrist w;
+    assert(!w.read(1, 1, 1) && !w.read(95, 1, 1.03) && w.read(100, 1, 1.06) > .6f);
+    assert(!w.read(430, 2, 1.07) && !w.read(1, 1, 1.1) && !w.read(380, 1, 1.15));
+    for (int side : {Left, Right, Pro}) {
+        Player engine;
+        float dry[1920] = {}, mixed[1920] = {};
+        Controls x;
+        if (side != Right)
+            x.hitL = .9f;
+        if (side != Left)
+            x.hitR = .95f;
+        auto first = engine.tick(dry, mixed, 960, .75f, x);
+        assert(std::any_of(mixed, mixed + 1920, [](float v) { return std::abs(v) > .03f; }));
+        assert(first.impact > 0 && (side == Right || first.left > .55f) &&
+               (side == Left || first.right > .55f));
+        for (int i = 0; i < 80; i++)
+            engine.tick(dry, mixed, 960, .75f);
+        assert(std::all_of(mixed, mixed + 1920, [](float v) { return std::abs(v) < .0001f; }));
+        auto zero = engine.tick(dry, nullptr, 960, 0, x);
+        assert(!zero.left && !zero.right && !zero.low && !zero.high);
+    }
+    puts("Switch 2: L/R/Pro startup, slots, input, motion, audio and release passed");
+}
 int main() {
+    checkSwitch2();
     const std::array<uint8_t, 10> idle = {16, 0, 0, 1, 64, 64, 0, 1, 64, 64};
     if (Pulse{}.nintendo() != idle)
         return 4;

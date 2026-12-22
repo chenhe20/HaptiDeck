@@ -141,7 +141,9 @@ final class Session {
     }
     private var wantsDrums:Bool {pad.isJoy && options.play.motion && options.play.volume>0}
     private var wantsMix:Bool {
-        let ready=pad == .sony || pad == .joy2 ? connected:pad.originalSwitch && nintendo.hasInput
+        let ready:Bool
+        if pad == .pro {ready=pro.connected && time-pro.stream.lastReport<1.5}
+        else {ready=pad.originalSwitch ? nintendo.hasInput:connected}
         return ready && (options.play.dj || wantsDrums) && options.play.playing
     }
     private var requestedMix=false
@@ -216,7 +218,11 @@ final class Session {
             m.performance="";m.connections=nintendo.connections;m.writes=nintendo.writes
             m.writeErrors=nintendo.errors;m.lastWriteError=nintendo.lastError
         }
-        if pad == .pro {m.bluetoothIssue=pro.issue}
+        if pad == .pro {
+            m.bluetoothIssue=pro.issue;m.reports=pro.stream.reports;m.keyMask=joyKeys
+            m.connections=pro.connections;m.writes=pro.writes;m.writeErrors=pro.errors;m.lastWriteError=0
+            m.performance=""
+        }
         if pad == .joy {
             m.leftReady=nintendo.ready(.left);m.rightReady=nintendo.ready(.right)
         } else if pad == .joy2 {
@@ -280,6 +286,7 @@ final class Session {
                 _=nintendo.read(now:now)
                 nintendo.send(Grip([]),now:now,idle:true)
             } else if pad == .joy2 {_=joy2.read(now:now)}
+            else if pad == .pro {_=pro.read(now)}
             if connected {linkDeadline=now+45}
             else if now>linkDeadline {failed="连接超时，请重新配对";stopNow();return}
             if now-lastMeter>=0.15 {report()}
@@ -325,10 +332,10 @@ final class Session {
         var grip=Grip(frames)
         let sense=wantsDrums && !testing && capture?.remix != nil
         if pad.switchControls {
-            let input=pad == .joy2 ? joy2.read(now:now):nintendo.read(now:now)
-            if pad == .joy2 {joyKeys |= input.observed}
+            let input=pad == .pro ? pro.read(now):pad == .joy2 ? joy2.read(now:now):nintendo.read(now:now)
+            if pad.directBLE {joyKeys |= input.observed}
             if !connected {switchHistory=PlayHistory()}
-            else if !testing {switchHistory.update(input,input,options.play,remix:options.play.dj && capture?.remix != nil,now:now,nintendo:true)}
+            else if !testing {switchHistory.update(input,input,options.play,remix:capture?.remix != nil,now:now,nintendo:true)}
             if !testing && options.play.dj && Cue.apply(&frames,input,level:Float(options.intensity)) {
                 grip=Grip(frames)
             }

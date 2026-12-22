@@ -83,34 +83,36 @@ struct PlayHistory {
         }
         if !raw.events.isEmpty {strokes+=raw.events}
         defer {if strokes.count>6 {strokes.removeFirst(strokes.count-6)}}
-        guard raw.live,options.playing,options.interactive,!nintendo || remix else {
+        guard raw.live else {
             hint="";left=nil;right=nil;swipe=nil;tilt=nil;return
         }
+        // History reflects physical input even in practice or when DJ audio is unavailable.
         var gestureHint=""
-        if options.dj && remix {
-            let l=Self.direction(input.lx,input.ly,left),r=Self.direction(input.rx,input.ry,right)
-            if let d=l,d != left {record(.stick(left:true,direction:d))}
-            if let d=r,d != right {record(.stick(left:false,direction:d))}
-            left=l;right=r
-            if let d=l {gestureHint=["上滑音","快推","下滑音","回拉"][d]}
-            if let d=r {gestureHint=["高通","长回声","低通","短回声"][d]}
-            if now-swiped>0.10 {swipe=nil}
-            if abs(input.scratch)>0.02 {
-                let positive=input.scratch>0
-                if swipe != positive {record(.swipe(right:positive))}
-                swipe=positive;swiped=now
-            }
-            let depth=max(input.room,input.delay)
-            if depth>0.04 {
-                let verb=input.room>=input.delay
-                if tilt != verb {record(.tilt(verb:verb))}
-                tilt=verb
-            } else if depth<0.015 {tilt=nil}
-        } else {left=nil;right=nil;swipe=nil;tilt=nil}
-        if options.motion && nintendo {
+        let l=Self.direction(input.lx,input.ly,left),r=Self.direction(input.rx,input.ry,right)
+        if let d=l,d != left {record(.stick(left:true,direction:d))}
+        if let d=r,d != right {record(.stick(left:false,direction:d))}
+        left=l;right=r
+        if options.dj && remix,let d=l {gestureHint=["上滑音","快推","下滑音","回拉"][d]}
+        if options.dj && remix,let d=r {gestureHint=["高通","长回声","低通","短回声"][d]}
+        if now-swiped>0.10 {swipe=nil}
+        if abs(input.scratch)>0.02 {
+            let positive=input.scratch>0
+            if swipe != positive {record(.swipe(right:positive))}
+            swipe=positive;swiped=now
+        }
+        let depth=max(input.room,input.delay)
+        if depth>0.04 {
+            let verb=input.room>=input.delay
+            if tilt != verb {record(.tilt(verb:verb))}
+            tilt=verb
+        } else if depth<0.015 {tilt=nil}
+        if options.motion && nintendo && remix {
             for hit in input.joyHits where now-hit.time<=0.09 {
                 record(.wrist(left:hit.side == .left))
             }
+        }
+        guard options.playing,options.interactive,!nintendo || (remix && options.dj) else {
+            hint="";return
         }
         let key=raw.events.last ?? strokes.last(where:{$0.gesture==nil && raw.observed & (1 << $0.lane) != 0})
         let changed = !raw.events.isEmpty

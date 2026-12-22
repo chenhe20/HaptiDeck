@@ -44,14 +44,14 @@ struct Joy2Input {
 
     // Shared 0x05 notification, without a leading USB report ID.
     mutating func receive(_ data:Data,side:SwitchSide,now:Double)->Bool {
-        guard data.count>=62,side != .pro else{return false}
+        guard data.count>=62 else{return false}
         let v=Array(data)
         var frame=[UInt8](repeating:0,count:13)
         frame[0]=0x30
         frame[3]=v[4];frame[4]=v[5];frame[5]=v[6]
         frame[6..<12]=v[10..<16]
         let stamp=v[42..<46].reversed().reduce(UInt32(0)){($0<<8)|UInt32($1)}
-        if stamp != lastStamp && v[48..<60].contains(where:{$0 != 0}) {
+        if side != .pro && stamp != lastStamp && v[48..<60].contains(where:{$0 != 0}) {
             lastSample=now;lastStamp=stamp;samples+=1
             func squared(_ i:Int)->Double {
                 let a=Double(Int16(bitPattern:UInt16(v[i]) | UInt16(v[i+1])<<8))
@@ -234,7 +234,7 @@ final class SwitchRadio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     func peripheral(_ p:CBPeripheral,didUpdateValueFor c:CBCharacteristic,error:Error?) {
         guard p===current else{return}
         if c.uuid==Self.input {
-            guard side != .pro,subscribed,error==nil,let data=c.value,
+            guard subscribed,error==nil,let data=c.value,
                   stream.receive(data,side:side,now:ProcessInfo.processInfo.systemUptime) else{return}
             if !ready {ready=true;connections+=1;status="已连接"}
             return
@@ -251,7 +251,7 @@ final class SwitchRadio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     }
     func read(_ now:Double)->PadInput {
         guard connected else{return PadInput()}
-        if now-stream.lastReport>3 {retry();return PadInput()}
+        if now-stream.lastReport>3 {if side != .pro {retry()};return PadInput()}
         return stream.take(now)
     }
     static func packet(_ sequence:UInt8,_ grip:Grip,side:SwitchSide,single:Bool)->Data {

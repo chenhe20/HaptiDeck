@@ -9,7 +9,7 @@ enum Pad: String, CaseIterable, Codable {
     case joy = "Joy-Con"
     var isJoy:Bool {self == .joy || self == .joy2}
     var directBLE:Bool {self == .pro || self == .joy2}
-    var switchControls:Bool {originalSwitch || self == .joy2}
+    var switchControls:Bool {originalSwitch || directBLE}
     var originalSwitch:Bool {self == .classic || self == .joy}
     var count:Int { self == .sony ? 64 : directBLE ? 45 : 60 }
 }

@@ -14,11 +14,13 @@
 
 ## 选择平台
 
+下表对应 0.12.0 本地测试版。上方 v0.11.1 发布包仍为旧版。
+
 | 平台 | 系统播放时 | 手柄交互 | 安装 |
 | --- | --- | --- | --- |
-| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。Switch Pro 和 Joy-Con 支持 HD 震动及 DJ，Switch 2 Pro 保留实验性触感 | 解压后打开 HaptiDeck.app，点击菜单栏的双波形图标，允许系统音频录制。仅本地签名，未公证 |
-| Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 HaptiDeck.exe。关窗后在托盘右键暂停或退出。未签名 |
-| Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统提供的手柄震动，实验性 DualSense / Switch Pro USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
+| macOS 14.4+ · Apple Silicon | 默认输出分析，支持立体声实时混音 | DualSense 蓝牙波形与普通震动、灯光、扳机、触摸板、体感和扬声器。两代 Switch Pro 与 Joy-Con 支持震动和 DJ，Joy-Con 支持体感鼓 | 解压后打开 HaptiDeck.app，点击菜单栏的双波形图标，允许系统音频录制。仅本地签名，未公证 |
+| Windows 10/11 · x64 | WASAPI 回环，跟随默认输出，读取前两声道 | SDL3 手柄震动，初代 Switch Pro / Joy-Con 尝试 HD 震动，二代通过 WinRT 蓝牙直连，DualSense 尝试 RGB 和扳机。打开本地 WAV 后可混音、搓碟 | 完整解压，保留 SDL3.dll。运行 HaptiDeck.exe。关窗后在托盘右键暂停或退出。未签名 |
+| Android 10+ · arm64 / x86_64 | 用户授权后分析允许采集的媒体和游戏声音 | 系统手柄震动、二代 Nintendo 蓝牙直连、实验性 DualSense / Switch Pro USB 输出。可单独启用手机震动。应用内节拍与 WAV 支持前台演奏 | 安装 debug APK。点「开启系统声音」并授权。通知栏可停止。点「演奏节拍」无需录音权限 |
 
 **Windows 和 Android 的系统采集只驱动触感。** 改变音乐请使用应用内播放。Windows 可直接打开包内的 Beat.wav，支持 96 MB 以内 WAV。Android 选择 32 MB 以内的双声道 PCM16 WAV，采样率 16–96 kHz。播放会循环，停止后才能切回系统声音。
 
@@ -29,16 +31,18 @@
 | DualSense | 关机后按住 Create + PS，快闪后在蓝牙设置配对。已有人手确认无线短脉冲和系统混音 | 先在系统蓝牙里配对或接 USB。SDL3 增强报告和兼容震动路径待实机验证 | 蓝牙取决于系统是否暴露手柄振动器。USB OTG 接入后在开启前授权。HID 接口被占用时回退到系统振动器 |
 | Switch Pro | 蓝牙 HID、独立左右 HD 震动、系统混音 | SDL3 HIDAPI、兼容震动、本地混音 | 蓝牙系统振动器，实验性 USB OTG |
 | Joy-Con L / R | 单只或双只，蓝牙自动分左右、断开后合并 | 单只或双只，独立输出和按键合并 | 各自的系统振动器，单只折叠或双只分声道 |
-| Joy-Con 2 L / R | 源码版「连接」→「Joy-Con 2」，长按内侧 SYNC 后点「一键连接」。临时 BLE 会话，已实测双侧输入、体感鼓触发和系统混音 | 无专用协议 | 无专用协议 |
-| Switch 2 Pro | 源码版「连接」→「Switch 2 Pro」，长按顶部 SYNC 后点「一键连接」。临时 BLE 会话，未实测 | 无专用协议，兼容性未确认 | 无专用协议，兼容性未确认 |
+| Joy-Con 2 L / R | 源码版「连接」→「Joy-Con 2」，长按内侧 SYNC 后点「一键连接」。临时 BLE 会话，已实测双侧输入、体感鼓触发和系统混音 | 选择 Joy-Con 2，支持单只和双只、甩腕、摇杆及按键 | 选择 Joy-Con 2，允许附近设备，启动后长按 SYNC |
+| Switch 2 Pro | 源码版「连接」→「Switch 2 Pro」，长按顶部 SYNC 后点「一键连接」。临时 BLE 会话，未实测 | 选择 Switch 2 Pro，支持双握把和按键、摇杆 | 选择 Switch 2 Pro，启动后长按顶部 SYNC |
 
-**初代 Switch Pro 和 Joy-Con 暂未实机验收。** Windows 使用第一个能打开的 SDL 手柄，若为 Joy-Con 则额外查找另一侧。Android 优先已授权且可写的 USB 手柄，再找系统可震动的手柄。手机回退默认关闭，界面显示实际选择的输出。三端未做同一硬件上的延迟对比。
+**实测范围**　Mac 已收到 Joy-Con 2 双侧输入和击打事件。Windows 通过交叉编译和共享引擎测试，Android 通过模拟器界面测试。两个平台的 Nintendo 蓝牙连接与马达均待实机验证。
+
+选择「系统手柄」时，Windows 使用第一个能打开的 SDL 手柄，若为 Joy-Con 则额外查找另一侧。Android 优先已授权且可写的 USB 手柄，再找系统可震动的手柄。手机回退默认关闭，界面显示实际选择的输出。三端未做同一硬件上的延迟对比。
 
 ## Mac 菜单栏
 
 主分支新增 [Joy-Con 和 Joy-Con 2 体感鼓](docs/nintendo.md)。左手打底鼓，右手打边击，双手合击加重音。开启 DJ 后快速交替三次即可切片。
 
-连接 DualSense、Switch Pro、Joy-Con 或 Joy-Con 2 后，波形上方保留最近六次按键，右侧短暂显示对应效果。图标对应实体键形，最新输入高亮。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
+连接手柄后，波形上方保留最近六次操作，包括按键、推杆方向、触摸板滑动、倾斜和体感鼓，右侧短暂显示对应效果。图标对应实体键形，最新输入高亮。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。
 
 **DualSense · Switch Pro · Joy-Con**
 
@@ -62,7 +66,7 @@
 | L1 / R1 · L2 / R2 | 半拍或四分之一拍循环、连续降调或升调 |
 | 方向键 ↑ → ↓ ← | +12、+7、−12、−5 个半音 |
 
-Android 只在应用前台接收按键，键位和模拟轴取决于系统映射。Windows 和 Android 的循环以 144 BPM 为基准，触感分析随实时输入变化。Mac 的倾斜空间效果、体感乐器、控制器外放和详细映射见 [Mac 手册](RUN.md)。
+Android 的系统手柄按键仅在应用前台接收，二代蓝牙直连由播放服务接收。Windows 和 Android 的循环以 144 BPM 为基准，触感分析随实时输入变化。Mac 的倾斜空间效果、体感乐器、控制器外放和详细映射见 [Mac 手册](RUN.md)。
 
 
 ## 声音与隐私
@@ -78,7 +82,7 @@ Android 只在应用前台接收按键，键位和模拟轴取决于系统映射
 | 目标 | 依赖 | 命令 |
 | --- | --- | --- |
 | Mac | Xcode 命令行工具、Homebrew opus | `brew install opus` 后运行 `./build.sh test` |
-| Windows | MSYS2 UCRT64、GCC、windres、curl、tar | `windows/build.sh`，生成 .build/windows，脚本校验 SDL 3.4.22 下载摘要 |
+| Windows | MSYS2 UCRT64、GCC、windres、curl、tar、Rust stable | `rustup target add x86_64-pc-windows-gnu` 后执行 `windows/build.sh`，生成 .build/windows，脚本校验 SDL 3.4.22 下载摘要 |
 | Android | JDK 21、SDK 36、NDK 29.0.14206865、CMake 4.1.2 | `cd android && ./gradlew assembleDebug`，输出 build/outputs/apk/debug |
 | 共享引擎 | C++17、zlib | `c++ -std=c++17 -O2 portable/check.cpp Sources/Engine.cpp -lz -o /tmp/ut-check && /tmp/ut-check` |
 

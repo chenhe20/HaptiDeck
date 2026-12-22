@@ -1,0 +1,14 @@
+[package]
+name = "haptideck-ble"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+windows = { version = "0.62.2", features = ["Devices_Bluetooth_Advertisement", "Devices_Bluetooth_GenericAttributeProfile", "Storage_Streams", "Win32_System_WinRT"] }
+
+[profile.release]
+panic = "abort"

@@ -3,6 +3,17 @@ package studio.undertone;
 // No Android dependencies so routing and USB framing can be tested on the JVM.
 final class Nintendo {
     static final int PRO = 0x2009, LEFT = 0x2006, RIGHT = 0x2007;
+    // ScanRecord removes the two-byte company ID.
+    static int bleLane(byte[] bytes) {
+        if (bytes == null || bytes.length < 7 || bytes[3] != 0x7e || bytes[4] != 5 || bytes[6] != 0x20)
+            return -1;
+        switch (bytes[5]) {
+            case 0x67: return 0;
+            case 0x66: return 1;
+            case 0x69: return 2;
+            default: return -1;
+        }
+    }
     static int kind(int vendor, int product) {
         if (vendor != 0x057e)
             return 0;

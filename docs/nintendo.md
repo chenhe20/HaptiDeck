@@ -8,6 +8,18 @@
 
 HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC。Joy-Con 2 已在 Mac 上验证双侧输入、体感鼓触发和系统混音。震动强度仍需按手感调节。协议参考 [WaveBird](https://github.com/murphyjt/wavebird/tree/98de7b6503989a53611c5fab0c0710aea46c90a4)。
 
+### Windows 与 Android · 0.12.0 测试版
+
+打开右上角「手柄」。初代 Switch Pro 和 Joy-Con 在系统蓝牙中配对，使用「系统手柄」。二代直接选择型号。Android 先选择型号，再启动「演奏节拍」或「开启系统声音」，按系统提示授权。Android 10、11 蓝牙扫描会请求位置权限，12 及以上请求附近设备。切换手柄前先停止演奏。
+
+| 机型 | 连接方式 | 演奏 |
+| --- | --- | --- |
+| Joy-Con 2 | 长按内侧 SYNC。双只分别操作 | 单只合并左右震动，双只分开。左底鼓、右边击、双手合击和交替切片 |
+| Switch 2 Pro | 长按顶部 SYNC | 双侧震动，双摇杆、按键和甩腕重拍 |
+| 初代 Joy-Con / Switch Pro | Windows 使用 SDL，Android 使用系统驱动，Pro 另支持 USB OTG | 体感需要驱动开放陀螺仪，Android 需要 12 或更高版本。系统未开放震动时仍可演奏 |
+
+系统采集仅驱动触感。要听到鼓声和混音，请用 Windows 包内 Beat.wav、Android「演奏节拍」或本地 WAV。二代连接使用 [WinRT GATT](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/gatt-client) 和 [Android GATT](https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data)，依据[广播格式](https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md)分辨型号，从[通用输入报告](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md)读取按键和双摇杆。参见 [Android 蓝牙权限](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)。
+
 ### 初代 Switch Pro 与 Joy-Con 蓝牙配对
 
 - Switch Pro 长按顶部 SYNC，Joy-Con 长按导轨上的 SYNC，看到指示灯滚动后在系统蓝牙中分别配对。两只 Joy-Con 需要各配对一次。
@@ -40,7 +52,7 @@ HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC�
 | 方向键 | 升八度、升五度、降八度、降四度 |
 | − / + | 倒带、爬升 |
 
-表中按键按原始 Nintendo 布局标注。Windows 和 Android 的键值由系统驱动映射。单只可用按键依左右型号而定。Mac 读取 0x30 完整输入报告后启动系统混音。Nintendo 机型没有 DualSense 的触摸板、外放和自适应扳机。
+表中按键按原始 Nintendo 布局标注。Windows 和 Android 的初代手柄键值由系统驱动映射。单只可用按键依左右型号而定。Mac 的初代手柄读取 0x30 输入报告，二代读取 0x05。Nintendo 机型没有 DualSense 的触摸板、外放和自适应扳机。
 
 ### 技术与复测
 

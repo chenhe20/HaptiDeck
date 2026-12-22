@@ -33,6 +33,15 @@ func checkPerformance(_ check:(Bool,String)->Void) throws {
     move=PadInput(joyHits:[JoyHit(side:.right,power:1,time:1)],live:true)
     gestures.update(move,move,PlayOptions(motion:true),remix:true,now:1,nintendo:true)
     check(gestures.strokes.count==6 && gestures.strokes.last?.gesture == .wrist(left:false),"motion shares the bounded key history")
+    var offline=PlayHistory()
+    move=PadInput(live:true,lx:0.9,ry:0.8,scratch:0.6)
+    offline.update(move,move,enabled,remix:false,now:1)
+    check(offline.strokes.map{$0.title(.sony)}==["L →","R ↑","触摸板 →"] && offline.hint.isEmpty,"offline gestures remain visible without a false DJ hint")
+    move=PadInput(live:true,lx:0.7)
+    offline.update(move,move,PlayOptions(motion:true),remix:true,now:1.1,nintendo:true)
+    move=PadInput(joyHits:[JoyHit(side:.left,power:1,time:1.2)],live:true)
+    offline.update(move,move,PlayOptions(motion:true),remix:true,now:1.2,nintendo:true)
+    check(offline.strokes.last?.gesture == .wrist(left:true) && offline.hint.isEmpty,"Joy-Con drums log with DJ switched off")
     var a=PadInput(),b=PadInput()
     a.live=true;b.live=true
     a.events=[KeyStroke(index:9,time:1.5)];b.events=[KeyStroke(index:0,time:1.4)]
@@ -83,7 +92,7 @@ func checkPerformance(_ check:(Bool,String)->Void) throws {
     profile.play.motion=false
     let prior=try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(profile))
     check(!prior.play.motion && prior.play.keys && prior.play.dj,"individual overrides persist")
-    check(!Options.initial(for:.pro).play.playing,"do not enable unsupported speaker on Switch")
+    check(Options.initial(for:.pro).play.dj && !Options.initial(for:.pro).play.motion,"Switch 2 Pro enables DJ without wrist drums")
     func pressed(_ face:UInt8=8,_ shoulders:UInt8=0,_ misc:UInt8=0)->PadInput {
         var r=PadReader()
         var raw=[UInt8](repeating:0,count:78)

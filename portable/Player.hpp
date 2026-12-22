@@ -9,11 +9,13 @@ namespace undertone {
 struct Controls {
     uint32_t held = 0, taps = 0;
     float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0, drag = 0;
+    float hitL = 0, hitR = 0;
 };
 struct Pulse {
     int low = 0, high = 0, r = 0, g = 0, b = 0, force = 0, hit = 0;
     float wave = 0, phase = 0, wet = 0;
     float left = 0, right = 0, pitch = 0, attack = 0, accent = 0;
+    float weight = 0, impact = 0, glide = 0;
     std::array<uint8_t, 10> nintendo(bool single = false) const {
         std::array<uint8_t, 10> data{};
         utNintendo(data.data(), 0, left, right, pitch, attack, accent, single);
@@ -57,7 +59,69 @@ class Player {
     UTRemix *mixer;
     float brightness = 0, age = 0;
     int hold = 0;
-    double rate;
+    double rate, elapsed = 0, lastHit = -1;
+    int lastHand = 0, chain = 0;
+    float forceL = 0, forceR = 0, timeL = 1, timeR = 1, clap = 1;
+    // Drum synthesis runs at the same 15 kHz as the remix voice input.
+    float voicePhase = 0;
+    uint32_t seed = 1;
+    void drums(Controls &c, int n, bool local) {
+        int hand = (c.hitL > 0) | (int(c.hitR > 0) << 1);
+        if (hand) {
+            if (c.hitL > 0) {
+                timeL = 0;
+                forceL = c.hitL;
+            }
+            if (c.hitR > 0) {
+                timeR = 0;
+                forceR = c.hitR;
+            }
+            double gap = elapsed - lastHit;
+            if (hand == 3 || (lastHand && lastHand != hand && gap <= .07)) {
+                clap = 0;
+                chain = 0;
+                lastHand = 0;
+            } else {
+                chain = lastHand && hand != lastHand && gap >= .10 && gap <= .36 ? chain + 1 : 1;
+                if (chain == 3)
+                    c.taps |= 1u << 9;
+                if (chain == 4) {
+                    c.taps |= 1u << 3;
+                    chain = 0;
+                }
+                lastHand = hand;
+            }
+            lastHit = elapsed;
+        }
+        elapsed += n / rate;
+        voicePhase += float(n * 15000 / rate);
+        float block[300];
+        while (voicePhase >= 1) {
+            int count = std::min(300, int(voicePhase));
+            voicePhase -= count;
+            for (int i = 0; i < count; i++) {
+                seed = 1664525 * seed + 1013904223;
+                float noise = float(int32_t(seed)) / 2147483648.f;
+                float v = 0;
+                if (timeL < .4f)
+                    v += .41f * forceL * std::sin(330 * timeL + 6 * (1 - std::exp(-95 * timeL))) *
+                         std::exp(-14 * timeL);
+                if (timeR < .16f)
+                    v += .33f * forceR * (.65f * std::sin(5160 * timeR) + .35f * noise) *
+                         std::exp(-47 * timeR);
+                if (forceR > .79f && timeR < .20f)
+                    v += .12f * noise * std::exp(-91 * std::fmod(timeR, .06944f));
+                if (clap < .14f)
+                    v += .16f * noise * std::exp(-31 * clap);
+                block[i] = v;
+                timeL += 1.f / 15000;
+                timeR += 1.f / 15000;
+                clap += 1.f / 15000;
+            }
+            if (local && (timeL < .45f || timeR < .25f || clap < .2f))
+                utRemixVoice(mixer, block, count);
+        }
+    }
 
   public:
     explicit Player(double sr = 48000) : bus(utCreate(sr)), mixer(utRemixCreate(sr)), rate(sr) {
@@ -72,6 +136,7 @@ class Player {
     }
     // Stereo interleaved. Local playback goes through Remix, OS capture is read-only.
     Pulse tick(const float *src, float *dst, int n, float level, Controls c = {}) {
+        drums(c, n, dst != nullptr);
         utParams(bus, level, .96f, .69f);
         if (dst) {
             utRemixControl(mixer, c.taps, c.held, c.lx, c.ly, c.rx, c.ry, c.lt, c.rt, .86f, 144);
@@ -124,6 +189,21 @@ class Player {
         p.pitch = note;
         p.attack = attack;
         p.accent = accent;
+        p.weight = body;
+        p.impact = kick;
+        p.glide = pitch;
+        float l = level * forceL * std::clamp((.080f - timeL) / .04f, 0.f, 1.f);
+        float r = level * forceR * std::clamp((.065f - timeR) / .04f, 0.f, 1.f);
+        if (l > 0 || r > 0) {
+            p.left = std::max(p.left, l);
+            p.right = std::max(p.right, r);
+            p.low = std::max(p.low, int(l * 208));
+            p.high = std::max(p.high, int(r * 208));
+            p.attack = std::max({p.attack, l, r});
+            p.impact = std::max(p.impact, p.attack);
+            p.weight = std::max(p.weight, l);
+            p.accent = std::max(p.accent, r);
+        }
         if (c.taps) {
             p.left = std::max(p.left, .31f * level);
             p.right = std::max(p.right, .39f * level);

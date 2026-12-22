@@ -182,6 +182,11 @@ private func checkJoy2(_ check:(Bool,String)->Void) {
     _=l.receive(v,side:.left,now:1)
     v[4]=0x88;v[5]=2
     _=r.receive(v,side:.right,now:1.01)
+    var pro2=Joy2Input()
+    _=pro2.receive(v,side:.pro,now:1.01)
+    let full=pro2.take(1.02)
+    check(full.live && full.lx>0.9 && full.right==1 && full.held & 0x114 == 0x114 && full.joyHits.isEmpty,
+          "Switch 2 Pro reads both sides of the BLE report")
     let input=SwitchReader.merge([r.take(1.02),l.take(1.02)])
     check(input.held & (1<<4) != 0 && input.held & (1<<2) != 0 && input.right==1 && input.lx>0.9 &&
           input.events.first?.time==1,"Joy-Con 2 merges D-pad, sticks, A, ZR and edges")

@@ -14,10 +14,13 @@ public class AudioService extends Service {
     static {
         System.loadLibrary("undertone");
     }
+    static volatile int mode;
+    static native byte[] boot(boolean pro);
     static native long create(int rate);
     static native void destroy(long handle);
     static native void process(long handle, short[] data, int frames, boolean local, float level, int taps,
-        int held, float[] axes, boolean light, boolean trigger, float[] stats, byte[] packet, byte[] hd);
+        int held, float[] axes, boolean light, boolean trigger, float[] stats, byte[] packet, byte[] hd,
+        int mask,byte[] reports,int count,byte[] motors,long time,float[] sensors);
     static volatile String route = "等待开启";
     static volatile boolean running, local;
     static volatile float peak, phase, wet, level = .8f;
@@ -66,9 +69,9 @@ public class AudioService extends Service {
                              .build();
         route = "正在连接";
         try {
-            startForeground(21, n,
-                local ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                      : ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            startForeground(21, n, (mode==0 ? 0:ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) |
+                (local ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                      : ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION));
             if (!local) {
                 Intent grant = intent.getParcelableExtra("grant");
                 projection = getSystemService(MediaProjectionManager.class)
@@ -137,7 +140,11 @@ public class AudioService extends Service {
         AudioRecord capture = null;
         long handle = 0;
         String error = null;
-        try (Output out = new Output(this, phone)) {
+        try (Output out = new Output(this, phone);
+             SwitchRadio radio=mode==0 ? null:new SwitchRadio(this,mode==2);
+             PadSensors sensors=mode==0 && Build.VERSION.SDK_INT>=31 ? new PadSensors():null) {
+            byte[] reports=new byte[63*16],motors=new byte[42*3];
+            float[] motion=new float[6];
             Song song = local
                 ? new Song(intent.getData() == null ? getAssets().open("Beat.wav")
                                                     : getContentResolver().openInputStream(intent.getData()))
@@ -188,13 +195,17 @@ public class AudioService extends Service {
                     if (n <= 0)
                         throw new IOException();
                 }
+                long time=SystemClock.elapsedRealtime();
+                if(sensors!=null)sensors.read(motion,time);
                 process(handle, data, n / 2, local, level, taps.getAndSet(0), held, axes, light, trigger,
-                    status, out.packet, out.hd);
+                    status, out.packet, out.hd, radio==null ? -1:radio.mask,reports,
+                    radio==null ? 0:radio.drain(reports),motors,time,motion);
                 if (local && track.write(data, 0, n, AudioTrack.WRITE_BLOCKING) != n)
                     throw new IOException();
                 if (quit)
                     break;
-                out.send(status);
+                if(radio==null)out.send(status);
+                else {radio.send(motors);route=radio.label();}
                 peak = status[0];
                 phase = status[1];
                 wet = status[4];

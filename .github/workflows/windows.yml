@@ -11,6 +11,7 @@ jobs:
         shell: bash
         run: |
           export PATH="/c/msys64/ucrt64/bin:$PATH"
+          rustup target add x86_64-pc-windows-gnu
           windows/build.sh
       - name: Check DSP and play WAV through a dummy audio endpoint
         shell: pwsh

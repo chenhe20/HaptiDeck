@@ -1,0 +1,83 @@
+package studio.undertone;
+import android.hardware.*;
+import android.os.*;
+import android.view.InputDevice;
+
+// Only use sensors exposed by the controller. Never use the phone's gyro.
+@android.annotation.TargetApi(31)
+final class PadSensors implements AutoCloseable {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Lane[] lanes = {new Lane(), new Lane(), new Lane()};
+    private long next;
+    private static final class Lane implements SensorEventListener {
+        SensorManager manager;
+        int id = -1;
+        float rate = -1, gravity = 1;
+        synchronized void attach(InputDevice device) {
+            if (device != null && id == device.getId())
+                return;
+            if (manager != null)
+                manager.unregisterListener(this);
+            manager = null;
+            id = -1;
+            rate = -1;
+            gravity = 1;
+            if (device == null)
+                return;
+            try {
+                id = device.getId();
+                manager = device.getSensorManager();
+                for (int type : new int[] {Sensor.TYPE_GYROSCOPE, Sensor.TYPE_ACCELEROMETER}) {
+                    Sensor sensor = manager.getDefaultSensor(type);
+                    if (sensor != null)
+                        manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME);
+                }
+            } catch (RuntimeException ignored) {
+                id = -1;
+            }
+        }
+        public synchronized void onSensorChanged(SensorEvent e) {
+            if (id < 0)
+                return;
+            float[] a = e.values;
+            float v = (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+            if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE)
+                rate = Math.max(rate, v * 57.29578f);
+            else
+                gravity = v / 9.80665f;
+        }
+        public void onAccuracyChanged(Sensor s, int accuracy) {}
+    }
+    private final Runnable refresh = () -> {
+        InputDevice[] found = new InputDevice[3];
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice pad = InputDevice.getDevice(id);
+            if (pad == null || pad.isVirtual())
+                continue;
+            int kind = Nintendo.kind(pad.getVendorId(), pad.getProductId());
+            if (kind != 0)
+                found[kind == Nintendo.LEFT ? 0 : kind == Nintendo.RIGHT ? 1 : 2] = pad;
+        }
+        for (int i = 0; i < 3; i++) lanes[i].attach(found[i]);
+    };
+    void read(float[] values, long time) {
+        if (time >= next) {
+            next = time + 1500;
+            main.post(refresh);
+        }
+        for (int i = 0; i < 3; i++) {
+            Lane lane = lanes[i];
+            synchronized (lane) {
+                values[i * 2] = lane.rate;
+                values[i * 2 + 1] = lane.gravity;
+                lane.rate = -1;
+            }
+        }
+    }
+    public void close() {
+        main.removeCallbacks(refresh);
+        main.post(() -> {
+            for (Lane l : lanes) l.attach(null);
+        });
+    }
+}
