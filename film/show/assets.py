@@ -44,17 +44,20 @@ d.text((left+mark.width+30-l,2250-(b+t)//2),wordmark,ink,font=word_font)
 clear=(0,0,0,0)
 def dot(x,y,r,c=clear):
     d.ellipse((x-r,y-r,x+r,y+r),c)
-center(1080,1570,'DualSense   ·   Joy-Con   ·   Switch Pro',72,'#E4E3FA','SFNS.ttf')
-# macOS system glyph, four panes and Android's antenna silhouette.
-center(853,1355,'\uf8ff',124,slate,'SFNS.ttf')
+center(1080,1632,'DualSense   ·   Joy-Con   ·   Switch Pro',72,'#E4E3FA','SFNS.ttf')
+# Each platform and its caption share a centre line in both aspect ratios.
+apple,windows,android=740,1080,1420
+center(apple,1355,'\uf8ff',124,slate,'SFNS.ttf')
 for dx in (-49,4):
     for dy in (-49,4):
-        d.rectangle((1080+dx,1355+dy,1125+dx,1400+dy),slate)
-d.pieslice((1234,1321,1380,1467),180,360,slate)
+        d.rectangle((windows+dx,1355+dy,windows+45+dx,1400+dy),slate)
+d.pieslice((android-73,1321,android+73,1467),180,360,slate)
 for sign in (-1,1):
-    d.line((1307+sign*33,1334,1307+sign*50,1304),slate,7)
-    dot(1307+sign*50,1304,3,slate)
-    dot(1307+sign*34,1363,7)
+    d.line((android+sign*33,1334,android+sign*50,1304),slate,7)
+    dot(android+sign*50,1304,3,slate)
+    dot(android+sign*34,1363,7)
+for x,system in ((apple,'macOS'),(windows,'Windows'),(android,'Android')):
+    center(x,1470,system,54,'#D4D2F5','SFNS.ttf')
 # Cursor tip at (940, 2480). Kept sharp on top of the transport.
 arrow=[(940+u,2480+v) for u,v in [(0,0),(15,131),(47,100),(76,156),(101,142),(70,88),(115,83)]]
 d.polygon(arrow,ink)
