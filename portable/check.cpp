@@ -135,7 +135,69 @@ static void checkPanel() {
     assert(!player.field.open && player.field.spread==0);
     puts("Panel: delay, wrist speed, independent drum switch and nine tones passed");
 }
+static void checkParallelFX() {
+    using Block = std::array<float,1920>;
+    Block input{}, fx{}, zero{};
+    for (int i=0;i<960;i++)
+        input[2*i]=input[2*i+1]=.33f*std::sin(i*.31f)+.19f*std::sin(i*.042f);
+    Player p;
+    p.profile.pad=2;
+    p.profile.v[Profile::Volume]=65;
+    auto step = [&](Controls c={}) {
+        auto v=p.tick(input.data(),fx.data(),960,.7f,c,true);
+        for (float x : fx) assert(std::isfinite(x) && std::abs(x)<=1);
+        return v;
+    };
+    for(int i=0;i<55;i++) {
+        const auto v=step();
+        assert(fx==zero && v.wave>.1f);
+    }
+    for (int key=0; key<24; key++) {
+        Controls c;
+        if(key<19) c.taps=c.held=1u<<key;
+        if(key==10) c.lt=1;
+        if(key==11) c.rt=1;
+        if(key==19) c.lx=-.82f;
+        if(key==20) c.ly=.8f;
+        if(key==21) c.rx=.8f;
+        if(key==22) c.ry=-.65f;
+        if(key==23) c.hitR=.92f;
+        float peak=0;
+        for(int i=0;i<5;i++){
+            step(c);
+            c.taps=0;
+            c.hitR=0;
+            for(float x:fx) peak=std::max(peak,std::abs(x));
+        }
+        if(peak<.003f) std::fprintf(stderr,"Silent FX %d\n",key);
+        assert(peak>.003f);
+        for(int i=0;i<35;i++) step();
+        assert(fx==zero);
+    }
+    p.profile.v[Profile::DJ]=0;
+    Controls key;
+    key.taps=512;
+    step(key);
+    assert(fx==zero);
+    p.profile.v[Profile::DJ]=1;
+    p.profile.v[Profile::Volume]=0;
+    step(key);
+    assert(fx==zero);
+    for (auto bit : {8,9}) {
+        Player quiet;
+        quiet.profile.pad=2;
+        key.taps=1u<<bit;
+        auto start=quiet.tick(zero.data(),fx.data(),960,.65f,key,true);
+        assert((start.left>.5f)==(bit==8) && (start.right>.5f)==(bit==9));
+        assert(fx==zero);
+        quiet.tick(zero.data(),fx.data(),960,.65f,{},true);
+        auto end=quiet.tick(zero.data(),fx.data(),960,.65f,{},true);
+        assert(!end.left && !end.right);
+    }
+    puts("Android FX return: idle, 19 keys, 4 axes, drum, release, mute and directional pulses passed");
+}
 int main() {
+    checkParallelFX();
     checkPanel();
     checkSwitch2();
     const std::array<uint8_t, 10> idle = {16, 0, 0, 1, 64, 64, 0, 1, 64, 64};

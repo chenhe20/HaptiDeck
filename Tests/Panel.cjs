@@ -31,8 +31,14 @@ const { chromium } = require("playwright-core"),
     await p.evaluate(() => receive("init||1"));
     assert((await p.evaluate(() => traceLog))[0] === "ready");
     const click = (id) => p.locator('[data-do="' + id + '"]').click({ timeout: 2200 });
-    const pick = (id, num) =>
-      p.locator('[data-select="' + id + '"]').selectOption(String(num), { timeout: 2200 });
+    const pick = async (id, num) => {
+      const picker = p.locator('[data-select="' + id + '"]');
+      if(!mobile) return picker.selectOption(String(num),{timeout:2200});
+      await picker.click({timeout:2200});
+      assert(await p.locator("#choices").isVisible());
+      await p.locator('[data-option="'+num+'"]').click({timeout:2200});
+      if (id==="pad" && await p.locator(".pair-art").count()) await click("back");
+    };
     const inspect = async (name) => {
       const bad = await p.evaluate(() =>
         Array.from(
@@ -84,6 +90,12 @@ const { chromium } = require("playwright-core"),
           for (let j = 0; j < 6; j++) receive("frame|1,1,1,450,200,260,350,0,512,0,0,0,0|");
         });
         await inspect(tag + "-loop");
+        if (mobile && pad === 2) {
+          await p.evaluate(() => receive("frame|1,0,1,360,100,200,0,460,512,0,0,0,0,1,3,0,0,0|Joy-Con 2 L + R"));
+          assert.strictEqual(await p.locator("#trace strong").innerText(), lang === "zh" ? "四分之一拍循环" : "¼ loop");
+          await inspect(tag + "-system-fx");
+          await p.evaluate(() => receive("frame|1,1,1,450,200,260,350,0,0,0,0,0,0|"));
+        }
         await p.locator(".help").first().click();
         assert(await p.locator("#hint").isVisible());
         await click("fine");
@@ -116,7 +128,11 @@ const { chromium } = require("playwright-core"),
         await click("settings");
         await inspect(tag + "-settings");
         await click("master");
-        assert(await p.evaluate(() => traceLog.some((s) => s === "start" || s === "stop")));
+        if (mobile && !pad) {
+          assert(await p.locator("#choices").isVisible());
+          await p.evaluate(()=>receive("back|"));
+          assert(!(await p.locator("#choices").isVisible()));
+        } else assert(await p.evaluate(()=>traceLog.at(-1)==="stop" || traceLog.at(-1)==="start" || traceLog.at(-1).startsWith("height ")));
         await click("connect");
         const name = ["DualSense", "Pro2", "Joy2", "Pro", "Joy"][pad];
         assert(await p.evaluate((id) => traceLog.includes("art " + id), pad));
@@ -132,6 +148,20 @@ const { chromium } = require("playwright-core"),
             .evaluate((el) => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor),
         );
         await inspect(tag + "-connect");
+        if(mobile && (pad===1||pad===2)) {
+          await click("pair");
+          assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)),"pair");
+          await p.evaluate(()=>receive("frame|0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0|需要附近设备权限"));
+          assert.strictEqual(await p.locator("#bleError").innerText(), "需要附近设备权限");
+          await p.evaluate(()=>receive("frame|0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1|"));
+          await inspect(tag+"-scan");
+          await p.evaluate(()=>receive("frame|0,0,1,0,0,0,0,0,0,0,0,0,0,1,7,0,0,0|"));
+          await inspect(tag+"-linked");
+          await click("source");
+          await p.evaluate(()=>receive("back|"));
+          await click("unpair");
+          assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)),"unpair");
+        }
         await click("back");
       }
     }

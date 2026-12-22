@@ -8,9 +8,13 @@
 
 HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC。Joy-Con 2 已在 Mac 上验证双侧输入、体感鼓触发和系统混音。震动强度仍需按手感调节。协议参考 [WaveBird](https://github.com/murphyjt/wavebird/tree/98de7b6503989a53611c5fab0c0710aea46c90a4)。
 
-### Windows 与 Android · 0.12.0 测试版
+### Windows 与 Android
 
-在底部选型号，点「连接」查看 SYNC 位置。初代 Switch Pro 和 Joy-Con 在系统蓝牙中配对。二代选择「一键连接」。Android 可在设置中选择「演奏节拍」或「系统声音」，按提示授权。Android 10、11 蓝牙扫描会请求位置权限，12 及以上请求附近设备。Android 切换手柄后需重新开启音源。
+在底部选型号，点「连接」查看 SYNC 位置。初代 Switch Pro 和 Joy-Con 在系统蓝牙中配对。二代在 Windows 和 Android v0.12.0 发布包中选择「一键连接」。
+
+**Android 源码测试版**选 Joy-Con 2 或 Switch 2 Pro，点「开始连接」。长按 SYNC 约 3 秒，Joy-Con 2 左右分别操作。面板收到每侧第一帧输入后显示「已连接」。若只唤醒了手柄，继续长按 SYNC 进入配对。单纯连接无需音频授权。
+
+连接后点「选择音源」。选「系统声音」时，Android 会弹出共享屏幕授权，应用只用来采集允许的播放音频。内置节拍和 WAV 可直接演奏。Android 10、11 蓝牙扫描会请求位置权限，12 及以上请求附近设备。Android 切换手柄后需重新开启音源。
 
 | 机型 | 连接方式 | 演奏 |
 | --- | --- | --- |
@@ -18,7 +22,9 @@ HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC�
 | Switch 2 Pro | 长按顶部 SYNC | 双侧震动，双摇杆、按键和甩腕重拍 |
 | 初代 Joy-Con / Switch Pro | Windows 使用 SDL，Android 使用系统驱动，Pro 另支持 USB OTG | 体感需要驱动开放陀螺仪，Android 需要 12 或更高版本。系统未开放震动时仍可演奏 |
 
-系统采集仅驱动触感。要听到鼓声和混音，请用 Windows 包内 Beat.wav、Android「演奏节拍」或本地 WAV。二代连接使用 [WinRT GATT](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/gatt-client) 和 [Android GATT](https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data)，依据[广播格式](https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md)分辨型号，从[通用输入报告](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md)读取按键和双摇杆。参见 [Android 蓝牙权限](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)。
+Android 源码测试版在原曲上叠加音效。按 R 循环，按 Y 搓碟，拨左摇杆滑音。应用通过 [excludeUid](https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration.Builder#excludeUid(int)) 排除自身音频，避免回授。Windows 和 Android v0.12.0 发布包在系统采集时仅驱动触感。要完整混音，请用 Windows 包内 Beat.wav、Android「演奏节拍」或本地 WAV。
+
+二代连接使用 [WinRT GATT](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/gatt-client) 和 [Android GATT](https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data)，依据[广播格式](https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md)分辨型号，从[通用输入报告](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md)读取按键和双摇杆。参见 [Android 蓝牙权限](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)。
 
 ### 初代 Switch Pro 与 Joy-Con 蓝牙配对
 

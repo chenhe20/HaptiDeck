@@ -14,6 +14,13 @@ final class Nintendo {
             default: return -1;
         }
     }
+    // Nintendo manufacturer payload: bytes 10–15 identify the previous host
+    // on wake. Only an unaddressed advertisement invites a new connection.
+    static boolean pairing(byte[] bytes) {
+        if (bytes == null || bytes.length < 16) return false;
+        for (int i=10; i<16; i++) if (bytes[i]!=0) return false;
+        return true;
+    }
     static int kind(int vendor, int product) {
         if (vendor != 0x057e)
             return 0;

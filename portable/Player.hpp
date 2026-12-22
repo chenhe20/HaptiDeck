@@ -136,7 +136,7 @@ class Player {
   UTBus *bus;
   UTRemix *mixer;
   float brightness = 0, age = 0;
-  int hold = 0;
+  int hold = 0, pressLeft = 0, pressRight = 0;
   double rate, elapsed = 0, lastHit = -1;
   int lastHand = 0, chain = 0;
   float forceL = 0, forceR = 0, timeL = 1, timeR = 1, clap = 1;
@@ -258,10 +258,9 @@ public:
     utRemixDestroy(mixer);
     utDestroy(bus);
   }
-  // Stereo interleaved. Local playback goes through Remix, OS capture is
-  // read-only.
+  // Stereo interleaved. An optional parallel FX return keeps haptics on the source.
   Pulse tick(const float *src, float *dst, int n, float level,
-             Controls c = {}) {
+             Controls c = {}, bool parallelFX = false) {
     using P = Profile;
     const auto &v = profile.v;
     const bool paired = profile.joy() && v[P::Motion] && v[P::DJ] &&
@@ -287,8 +286,12 @@ public:
                      dj.rt, profile.amount(P::Volume), 144);
       utDeck(mixer, dj.drag, 0, 0);
       utJoyField(mixer, field.spread, field.landing, paired);
-      utRemixProcess(mixer, src, dst, n);
-      src = dst;
+      if (parallelFX) {
+        utRemixReturn(mixer, src, dst, n);
+      } else {
+        utRemixProcess(mixer, src, dst, n);
+        src = dst;
+      }
     }
     utAnalyze(bus, src, src + 1, 2, n);
     utTrace(bus, src, src + 1, 2, n);
@@ -354,11 +357,27 @@ public:
       p.weight = std::max(p.weight, l);
       p.accent = std::max(p.accent, r);
     }
-    if (c.taps) {
+    if (parallelFX && v[P::DJ]) {
+      // A short attack on the pressed side, independent of music peaks.
+      constexpr uint32_t leftKeys = 0xf0u | (1u<<8) | (1u<<10) | (1u<<12) | (1u<<14) | (1u<<17);
+      if (c.taps & leftKeys) pressLeft = int(rate * .040);
+      if (c.taps & ~leftKeys) pressRight = int(rate * .040);
+      auto press = [&](int &remaining, float &amplitude, int &motor) {
+        if (remaining <= 0) return;
+        const float strength = level * (remaining > rate * .02 ? .95f : .48f);
+        amplitude = std::max(amplitude, strength);
+        motor = std::max(motor, int(220 * strength));
+        p.impact = std::max(p.impact, strength);
+        p.accent = std::max(p.accent, strength);
+        remaining = std::max(0, remaining - n);
+      };
+      press(pressLeft, p.left, p.low);
+      press(pressRight, p.right, p.high);
+    } else if (!parallelFX && c.taps) {
       p.left = std::max(p.left, .31f * level);
       p.right = std::max(p.right, .39f * level);
     }
-    if (c.taps)
+    if (!parallelFX && c.taps)
       p.high = std::max(p.high, int(148 * level));
     age += n / rate;
     brightness = std::max(attack, brightness * float(exp(-n / (rate * .12))));

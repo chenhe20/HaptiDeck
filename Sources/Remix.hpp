@@ -62,7 +62,7 @@ struct UTRemix {
         if(a<=.88f)return x;
         return std::copysign(1-.0144f/(a-.76f),x);
     }
-    void process(const float *src,float *dst,int n){
+    void process(const float *src,float *dst,int n,bool fxOnly=false){
         auto update=tick.load(std::memory_order_acquire);
         missed=update==seen ? std::min(int(sr),missed+n):0;
         seen=update;
@@ -197,13 +197,15 @@ struct UTRemix {
             for(int c=0;c<2;c++){
                 float raw=std::isfinite(src[2*i+c]) ? src[2*i+c]:0;
                 float high=history[cursor].ch[c];
-                float h=high;
+                // In a parallel return there is no dry pass-through. Subtracting the
+                // source after mixing would play a delayed, inverted copy on Android.
+                float h=fxOnly ? 0.f:high;
                 // Thin the centre bass during the lift, leave a short,
                 // tempo-locked stereo reflection behind the vocal.
                 fieldLow[c]+=lift*(high-fieldLow[c]);
                 if(width>.00001f){
                     float reflected=.55f*read(ping,1-c)+.32f*read(2*ping,c);
-                    h+=width*(.48f*(high-history[cursor].ch[1-c])-.94f*fieldLow[c]+reflected);
+                    h+=width*(fxOnly ? reflected : .48f*(high-history[cursor].ch[1-c])-.94f*fieldLow[c]+reflected);
                 }
                 if(wet>.00001f){
                     float a=read(2+window*phase,c),b=read(2+window*other,c);
@@ -227,13 +229,20 @@ struct UTRemix {
                     float echoes=.57f*read(ping,1-c)+.32f*read(2*ping,c);
                     h+=trail*(echoes-.28f*h);
                 }
-                float v=bass[c]*(1-.97f*width)+duck*h+sound+kick;
+                float v=(fxOnly ? 0.f:bass[c]*(1-.97f*width))+duck*h+sound+kick;
                 if(roomMix>.00001f)v=v*(1-.3f*roomMix)+.39f*room[c]*std::min(1.f,roomMix*6)*(1-.64f*width);
-                filter[c]+=cut*(v-filter[c]);
+                float feed=fxOnly ? raw:v;
+                filter[c]+=cut*(feed-filter[c]);
                 filter2[c]+=cut*(filter[c]-filter2[c]);
-                float filtered=hp*(v-filter[c])+(1-hp)*filter2[c];
-                dst[2*i+c]=neutral ? raw:limit(v+side*(filtered-v));
-                delta=std::max(delta,std::abs(raw-dst[2*i+c]));
+                float filtered=hp*(feed-filter[c])+(1-hp)*filter2[c];
+                if(fxOnly){
+                    float gain=std::min(.90f,1.15f*strength);
+                    dst[2*i+c]=neutral ? 0.f:limit(gain*(v+side*filtered));
+                    delta=std::max(delta,std::abs(dst[2*i+c]));
+                }else{
+                    dst[2*i+c]=neutral ? raw:limit(v+side*(filtered-v));
+                    delta=std::max(delta,std::abs(raw-dst[2*i+c]));
+                }
             }
             modified+=delta>.001f;
             if(++cursor==int(history.size()))cursor=0;
@@ -277,4 +286,5 @@ void utRemixVoice(UTRemix *m,const float *samples,int count){
     for(int i=0;i<count;i++)m->kit[(h+i)%UTRemix::capacity]=samples[i];
     m->head.store(h+count,std::memory_order_release);
 }
+void utRemixReturn(UTRemix *m,const float *src,float *dst,int n){m->process(src,dst,n,true);}
 void utRemixProcess(UTRemix *m,const float *src,float *dst,int n){m->process(src,dst,n);}

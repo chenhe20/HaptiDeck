@@ -82,18 +82,16 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
         c.hitR = std::max(c.hitR, hit);
     }
   }
-  auto v = s->tick(input, local ? output : nullptr, frames, level, c);
+  auto v = s->tick(input, output, frames, level, c, !local);
   for (int i = 0; mask > 0 && i < 3; i++)
     if (mask & (1 << i)) {
       auto frame = switchMotor(v, i, mask != 3);
       env->SetByteArrayRegion(motors, i * 42, 42,
                               reinterpret_cast<jbyte *>(frame.data()));
     }
-  if (local) {
-    for (int i = 0; i < frames * 2; i++)
-      samples[i] = std::clamp(output[i], -1.f, 1.f) * 32767;
-    env->SetShortArrayRegion(data, 0, frames * 2, samples);
-  }
+  for (int i = 0; i < frames * 2; i++)
+    samples[i] = std::clamp(output[i], -1.f, 1.f) * 32767;
+  env->SetShortArrayRegion(data, 0, frames * 2, samples);
   auto pressed =
       c.held | (c.lt > .25f ? 1024u : 0u) | (c.rt > .25f ? 2048u : 0u);
   float values[] = {v.wave,       v.phase,

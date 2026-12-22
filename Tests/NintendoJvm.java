@@ -10,6 +10,14 @@ public class NintendoJvm {
         assert Nintendo.kind(0x057e,0x2069)==0;
         byte[] ad={0,0,0,126,5,103,32};
         assert Nintendo.bleLane(ad)==0;
+        assert !Nintendo.pairing(ad) && !Nintendo.pairing(null);
+        byte[] pairing = Arrays.copyOf(ad, 17);
+        assert Nintendo.pairing(pairing);
+        for(int i=10; i<16; ++i){
+            pairing[i]=1;
+            assert !Nintendo.pairing(pairing);
+            pairing[i]=0;
+        }
         ad[5]=102; assert Nintendo.bleLane(ad)==1;
         ad[5]=105; assert Nintendo.bleLane(ad)==2;
         ad[3]=0; assert Nintendo.bleLane(ad)==-1;

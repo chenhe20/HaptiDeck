@@ -15,6 +15,8 @@ float utRemixWet(UTRemix *);
 float utRemixCutoff(UTRemix *);
 void utRemixVoice(UTRemix *, const float *samples, int count);
 void utRemixProcess(UTRemix *, const float *src, float *dst, int frames);
+// For a player that already renders the dry signal, emit only the FX return.
+void utRemixReturn(UTRemix *, const float *src, float *dst, int frames);
 uint64_t utRemixFrames(UTRemix *);
 uint64_t utRemixChanged(UTRemix *);
 uint64_t utRemixSignal(UTRemix *);

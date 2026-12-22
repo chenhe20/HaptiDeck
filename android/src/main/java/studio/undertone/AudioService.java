@@ -152,7 +152,9 @@ public class AudioService extends Service {
         projection.registerCallback(callback, main);
       }
       running = true;
-      worker = new Thread(() -> runAudio(intent), "HaptiDeck audio");
+      SwitchRadio radio = mode == 0 ? null : SwitchRadio.open(this, mode == 2);
+      if (radio != null) radio.drain(new byte[63 * 16]);
+      worker = new Thread(() -> runAudio(intent, radio), "HaptiDeck audio");
       worker.start();
     } catch (RuntimeException error) {
       route = "启动失败，请重新授权";
@@ -208,14 +210,12 @@ public class AudioService extends Service {
       }
     }
   }
-  void runAudio(Intent intent) {
+  void runAudio(Intent intent, SwitchRadio radio) {
     AudioTrack track = null;
     AudioRecord capture = null;
     long handle = 0;
     String error = null;
     try (Output out = new Output(this, phone);
-         SwitchRadio radio =
-             mode == 0 ? null : new SwitchRadio(this, mode == 2);
          PadSensors sensors = mode == 0 && Build.VERSION.SDK_INT >= 31
                                   ? new PadSensors()
                                   : null) {
@@ -236,20 +236,23 @@ public class AudioService extends Service {
               .setChannelMask(local ? AudioFormat.CHANNEL_OUT_STEREO
                                     : AudioFormat.CHANNEL_IN_STEREO)
               .build();
-      if (local) {
-        track =
-            new AudioTrack.Builder()
-                .setAudioAttributes(new AudioAttributes.Builder()
-                                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                                        .build())
-                .setAudioFormat(fmt)
-                .setBufferSizeInBytes(Math.max(
-                    frames * 8, AudioTrack.getMinBufferSize(rate, 12, 2)))
-                .build();
-        track.play();
-      } else {
+      AudioFormat output = new AudioFormat.Builder(fmt)
+          .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build();
+      AudioAttributes.Builder attrs = new AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_MEDIA);
+      if (!local) attrs.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE);
+      track = new AudioTrack.Builder()
+                  .setAudioAttributes(attrs.build())
+                  .setAudioFormat(output)
+                  .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                  .setBufferSizeInBytes(Math.max(frames * 8, AudioTrack.getMinBufferSize(
+                      rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)))
+                  .build();
+      track.play();
+      if (!local) {
         AudioPlaybackCaptureConfiguration cfg =
             new AudioPlaybackCaptureConfiguration.Builder(projection)
+                .excludeUid(android.os.Process.myUid())
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
@@ -268,6 +271,7 @@ public class AudioService extends Service {
       handle = create(rate);
       short[] data = new short[frames * 2];
       float[] status = new float[12];
+      boolean confirmedReturn = false;
       while (!quit) {
         int n = data.length;
         if (local)
@@ -285,8 +289,20 @@ public class AudioService extends Service {
                 radio == null ? -1 : radio.mask, reports,
                 radio == null ? 0 : radio.drain(reports), motors, time, motion,
                 selected, profile);
-        if (local && track.write(data, 0, n, AudioTrack.WRITE_BLOCKING) != n)
+        // Capture paces the system path. Never let the speaker stall controller input.
+        int written = track.write(data, 0, n, local ? AudioTrack.WRITE_BLOCKING
+                                                   : AudioTrack.WRITE_NON_BLOCKING);
+        if (written < 0 || (local && written != n))
           throw new IOException();
+        if (!local && !confirmedReturn && status[4] > .05f) {
+          for (int i = 0; i < written; i++) {
+            if (Math.abs((int)data[i]) > 128) {
+              android.util.Log.i("HaptiDeckFX", "DJ return active, samples=" + written);
+              confirmedReturn = true;
+              break;
+            }
+          }
+        }
         if (quit)
           break;
         if (radio == null)
@@ -345,6 +361,7 @@ public class AudioService extends Service {
         Thread.currentThread().interrupt();
       }
     running = false;
+    SwitchRadio.playbackStopped();
     linked = false;
     events.set(0);
     held = 0;

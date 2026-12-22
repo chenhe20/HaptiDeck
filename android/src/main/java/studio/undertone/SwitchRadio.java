@@ -22,6 +22,34 @@ final class SwitchRadio implements AutoCloseable {
     static UUID id(String value) {
         return UUID.fromString(value);
     }
+    // Main-thread ownership. The audio worker borrows the same GATT links as
+    // the connection screen. A stopped player does not require re-pairing.
+    private static SwitchRadio session;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static boolean visible;
+    private static final Runnable idle = () -> {
+        if (!visible && !AudioService.running) release();
+    };
+    static void foreground(boolean value) {
+        visible = value;
+        main.removeCallbacks(idle);
+        if (!visible) main.postDelayed(idle, 30000);
+    }
+    static SwitchRadio current() { return session; }
+    static SwitchRadio open(Context app, boolean pro) {
+        if (session != null && session.pro != pro) release();
+        if (session == null) session = new SwitchRadio(app.getApplicationContext(), pro);
+        return session;
+    }
+    static void release() {
+        if (session != null) session.close();
+        session = null;
+    }
+    static void playbackStopped() {
+        if (!visible) release();
+        else if (session != null) session.send(new byte[126]);
+    }
+    static final String TAG = "HaptiDeckBLE";
     final Context app;
     final boolean pro;
     final HandlerThread thread = new HandlerThread("HaptiDeck BLE");
@@ -33,9 +61,11 @@ final class SwitchRadio implements AutoCloseable {
     volatile String state;
     volatile boolean closed;
     boolean scanning;
+    volatile int connecting;
+    volatile int failed, waking;
     final long[] retry = new long[3];
     final byte[] init;
-    SwitchRadio(Context context, boolean proMode) {
+    private SwitchRadio(Context context, boolean proMode) {
         app = context;
         pro = proMode;
         state = pro ? "Switch 2 Pro · 长按顶部 SYNC" : "Joy-Con 2 · 长按内侧 SYNC";
@@ -80,7 +110,10 @@ final class SwitchRadio implements AutoCloseable {
     }
     final ScanCallback scan = new ScanCallback() {
         public void onScanFailed(int reason) {
+            scanning = false;
             state = "蓝牙搜索失败 · " + reason;
+            android.util.Log.w(TAG, "scan failed " + reason);
+            if (!closed) io.postDelayed(SwitchRadio.this::refreshScan, 6500);
         }
         public void onScanResult(int type, ScanResult result) {
             ScanRecord record = result.getScanRecord();
@@ -93,12 +126,24 @@ final class SwitchRadio implements AutoCloseable {
                 int lane = Nintendo.bleLane(data.valueAt(i));
                 if (lane < 0 || (lane == 2) != pro)
                     continue;
+                boolean pairing = Nintendo.pairing(data.valueAt(i));
                 io.post(() -> {
-                    if (closed || links[lane] != null || SystemClock.elapsedRealtime() < retry[lane])
+                    if (closed || links[lane] != null) return;
+                    if (!pairing) {
+                        if ((waking & (1 << lane)) == 0)
+                            android.util.Log.i(TAG, "wake only lane=" + lane);
+                        waking |= 1 << lane;
+                        return;
+                    }
+                    waking &= ~(1 << lane);
+                    if (closed || connecting != 0 || links[lane] != null || SystemClock.elapsedRealtime() < retry[lane])
                         return;
                     Link link = new Link(lane);
                     links[lane] = link;
                     state = "正在连接";
+                    connecting = 1 << lane;
+                    failed &= ~connecting;
+                    android.util.Log.i(TAG, "connecting lane=" + lane);
                     try {
                         link.gatt = result.getDevice().connectGatt(app, false, link,
                             BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, io);
@@ -184,9 +229,14 @@ final class SwitchRadio implements AutoCloseable {
         boolean valid() {
             return !closed && links[slot] == this;
         }
-        void fail() {
+        String stage = "link";
+        int received;
+        void fail() { fail(-1); }
+        void fail(int reason) {
             if (!valid())
                 return;
+            android.util.Log.w(TAG,"lane=" + slot + " stage=" + stage + " status=" + reason);
+            failed |= 1 << slot;
             state = "连接中断 · 请重新长按 SYNC";
             retry[slot] = SystemClock.elapsedRealtime() + 1000;
             shutdown();
@@ -198,6 +248,7 @@ final class SwitchRadio implements AutoCloseable {
             io.removeCallbacks(silence);
             if (links[slot] == this) {
                 links[slot] = null;
+                connecting &= ~(1 << slot);
                 mask &= ~(1 << slot);
             }
             synchronized (reports) {
@@ -219,13 +270,13 @@ final class SwitchRadio implements AutoCloseable {
             if (!valid())
                 return;
             if (status != 0 || next == BluetoothProfile.STATE_DISCONNECTED) {
-                fail();
+                fail(status);
                 return;
             }
             if (next != BluetoothProfile.STATE_CONNECTED)
                 return;
             try {
-                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+                stage = "mtu";
                 if (!g.requestMtu(128))
                     fail();
             } catch (RuntimeException e) {
@@ -236,8 +287,10 @@ final class SwitchRadio implements AutoCloseable {
             if (!valid())
                 return;
             try {
-                if (status != 0 || mtu < 65 || !g.discoverServices())
-                    fail();
+                if (status != 0 || mtu < 65) { fail(status); return; }
+                if (!stage.equals("mtu")) return;
+                stage = "services";
+                if (!g.discoverServices()) fail();
             } catch (RuntimeException e) {
                 fail();
             }
@@ -250,6 +303,7 @@ final class SwitchRadio implements AutoCloseable {
                 fail();
                 return;
             }
+            stage = "characteristics";
             ctrl = svc.getCharacteristic(CTRL);
             motor = svc.getCharacteristic(MOTOR[slot]);
             if (ctrl == null || motor == null || svc.getCharacteristic(INPUT) == null) {
@@ -270,6 +324,7 @@ final class SwitchRadio implements AutoCloseable {
                 pump();
                 return;
             }
+            stage = "subscribe";
             BluetoothGattCharacteristic ch = subscriptions.remove();
             try {
                 BluetoothGattDescriptor desc = ch.getDescriptor(CCCD);
@@ -319,6 +374,7 @@ final class SwitchRadio implements AutoCloseable {
             if (!valid() || busy)
                 return;
             if (step < 5) {
+                stage = "init " + step;
                 int i = step * 28;
                 write(ctrl, Arrays.copyOfRange(init, i, i + 8 + init[i + 5]));
             } else if (ready && pending != null) {
@@ -369,8 +425,14 @@ final class SwitchRadio implements AutoCloseable {
             if (!valid() || !ch.getUuid().equals(INPUT) || step != 5 || data == null || data.length < 62)
                 return;
             last = SystemClock.elapsedRealtime();
+            if (++received == 1 || received % 1000 == 0)
+                android.util.Log.i(TAG, "lane=" + slot + " inputs=" + received);
             if (!ready) {
                 ready = true;
+                stage = "stream";
+                connecting &= ~(1 << slot);
+                try { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH); }
+                catch (RuntimeException ignored) {}
                 mask |= 1 << slot;
                 refreshScan();
                 io.removeCallbacks(timeout);

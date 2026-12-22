@@ -19,13 +19,17 @@ import org.json.JSONObject;
 public class Main extends Activity {
   private WebView panel;
   private final Handler ui = new Handler(Looper.getMainLooper());
-  private boolean ready, pendingLocal, waiting;
+  private boolean ready, pendingLocal, waiting, pairing;
   private Uri pendingSong;
   private int generation;
   private String config = "";
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    if (Build.VERSION.SDK_INT >= 33)
+      getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+          android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+          () -> { if (ready) send("back|"); else finish(); });
     panel = new WebView(this);
     panel.setBackgroundColor(0xff18191f);
     FrameLayout root = new FrameLayout(this);
@@ -66,6 +70,7 @@ public class Main extends Activity {
       pendingLocal = b.getBoolean("local");
       pendingSong = b.getParcelable("song");
       waiting = b.getBoolean("waiting");
+      pairing = b.getBoolean("pairing");
     }
     try (InputStream in = getAssets().open("Panel.html");
          ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -86,6 +91,7 @@ public class Main extends Activity {
     state.putBoolean("local", pendingLocal);
     state.putParcelable("song", pendingSong);
     state.putBoolean("waiting", waiting);
+    state.putBoolean("pairing", pairing);
   }
   void send(String data) {
     if (ready && !isDestroyed())
@@ -114,6 +120,10 @@ public class Main extends Activity {
       stopService(new Intent(this, AudioService.class));
       send("notice|" + (english() ? "Controller changed. Restart audio."
                                   : "已切换手柄，请重新开启音源"));
+    }
+    if (selected != values[0]) {
+      SwitchRadio.release();
+      route = "等待开启";
     }
     selected = values[0];
     mode = selected == 2 ? 1 : selected == 1 ? 2 : 0;
@@ -152,12 +162,24 @@ public class Main extends Activity {
       send("init|" + config + "|" + (running ? 1 : 0));
       publish();
       return;
+    case "pair":
+      if (mode != 0 && !waiting) {
+        waiting = pairing = true;
+        begin(false, null);
+      }
+      return;
+    case "unpair":
+      if (mode != 0) {
+        if (running) stopService(new Intent(this, AudioService.class));
+        SwitchRadio.release();
+        route = "等待开启";
+      }
+      return;
     case "stop":
     case "quit":
       generation++;
       stopService(new Intent(this, AudioService.class));
-      if (s.equals("quit"))
-        finishAndRemoveTask();
+      if (s.equals("quit")) { SwitchRadio.release(); finishAndRemoveTask(); }
       return;
     case "hide":
       moveTaskToBack(true);
@@ -187,6 +209,7 @@ public class Main extends Activity {
   void restart(boolean song, Uri uri) {
     if (waiting)
       return;
+    pairing = false;
     int id = ++generation;
     if (running)
       stopService(new Intent(this, AudioService.class));
@@ -260,6 +283,15 @@ public class Main extends Activity {
     authorize();
   }
   void authorize() {
+    if (pairing) {
+      waiting = pairing = false;
+      if (mode != 0) {
+        SwitchRadio.open(this, mode == 2);
+        route = "等待开启";
+        publish();
+      }
+      return;
+    }
     if (pendingLocal) {
       Intent i = new Intent(this, AudioService.class).putExtra("local", true);
       if (pendingSong != null)
@@ -324,20 +356,25 @@ public class Main extends Activity {
   void publish() {
     if (!ready)
       return;
+    SwitchRadio radio = mode != 0 ? SwitchRadio.current() : null;
+    int mask = radio == null ? 0 : radio.mask;
+    String label = radio == null ? route : radio.label();
     StringBuilder msg = new StringBuilder("frame|")
                             .append(running ? 1 : 0)
                             .append(',')
                             .append(local && running ? 1 : 0)
                             .append(',')
-                            .append(running && linked ? 1 : 0);
+                            .append(radio != null ? (mask != 0 ? 1 : 0) : (running && linked ? 1 : 0));
     for (int v : meters)
       msg.append(',').append(v);
     msg.append(',').append(events.getAndSet(0));
     for (int v : sticks)
       msg.append(',').append(v);
-    send(msg.append('|')
-             .append(route == null ? "" : display(route).replace('|', ' '))
-             .toString());
+    msg.append(',').append(radio != null ? 1 : 0).append(',').append(mask)
+       .append(',').append(radio == null ? 0 : radio.connecting)
+       .append(',').append(radio == null ? 0 : radio.failed)
+       .append(',').append(radio == null ? 0 : radio.waking);
+    send(msg.append('|').append(label == null ? "" : display(label).replace('|', ' ')).toString());
   }
   final Runnable refresh = new Runnable() {
     public void run() {
@@ -347,6 +384,7 @@ public class Main extends Activity {
   };
   protected void onResume() {
     super.onResume();
+    SwitchRadio.foreground(true);
     getSystemService(android.hardware.input.InputManager.class)
         .registerInputDeviceListener(disconnect, ui);
     ui.post(refresh);
@@ -358,6 +396,7 @@ public class Main extends Activity {
     taps.set(0);
     getSystemService(android.hardware.input.InputManager.class)
         .unregisterInputDeviceListener(disconnect);
+    SwitchRadio.foreground(false);
     super.onPause();
   }
   final android.hardware.input.InputManager.InputDeviceListener disconnect =
