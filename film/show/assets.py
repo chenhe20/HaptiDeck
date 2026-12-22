@@ -147,4 +147,16 @@ for col,bit in enumerate([3,2,4,9],104):
     key=((mask>>bit)&1).astype(float)
     wave[:,col]=np.convolve(key,np.hanning(13)/6,'same')
 if not encore:wave[:474,108:112]=np.fromfile('../kine/DualSense.bursts','<f4').reshape(474,4)
+if os.getenv('FIELD')=='1':
+    field=np.fromfile('field.bin','<f4').reshape(1200,2)
+    hit=np.flatnonzero(field[:,1]>=0)
+    assert len(hit)==2 and field[hit[0],1]<.32 and field[hit[1],1]>.68, (hit,field[hit,1])
+    # These channels are unused on separated controllers.
+    wave[284:568,94]=1
+    wave[284:568,95]=field[284:568,0]
+    wave[284:568,120]=-1
+    for i in hit:
+        end=min(568,i+42)
+        wave[i:end,120]=np.arange(end-i)
+        wave[i:end,121]=field[i,1]
 wave.tofile('animation.bin')

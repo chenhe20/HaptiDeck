@@ -114,6 +114,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     bool groove=extended && s[126]>.5;
     bool punch=groove && s[127]>0;
     bool mounted=punch && joy && f>=858 && f<995;
+    bool air=joy && !mounted && s[94]>.5f;
+    float opening=air ? s[95]:0;
+    float ringAge=air ? s[120]:-1;
+    float snap=ringAge>=0 ? s[121]:0;
     float macro=groove ? smoothstep(57.f,74.f,f)*(1.-smoothstep(116.f,135.f,f)):edit ? smoothstep(38.f,53.f,f)*(1-smoothstep(108.f,121.f,f)):0.;
     float finale=extended ? smoothstep(982.f,995.f,f):edit ? smoothstep(648.f,663.f,f):0.;
     float start=smoothstep(-1.f,2.f,f);
@@ -191,6 +195,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     z.y+=.21*pitch+.29*jump+.09*kick*sin(z.x*3+phase);
     z*=float2(1-.125*kick+.11*room,1-.105*kick-.13*pitch);
     z-=bend*float2(.54,.41);
+    z*=float2(1-.31*opening,1+.18*opening);
     float rho=length(z);
     float angle=atan2(z.y,z.x);
     float k=phase+.32*sin(phase*.6)+s[98]+.43*kick+scratch*.58;
@@ -300,7 +305,40 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         float drive=left?s[108]:s[109];
         float travel=left?s[110]:s[111];
         float3 accent=left ? float3(.16,.84,1):float3(.96,.37,1);
-        if(edit && joy && (!extended || f<(groove ? 520:545) || f>=995)){
+        if(air && f>=351){
+            // Stretch a small bank of standing waves between the moving rails.
+            // The envelope follows the actual mixer's stereo width, not a timer.
+            float2 arm=local-float2(1024,708);
+            float span=max(155.f,.5*(s[74]-s[72])-85.f);
+            float along=arm.x/span;
+            float window=1-smoothstep(.71f,1.f,abs(along));
+            float trail=ringAge<0 ? 0:(1-snap)*exp(-ringAge*.074);
+            float amount=opening+.70*trail;
+            if(amount>.001 && window>.001){
+                float3 shade=mix(aqua,float3(1.,.18,.57),smoothstep(-.79,.79,along));
+                float envelope=pow(max(0.f,1-along*along),.72f);
+                float power=amount*envelope*(114+72*shock);
+                float energy=0;
+                for(int j=0;j<7;j++){
+                    float v=(float(j)-3)*.24;
+                    float h=power*(.70*sin(5.9*along-4.5*beat+v)+.31*sin(11.2*along+2.6*beat-v)+v*.73);
+                    float d=arm.y-h;
+                    energy+=(glow(d,2.5)+.22*glow(d,15))*(1-.69*abs(v));
+                }
+                c+=window*amount*(shade*(.51*energy+.19*glow(arm.y,158))+.19*pow(energy,1.4));
+            }
+            if(ringAge>=0){
+                float r=length(arm*float2(1,1.21));
+                float3 color=mix(split,float3(.86,.8,1),.47*snap);
+                for(int j=0;j<3;j++){
+                    float a=ringAge-j*mix(10.f,2.4f,snap);
+                    float d=r-64-a*mix(26.f,54.f,snap);
+                    if(a>=0)c+=color*max(0.f,1-a/27.f)*(.72*snap+.48)*(.63*glow(d,6)+.35*glow(d,32));
+                }
+                c+=snap*color*(.84*glow(r,498)*exp(-.29*ringAge)+dust(arm,ringAge,21)*1.9);
+            }
+        }
+        if(edit && joy && (!extended || f<(air ? 351:groove ? 520:545) || f>=995)){
             // A drum head under each moving shell lights only on contact.
             float a=left?s[118]:s[119];
             float force=max(0.,1.-a/19.);
@@ -492,9 +530,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         float2 size=float2(1392,portrait ? 982:(dual?2032:joy?joyHeight:1384));
         if(edit){
             scale=portrait ? 1.265:1.10;
-            size.y=686;
+            size.y=air ? 965:686;
         }
         float2 x=(p-(portrait ? float2(1080,edit?2685:2755):float2(931,1080)))/scale;
+        if(air && portrait)x.y-=139.5;
         float box=rect(x,.5*size,76);
         float reveal=smoothstep(dismiss+9,dismiss+17,f);
         if(edit)reveal=smoothstep(37.f,48.f,f)*(1-finale);

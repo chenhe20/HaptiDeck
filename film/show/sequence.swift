@@ -29,6 +29,8 @@ private var demoPage=0
         let groove=ProcessInfo.processInfo.environment["GROOVE"]=="1"
         let punch=groove && ProcessInfo.processInfo.environment["PUNCH"]=="1"
         let score=short ? try Data(contentsOf:file("score.bin")).withUnsafeBytes{Array($0.bindMemory(to:Float.self))} : []
+        let fieldEdit=punch && ProcessInfo.processInfo.environment["FIELD"]=="1"
+        var fieldTrack=[Float]()
         let kit=JoyDrums()
         var drumPlay=Options.initial(for:.joy).play
         drumPlay.volume=punch ? 0.72:groove ? 0.56:0.94
@@ -70,6 +72,8 @@ private var demoPage=0
             } else {
                 level=short && pad == .joy ? 0.27:amount
             }
+            let separated=fieldEdit && pad == .joy && f<568
+            var landing:Float = -1
             if change {pressLog=PlayHistory();edges=EdgeBuffer()}
             var raw=PadInput()
             if short && pad == .classic {raw.lx=cue(8);raw.ly=cue(9)}
@@ -96,8 +100,30 @@ private var demoPage=0
                         // 15 kHz voice bus in real time, independent of video frame rate.
                         if short && f*800+chunk*200>=voiceClock {
                             let now=Double(f*800+chunk*200)/48000
+                            if fieldEdit {
+                                drumInput.live=separated
+                                if separated {
+                                    // Signed accelerometer samples drive the production motion engine.
+                                    for side in [SwitchSide.left,.right] {
+                                        var v=[UInt8](repeating:0,count:62)
+                                        let angle=Double(cue(12))
+                                        let x=Int(sin(angle)*4096)*(side == .left ? 1:-1)
+                                        let z=Int(cos(angle)*4096)
+                                        for (index,value) in [(48,x),(52,z)] {
+                                            v[index]=UInt8(truncatingIfNeeded:value)
+                                            v[index+1]=UInt8(truncatingIfNeeded:value>>8)
+                                        }
+                                        drumInput.pose(JoyPose(v,at:48,side:side,ble:true,now:now),side)
+                                    }
+                                }
+                            }
                             var grip=Grip(h)
                             let hit=kit.render(drumInput,play:drumPlay,now:now,grip:&grip,intensity:0.9)
+                            if fieldEdit {
+                                let state=kit.field
+                                utJoyField(mix,state.spread,state.landing,state.active ? 1:0)
+                                if state.landing>=0 {landing=state.landing;print("Return",f,state.landing)}
+                            }
                             drumInput.joyHits=[];drumInput.events=[]
                             drumCut=hit.cut
                             utRemixVoice(mix,hit.notes,Int32(hit.notes.count))
@@ -129,6 +155,15 @@ private var demoPage=0
             actions += [Float(key),pitch,room]+r.rgb.map{Float($0)/255}
             r.performance=fx ? "搓碟":down ? "循环":filter>0 ? "低通":"混音中"
             if short {r.gesture=pad == .joy ? kit.label:"";r.performance=r.status}
+            if fieldEdit {
+                let state=kit.field
+                r.leftReady=separated;r.rightReady=separated
+                r.fieldCue=separated ? state.cue:.ready
+                r.spread=Int((state.spread*100).rounded())
+                r.returnSpeed=Int(state.lastSpeed*100)
+                if separated {r.gesture=kit.display}
+                fieldTrack += [state.spread,landing]
+            }
             if change {
                 demoPage=pad == .sony ? 2:0
                 model.pad=pad;model.options=Options.initial(for:pad)
@@ -161,6 +196,9 @@ private var demoPage=0
             }
         }
         try writer.close()
+        if fieldEdit {
+            try fieldTrack.withUnsafeBytes{try Data($0).write(to:file("field.bin"))}
+        }
         try actions.withUnsafeBytes {try Data($0).write(to:file("actions.bin"))}
         try controls.withUnsafeBytes {try Data($0).write(to:file("controls.bin"))}
         try dst.withUnsafeBytes {try Data($0).write(to:file("output.f32"))}

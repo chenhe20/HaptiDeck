@@ -14,6 +14,12 @@ if [[ "${GRIP:-0}" == 1 ]];then
   name=Grip
   frames=(939 942 954 966 984 1000 1012 1013)
 fi
+if [[ "${FIELD:-0}" == 1 ]];then
+  export GRIP=1 PUNCH=1
+  work="$PWD/.build/bloom"
+  name=Field
+  frames=(306 350 400 454 470 517 539 542 550 574 945)
+fi
 out="$work/.build/show"
 original="$PWD/.build/chorus/session/.build/show"
 mkdir -p "$out"
@@ -22,7 +28,7 @@ export ENCORE=1 CHORUS=1 GROOVE=1 MIX_LEVEL=.21
 if [[ "${SKIP_RIG:-0}" != 1 ]];then
   cp "$original"/{input.f32,score.bin,DualSense.blend,Joy-Con.blend,Switch-Pro.blend} "$out/"
   cp "$original/score.bin" "$out/original.bin"
-  if [[ "$name" == Grip ]];then
+  if [[ "$name" == Grip || "$name" == Field ]];then
     (cd "$work" && RIG_ONLY=1 blender -b -t 6 --python-exit-code 1 -P film/show/nintendo.py -- joy)
   fi
   (cd "$work" && python3 film/encore/groove.py && bash film/show/panels.sh &&

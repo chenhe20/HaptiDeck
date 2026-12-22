@@ -42,4 +42,16 @@ s[858:990,5]=np.fromfile(Path('.build/show/original.bin'),'<f4').reshape(1200,16
 if punch and os.getenv('GRIP')=='1':
     # Hand the same right-stick sweep to the mounted pair on beat 39.
     s[at(39):995,0]=1
+if os.getenv('FIELD')=='1':
+    # Three strikes, then two identical openings with contrasting returns.
+    def ease(a,b):
+        x=progress(a,b)
+        return x*x*(3-2*x)
+    s[at(15):568,1]=0
+    s[at(15):568,6:10]=0
+    for j in range(2):
+        s[at(15):568,10+j]=f[at(15):568]-at(14-j)
+    angle=.90*(ease(15,16.25)-progress(16.55,19.30)+ease(19.65,20.75)-ease(21.49,21.98))
+    s[284:568,12]=angle[284:568]
+    s[284:568,13]=-1
 s.tofile(score)

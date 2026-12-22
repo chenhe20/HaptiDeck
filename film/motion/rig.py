@@ -14,6 +14,10 @@ if encore:
     cues=np.fromfile('.build/show/score.bin','<f4').reshape(-1,16)
     bend_start=700 if os.getenv("GROOVE")=="1" else 758
     alternate=np.any(cues[bend_start:858,8:10])
+fieldEdit=encore and os.getenv("FIELD")=="1"
+if fieldEdit:
+    field=np.fromfile('.build/show/field.bin','<f4').reshape(1200,2)
+    resets=np.flatnonzero(field[:,1]>=0)
 P=Path('.build/kine').resolve()
 s=B.context.scene
 s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
@@ -208,6 +212,22 @@ for f in range(start,stop):
                 swing=float(cues[f,8+j])
                 q.rotation_euler=(-.16+.69*swing+.065*sin(u),side*(.18+.21*cos(u)+.19*swing),side*(.15+.048*sin(u)+.10*swing))
                 q.location=(side*(1.43+.105*sin(u)-.09*swing),.055*sin(u)-.65*swing,.14*cos(u)+.41*swing)
+            if fieldEdit and 345<=f<568:
+                # Rotate about each long axis. The DJ envelope and these poses
+                # are derived from the same roll angle, in radians.
+                w=ramp((f-345)/11)
+                roll=float(cues[f,12])
+                recoil=0
+                for i in resets:
+                    dt=(f-i)/60
+                    if 0<=dt<.47:
+                        recoil+=(.09+.91*field[i,1])*sin(39*dt)*exp(-10*dt)
+                turn=Euler((-.13+.044*sin(u)-.12*recoil,side*(.048+roll+.083*recoil),side*(.086-.045*roll+.027*sin(t*3))),"XYZ")
+                q.rotation_euler=tuple(a+(b-a)*w for a,b in zip(q.rotation_euler,turn))
+                x=side*(1.18+.61*roll-.18*recoil+.032*sin(u))
+                y=.05*sin(3*t)-.16*recoil+.092*roll
+                z=.11*cos(u)+.13*roll+.47*recoil
+                q.location=q.location.lerp(Vector((x,y,z)),w)
             # Maintain a visible gap even on the strongest return stroke.
             inward=max(-side*(q.rotation_euler.to_matrix()@Vector((x,y,z))).x
                        for x in (-.75,.75) for y in (-1.94,1.94) for z in (-.29,.29))
