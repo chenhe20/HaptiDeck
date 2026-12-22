@@ -858,7 +858,7 @@
       const heading = () => t("设置", "Settings"),
         advanced = () => t("触感微调", "Fine-tune Haptics");
       function meter() {
-        if (!on) return '<div class="status muted">' + icon("pause") + '<span id="status"></span>'+(android?button("source",t("选择音源","Choose audio"),"accent"):"")+'</div>';
+        if (!on) return '<div class="status muted">' + icon("pause") + '<span id="status"></span>'+(android?button("system",t("开启系统声音","Start system audio"),"accent"):"")+'</div>';
         if (!connected && !local) {
           const prompt =
             pad === 0
@@ -1069,12 +1069,15 @@
             t("测试", "Test"),
             t("播放测试节拍，验证震动和灯光。", "Use the included beat to test haptics and lighting."),
           ),
-          button("beat", t("演奏节拍", "Play beat"), "test"),
+          '<div class="right">' + button("beat", t("演奏节拍", "Play beat"), "test") +
+            (android ? button("file", t("打开 WAV", "Open WAV"), "pill") : "") + "</div>",
         );
-        rows += row(
+        if (android && local)
+          rows += row(t("正在演奏","Playing"),button("system", t("返回系统声音","Use system audio"), "test"));
+        if (!android) rows += row(
           label(
             source,
-            android ? t("系统声音叠加音效，WAV 可直接混音。","Layer effects over system audio or remix a WAV directly.") : t("系统声音驱动震动，打开 WAV 可实时混音。", "System audio drives haptics. Open a WAV to remix."),
+            t("系统声音驱动震动，打开 WAV 可实时混音。", "System audio drives haptics. Open a WAV to remix."),
           ),
           '<div class="right">' +
             button("system", t("系统声音", "System"), local ? "pill" : "test") +
@@ -1183,7 +1186,7 @@
         let actions=button("pair",t("开始连接","Connect"),"primary");
         if(active) {
           actions=button("unpair",ready?t("断开","Disconnect"):t("停止搜索","Stop searching"),"secondary");
-          if(ready) actions+=on?button("back",t("完成","Done"),"primary"):button("source",t("选择音源","Choose audio"),"primary");
+          if(ready) actions+=on?button("back",t("完成","Done"),"primary"):button("system",t("开启系统声音","Start system audio"),"primary");
         }
         return '<div class="lanes" aria-live="polite">'+state+'</div><div class="link-actions">'+actions+'</div>';
       }
@@ -1231,9 +1234,7 @@
         render();
       }
       function command(id) {
-        if(id==="source"){openSources();return}
         if(id==="pair"||id==="unpair"){post(id);return}
-        if(android && id==="master" && !on){openSources();return}
         if (id === "back") {
           go("main");
           return;
@@ -1252,11 +1253,6 @@
         }
         save();
         render();
-      }
-      function openSources() {
-        menus.set("source",{title:t("选择音源","Choose audio"), selected:-1,
-          items:[t("演奏节拍","Play beat"),t("打开 WAV","Open WAV"),t("系统声音 · 需共享授权","System audio · permission required")]});
-        openSheet("source");
       }
       panel.onclick = (e) => {
         const picker=e.target.closest(".picker");
@@ -1291,7 +1287,6 @@
         if(key) choose(key,i);
       };
       function choose(key,i) {
-        if (key === "source") {command(["beat","file","system"][i]);return}
         if (key === "pad") {
           pad = i;
           tab = 0;
@@ -1445,7 +1440,7 @@
         if (state)
           state.textContent =
             screen === "main" && !on
-              ? status && /失败|取消|需要|权限|无法|error|cancel|permission|failed|denied/i.test(status)
+              ? status && /失败|取消|需要|权限|无法|中断|error|cancel|permission|failed|denied|disconnected/i.test(status)
                 ? status
                 : t("已暂停", "Paused")
               : !on && screen === "connect"

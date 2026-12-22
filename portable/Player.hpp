@@ -260,7 +260,7 @@ public:
   }
   // Stereo interleaved. An optional parallel FX return keeps haptics on the source.
   Pulse tick(const float *src, float *dst, int n, float level,
-             Controls c = {}, bool parallelFX = false) {
+             Controls c = {}, bool parallelFX = false, bool directionalKeys = false) {
     using P = Profile;
     const auto &v = profile.v;
     const bool paired = profile.joy() && v[P::Motion] && v[P::DJ] &&
@@ -357,7 +357,8 @@ public:
       p.weight = std::max(p.weight, l);
       p.accent = std::max(p.accent, r);
     }
-    if (parallelFX && v[P::DJ]) {
+    const bool keyPulse = parallelFX || directionalKeys;
+    if (keyPulse && v[P::DJ]) {
       // A short attack on the pressed side, independent of music peaks.
       constexpr uint32_t leftKeys = 0xf0u | (1u<<8) | (1u<<10) | (1u<<12) | (1u<<14) | (1u<<17);
       if (c.taps & leftKeys) pressLeft = int(rate * .040);
@@ -373,11 +374,11 @@ public:
       };
       press(pressLeft, p.left, p.low);
       press(pressRight, p.right, p.high);
-    } else if (!parallelFX && c.taps) {
+    } else if (!keyPulse && c.taps) {
       p.left = std::max(p.left, .31f * level);
       p.right = std::max(p.right, .39f * level);
     }
-    if (!parallelFX && c.taps)
+    if (!keyPulse && c.taps)
       p.high = std::max(p.high, int(148 * level));
     age += n / rate;
     brightness = std::max(attack, brightness * float(exp(-n / (rate * .12))));

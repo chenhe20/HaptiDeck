@@ -26,7 +26,7 @@ Java_studio_undertone_AudioService_destroy(JNIEnv *, jclass, jlong p) {
 }
 extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
     JNIEnv *env, jclass, jlong ptr, jshortArray data, jint frames,
-    jboolean local, jfloat level, jint taps, jint held, jfloatArray axes,
+    jboolean direct, jfloat level, jint taps, jint held, jfloatArray axes,
     jboolean light, jboolean trigger, jfloatArray stats, jbyteArray usb,
     jbyteArray hd, jint mask, jbyteArray reports, jint count, jbyteArray motors,
     jlong time, jfloatArray sensors, jint selected, jintArray config) {
@@ -82,7 +82,7 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
         c.hitR = std::max(c.hitR, hit);
     }
   }
-  auto v = s->tick(input, output, frames, level, c, !local);
+  auto v = s->tick(input, output, frames, level, c, !direct, true);
   for (int i = 0; mask > 0 && i < 3; i++)
     if (mask & (1 << i)) {
       auto frame = switchMotor(v, i, mask != 3);

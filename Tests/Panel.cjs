@@ -129,8 +129,7 @@ const { chromium } = require("playwright-core"),
         await inspect(tag + "-settings");
         await click("master");
         if (mobile && !pad) {
-          assert(await p.locator("#choices").isVisible());
-          await p.evaluate(()=>receive("back|"));
+          assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)), "start");
           assert(!(await p.locator("#choices").isVisible()));
         } else assert(await p.evaluate(()=>traceLog.at(-1)==="stop" || traceLog.at(-1)==="start" || traceLog.at(-1).startsWith("height ")));
         await click("connect");
@@ -157,8 +156,11 @@ const { chromium } = require("playwright-core"),
           await inspect(tag+"-scan");
           await p.evaluate(()=>receive("frame|0,0,1,0,0,0,0,0,0,0,0,0,0,1,7,0,0,0|"));
           await inspect(tag+"-linked");
-          await click("source");
-          await p.evaluate(()=>receive("back|"));
+          assert.strictEqual(await p.locator('[data-do="source"]').count(), 0);
+          await click("system");
+          assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)), "system");
+          assert(!(await p.locator("#choices").isVisible()));
+          await click("connect");
           await click("unpair");
           assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)),"unpair");
         }

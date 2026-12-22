@@ -21,6 +21,8 @@
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
   </activity>
+  <provider android:name=".SystemMix" android:authorities="studio.undertone.music.route"
+      android:permission="android.permission.MODIFY_AUDIO_ROUTING" android:exported="true"/>
   <service android:name=".AudioService" android:exported="false" android:foregroundServiceType="mediaProjection|mediaPlayback|connectedDevice"/>
  </application>
 </manifest>

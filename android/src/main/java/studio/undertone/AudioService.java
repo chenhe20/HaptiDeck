@@ -38,6 +38,8 @@ public class AudioService extends Service {
     if (!english())
       return message;
     switch (message) {
+    case "混音连接中断":
+      return "Audio route disconnected";
     case "等待开启":
       return "Paused";
     case "正在连接":
@@ -84,7 +86,7 @@ public class AudioService extends Service {
     }
   }
   static volatile String route = "等待开启";
-  static volatile boolean running, local;
+  static volatile boolean running, local, routed;
   static volatile float peak, phase, wet, level = .8f;
   static volatile boolean light = true, trigger = true, phone = false;
   static volatile int held;
@@ -210,6 +212,10 @@ public class AudioService extends Service {
       }
     }
   }
+  private void closeRoute() {
+    SystemMix.stop();
+    routed = false;
+  }
   void runAudio(Intent intent, SwitchRadio radio) {
     AudioTrack track = null;
     AudioRecord capture = null;
@@ -249,6 +255,8 @@ public class AudioService extends Service {
                       rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)))
                   .build();
       track.play();
+      SystemMix.Input mix = null;
+      boolean direct = local;
       if (!local) {
         AudioPlaybackCaptureConfiguration cfg =
             new AudioPlaybackCaptureConfiguration.Builder(projection)
@@ -267,16 +275,35 @@ public class AudioService extends Service {
         capture.startRecording();
         if (capture.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
           throw new IOException();
+        if (!quit) SystemMix.enable();
       }
       handle = create(rate);
       short[] data = new short[frames * 2];
       float[] status = new float[12];
-      boolean confirmedReturn = false;
+      boolean confirmedReturn = false, signal = false;
+      long nextReport = 0;
+      int changed = 0;
+      short[] reference = new short[data.length];
       while (!quit) {
         int n = data.length;
+        if (!direct && (mix = SystemMix.current()) != null) {
+          capture.release();
+          capture = null;
+          track.pause();
+          track.flush();
+          track.play();
+          direct = true;
+        }
         if (local)
           song.fill(data);
-        else {
+        else if (mix != null) {
+          mix.read(data);
+          if (!routed) {
+            android.util.Log.i("HaptiDeckFX", "exclusive route");
+            routed = true;
+          }
+          System.arraycopy(data, 0, reference, 0, n);
+        } else {
           n = capture.read(data, 0, n, AudioRecord.READ_BLOCKING);
           if (n <= 0)
             throw new IOException();
@@ -284,17 +311,34 @@ public class AudioService extends Service {
         long time = SystemClock.elapsedRealtime();
         if (sensors != null)
           sensors.read(motion, time);
-        process(handle, data, n / 2, local, level, taps.getAndSet(0), held,
+        process(handle, data, n / 2, direct, level, taps.getAndSet(0), held,
                 axes, light, trigger, status, out.packet, out.hd,
                 radio == null ? -1 : radio.mask, reports,
                 radio == null ? 0 : radio.drain(reports), motors, time, motion,
                 selected, profile);
-        // Capture paces the system path. Never let the speaker stall controller input.
-        int written = track.write(data, 0, n, local ? AudioTrack.WRITE_BLOCKING
-                                                   : AudioTrack.WRITE_NON_BLOCKING);
-        if (written < 0 || (local && written != n))
+        // In parallel mode capture sets the pace. Direct mode must render every frame.
+        if (quit) break;
+        int written = track.write(data, 0, n, direct ? AudioTrack.WRITE_BLOCKING
+                                                    : AudioTrack.WRITE_NON_BLOCKING);
+        if (written < 0 || (direct && written != n))
           throw new IOException();
-        if (!local && !confirmedReturn && status[4] > .05f) {
+        if (mix != null) {
+          if (!signal && status[0] > .01f) {
+            signal = true;
+            android.util.Log.i("HaptiDeckFX","music detected on exclusive route");
+          }
+          if (status[4] > .05f) {
+            for (int i = 0; i < written; i++) {
+              if (Math.abs(data[i] - reference[i]) > 128) { changed++; break; }
+            }
+          }
+          if (time >= nextReport && changed > 0) {
+            android.util.Log.i("HaptiDeckFX","remixed blocks=" + changed +
+                " underruns=" + track.getUnderrunCount());
+            nextReport = time + 5000;
+            changed = 0;
+          }
+        } else if (!local && !confirmedReturn && status[4] > .05f) {
           for (int i = 0; i < written; i++) {
             if (Math.abs((int)data[i]) > 128) {
               android.util.Log.i("HaptiDeckFX", "DJ return active, samples=" + written);
@@ -332,9 +376,10 @@ public class AudioService extends Service {
       }
     } catch (IOException | RuntimeException e) {
       if (!quit)
-        error = local ? "播放失败 · 请选择 32 MB 内双声道 PCM16 WAV"
+        error = routed ? "混音连接中断" : local ? "播放失败 · 请选择 32 MB 内双声道 PCM16 WAV"
                       : "无法采集 · 请重新授权系统声音";
     } finally {
+      if (!quit) closeRoute();
       if (handle != 0)
         destroy(handle);
       if (track != null)
@@ -350,6 +395,7 @@ public class AudioService extends Service {
   @Override
   public void onDestroy() {
     quit = true;
+    closeRoute();
     if (projection != null) {
       projection.unregisterCallback(callback);
       projection.stop();
@@ -368,7 +414,7 @@ public class AudioService extends Service {
     taps.set(0);
     axes = new float[6];
     peak = phase = wet = 0;
-    if (!route.contains("失败") && !route.contains("无法"))
+    if (!route.contains("失败") && !route.contains("无法") && !route.contains("中断"))
       route = "已停止";
     stopForeground(STOP_FOREGROUND_REMOVE);
     super.onDestroy();

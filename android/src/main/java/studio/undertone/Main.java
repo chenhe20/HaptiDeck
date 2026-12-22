@@ -21,6 +21,7 @@ public class Main extends Activity {
   private final Handler ui = new Handler(Looper.getMainLooper());
   private boolean ready, pendingLocal, waiting, pairing;
   private Uri pendingSong;
+  private boolean startOnConnect, resumed;
   private int generation;
   private String config = "";
 
@@ -71,6 +72,7 @@ public class Main extends Activity {
       pendingSong = b.getParcelable("song");
       waiting = b.getBoolean("waiting");
       pairing = b.getBoolean("pairing");
+      startOnConnect = b.getBoolean("startOnConnect");
     }
     try (InputStream in = getAssets().open("Panel.html");
          ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -92,6 +94,7 @@ public class Main extends Activity {
     state.putParcelable("song", pendingSong);
     state.putBoolean("waiting", waiting);
     state.putBoolean("pairing", pairing);
+    state.putBoolean("startOnConnect", startOnConnect);
   }
   void send(String data) {
     if (ready && !isDestroyed())
@@ -119,9 +122,10 @@ public class Main extends Activity {
     if (selected != values[0] && running) {
       stopService(new Intent(this, AudioService.class));
       send("notice|" + (english() ? "Controller changed. Restart audio."
-                                  : "已切换手柄，请重新开启音源"));
+                                  : "已切换手柄，请重新开启系统声音"));
     }
     if (selected != values[0]) {
+      startOnConnect = false;
       SwitchRadio.release();
       route = "等待开启";
     }
@@ -169,6 +173,7 @@ public class Main extends Activity {
       }
       return;
     case "unpair":
+      startOnConnect = false;
       if (mode != 0) {
         if (running) stopService(new Intent(this, AudioService.class));
         SwitchRadio.release();
@@ -177,6 +182,7 @@ public class Main extends Activity {
       return;
     case "stop":
     case "quit":
+      startOnConnect = false;
       generation++;
       stopService(new Intent(this, AudioService.class));
       if (s.equals("quit")) { SwitchRadio.release(); finishAndRemoveTask(); }
@@ -194,6 +200,7 @@ public class Main extends Activity {
       }
       return;
     case "file":
+      startOnConnect = false;
       startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                  .addCategory(Intent.CATEGORY_OPENABLE)
                                  .setType("audio/*"),
@@ -209,7 +216,7 @@ public class Main extends Activity {
   void restart(boolean song, Uri uri) {
     if (waiting)
       return;
-    pairing = false;
+    startOnConnect = pairing = false;
     int id = ++generation;
     if (running)
       stopService(new Intent(this, AudioService.class));
@@ -287,6 +294,7 @@ public class Main extends Activity {
       waiting = pairing = false;
       if (mode != 0) {
         SwitchRadio.open(this, mode == 2);
+        startOnConnect = !running;
         route = "等待开启";
         publish();
       }
@@ -349,16 +357,25 @@ public class Main extends Activity {
     }
     if (request == 8)
       restart(true, data.getData());
-    if (request == 9)
+    if (request == 9) {
+      send("page|main");
       startForegroundService(
           new Intent(this, AudioService.class).putExtra("grant", data));
+    }
   }
   void publish() {
     if (!ready)
       return;
     SwitchRadio radio = mode != 0 ? SwitchRadio.current() : null;
     int mask = radio == null ? 0 : radio.mask;
-    String label = radio == null ? route : radio.label();
+    // Consume the user's connection request once. A denial, reconnect or second
+    // Joy-Con must never re-open the system consent dialog.
+    if (startOnConnect && resumed && mask != 0 && !running && !waiting)
+      restart(false, null);
+    String label = radio == null || (!running && route != null &&
+        (route.contains("权限") || route.contains("取消") || route.contains("失败") ||
+         route.contains("无法") || route.contains("中断"))) ? route : radio.label();
+    if (routed && running && mask != 0) label += english() ? " · Live mix" : " · 混音";
     StringBuilder msg = new StringBuilder("frame|")
                             .append(running ? 1 : 0)
                             .append(',')
@@ -384,12 +401,14 @@ public class Main extends Activity {
   };
   protected void onResume() {
     super.onResume();
+    resumed = true;
     SwitchRadio.foreground(true);
     getSystemService(android.hardware.input.InputManager.class)
         .registerInputDeviceListener(disconnect, ui);
     ui.post(refresh);
   }
   protected void onPause() {
+    resumed = false;
     ui.removeCallbacks(refresh);
     held = 0;
     axes = new float[6];
