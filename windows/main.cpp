@@ -236,6 +236,9 @@ struct App {
             }
         }
         int hz = track.stream ? 48000 : capture.rate;
+        // A delayed WM_TIMER may drain several packets. Keep the newest 20 ms for live output.
+        if (!track.stream && hz && in.size() > size_t(hz / 25))
+            in.erase(in.begin(), in.end() - (hz / 50) * 2);
         if (hz && rate != hz) {
             engine = std::make_unique<Player>(hz);
             rate = hz;
@@ -431,16 +434,59 @@ struct App {
                            rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, instance, this))
             return 3;
         if (smoke) {
+            struct Feedback {
+                int motors = 0, colors = 0;
+                bool silent = false;
+            } feedback;
+            SDL_VirtualJoystickDesc pad;
+            SDL_INIT_INTERFACE(&pad);
+            pad.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+            pad.nbuttons = 15;
+            pad.naxes = 6;
+            pad.name = "Undertone Virtual Gamepad";
+            pad.userdata = &feedback;
+            pad.Rumble = [](void *user, Uint16 l, Uint16 r) {
+                auto &f = *static_cast<Feedback *>(user);
+                f.silent = !(l || r);
+                if (!f.silent)
+                    f.motors++;
+                return true;
+            };
+            pad.SetLED = [](void *user, Uint8 r, Uint8 g, Uint8 b) {
+                if (r || g || b)
+                    static_cast<Feedback *>(user)->colors++;
+                return true;
+            };
+            SDL_JoystickID id = SDL_AttachVirtualJoystick(&pad);
+            auto stick = SDL_OpenJoystick(id);
+            if (!stick)
+                return 6;
             if (!track.open(L"Beat.wav"))
                 return 4;
-            for (int i = 0; i < 18; i++) {
+            bool input = false;
+            for (int i = 0; i < 85; i++) {
+                if (i == 25 || i == 48)
+                    SDL_SetJoystickVirtualButton(stick, SDL_GAMEPAD_BUTTON_WEST, i == 25);
                 tick();
+                if (i > 25 && i < 48 && pulse.wet > .1f)
+                    input = true;
                 Sleep(15);
             }
             bool ok = engine && track.stream && *std::max_element(history.begin(), history.end()) > .001f;
             toggle();
+            game.close();
+            SDL_CloseJoystick(stick);
+            SDL_DetachVirtualJoystick(id);
             DestroyWindow(window);
-            return ok ? 0 : 5;
+            if (!ok)
+                return 5;
+            if (!input)
+                return 7;
+            if (!feedback.motors || !feedback.silent)
+                return 8;
+            if (!feedback.colors)
+                return 9;
+            return 0;
         }
         tray.cbSize = sizeof(tray);
         tray.hWnd = window;

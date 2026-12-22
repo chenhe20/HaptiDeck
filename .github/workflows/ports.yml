@@ -1,0 +1,13 @@
+name: Portable engine
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version alignment
+        run: if [[ "$GITHUB_REF_TYPE" == tag ]]; then python3 Tests/version.py "$GITHUB_REF_NAME"; else python3 Tests/version.py; fi
+      - name: Analyze stereo pulses, remix and silence
+        run: g++ -std=c++17 -O2 portable/check.cpp Sources/Engine.cpp -lz -o check && ./check

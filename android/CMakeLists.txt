@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(undertone LANGUAGES CXX)
+add_library(undertone SHARED native.cpp ../Sources/Engine.cpp)
+target_compile_features(undertone PRIVATE cxx_std_17)
+target_compile_options(undertone PRIVATE -O2 -Wall)
+target_link_libraries(undertone z)
