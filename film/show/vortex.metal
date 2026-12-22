@@ -104,10 +104,12 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                  texture2d<float> diffuser [[texture(2)]],texture2d<float> ui [[texture(3)]],
                  texture2d<float> type [[texture(4)]],texture2d<float> meter [[texture(5)]],
                  texture2d<float,access::write> output [[texture(6)]],constant float *s [[buffer(0)]],
-                 constant float &f [[buffer(1)]],uint2 gid [[thread_position_in_grid]]) {
+                 constant float &f [[buffer(1)]],constant float4 &layout [[buffer(2)]],
+                 uint2 gid [[thread_position_in_grid]]) {
     float2 p=float2(gid)+.5;
     bool portrait=output.get_width()<output.get_height();
     float2 canvasCenter=portrait ? float2(1080,1920):float2(1920,1080);
+    bool compact=layout.w<240;
     bool edit=s[112]>0,extended=s[122]>0;
     bool dual=edit ? s[113]==0:f<474;
     bool joy=edit ? s[113]==1:f>=474 && f<758;
@@ -174,6 +176,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             if(!portrait)center.x+=38*(1-finale);
         }
         zoom+=.046*finale;
+    }
+    if(compact && portrait){
+        center.y+=(edit ? 96-66*macro:140)*(1-finale);
+        if(edit)zoom-=.12*macro;
     }
     zoom+=closeup*(portrait?.066:.12);
     zoom+=.083*glow(f-4,5.3)-.066*(1-start);
@@ -526,11 +532,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         }
         // A real SwiftUI panel with its native waveform, phase and filter strip.
         float scale=portrait ? 1.19:(dual?.922:1.f);
-        float joyHeight=float(ui.get_height())-3416.f;
-        float2 size=float2(1392,portrait ? 982:(dual?2032:joy?joyHeight:1384));
+        float2 size=float2(1392,portrait ? layout.w+742:(dual?layout.y:joy?layout.x:layout.z));
         if(edit){
             scale=portrait ? 1.265:1.10;
-            size.y=air ? 965:686;
+            size.y=layout.w+(air ? 725:446);
         }
         float2 x=(p-(portrait ? float2(1080,edit?2685:2755):float2(931,1080)))/scale;
         if(air && portrait)x.y-=139.5;
@@ -543,8 +548,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,ink,(.152*glow(max(sd,0.f),124)+.088*glow(max(box,0.f),22))*opacity*reveal);
             if(box<1){
                 float2 pt=x+.5*size;
-                float4 panel=ui.sample(px,pt+float2(0,joy ? 0.f:joyHeight+(dual ? 0.f:2032.f)));
-                float2 v=pt-float2(72,240);
+                float4 panel=ui.sample(px,pt+float2(0,joy ? 0.f:layout.x+(dual ? 0.f:layout.y)));
+                float2 v=pt-float2(72,layout.w);
                 if(all(v>=0.f) && all(v<float2(1248,380))){
                     float4 scope=meter.sample(px,v);
                     if(punch && pressed!=0 && v.y>132 && v.y<330){
@@ -581,6 +586,18 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             float3 bar=mix(float3(.76,.73,1),mix(tint,float3(1),.29),saturate(value*.96+.11+slice));
             c=mix(c,bar,aa(shape)*opacity*mix(.16f,1.f,lit));
             if(s[10]<0)c=mix(c,aqua,smoothstep(0.f,.13f,pull)*aa(rect(float2(abs(spec.x)-edge,spec.y),float2(3.4,124),3)));
+        }
+    }
+    // Keep the identity independent of camera movement and clear the end card.
+    if(compact && live>0){
+        float2 title=(p-float2(canvasCenter.x,portrait ? 229.f:141.f))/(portrait ? .82f:.72f);
+        if(abs(title.y)<300 && abs(title.x)<1010){
+            float falloff=glow(title.x,570)*glow(title.y,157);
+            c=mix(c,float3(.03,.028,.087),.62*falloff*live);
+            if(all(abs(title)<float2(510,90))){
+                float4 text=type.sample(px,title+float2(1080,2250));
+                c=over(c,text,live);
+            }
         }
     }
     if(outro>0){

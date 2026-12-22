@@ -16,8 +16,8 @@ if [[ "${GRIP:-0}" == 1 ]];then
 fi
 if [[ "${FIELD:-0}" == 1 ]];then
   export GRIP=1 PUNCH=1
-  work="$PWD/.build/bloom"
-  name=Field
+  work="$PWD/.build/compact"
+  name=Compact
   frames=(306 350 400 454 470 517 539 542 550 574 945)
 fi
 out="$work/.build/show"

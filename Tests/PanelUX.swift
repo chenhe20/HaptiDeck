@@ -142,8 +142,8 @@ final class Model: ObservableObject {
             return color.blueComponent > 0.82 && color.blueComponent-color.redComponent > 0.10
         }
         let initial=shot("initial")
-        precondition(!iceAt(initial,298,31))
-        precondition(iceAt(initial,302,159) && iceAt(initial,156,121))
+        precondition(!iceAt(initial,298,22))
+        precondition(iceAt(initial,302,143) && iceAt(initial,156,105))
 
         click(310,view.bounds.height-30)
         shot("guide-DualSense")
@@ -175,80 +175,81 @@ final class Model: ObservableObject {
         // The test window is offscreen. Deliver local tracking events at the
         // actual question mark, independent of the user's mouse position.
         func region(_ parent:NSView)->HelpRegion? {
-            if let zone=parent as? HelpRegion,zone.bounds.contains(zone.convert(NSPoint(x:82,y:121),from:view)){return zone}
+            if let zone=parent as? HelpRegion,zone.bounds.contains(zone.convert(NSPoint(x:82,y:105),from:view)){return zone}
             for child in parent.subviews {if let result=region(child){return result}}
             return nil
         }
         let zone=region(view)!
         precondition(zone.trackingAreas.contains{$0.options.contains([.mouseEnteredAndExited,.activeAlways,.inVisibleRect])})
         func tracking(_ type:NSEvent.EventType)->NSEvent {
-            NSEvent.enterExitEvent(with:type,location:NSPoint(x:82,y:view.bounds.height-121),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,eventNumber:1,trackingNumber:0,userData:nil)!
+            NSEvent.enterExitEvent(with:type,location:NSPoint(x:82,y:view.bounds.height-105),modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,eventNumber:1,trackingNumber:0,userData:nil)!
         }
         zone.mouseEntered(with:tracking(.mouseEntered))
         let hover=shot("hover")
         zone.mouseExited(with:tracking(.mouseExited))
         let away=shot("away")
-        precondition(iceAt(hover,78,121) && !iceAt(away,78,121))
-        click(82,121)
+        precondition(iceAt(hover,78,105) && !iceAt(away,78,105))
+        click(82,105)
         let pin=shot("pinned")
-        precondition(iceAt(pin,78,121))
-        click(82,121)
-        precondition(!iceAt(shot("dismiss"),78,121))
-        click(82,121);click(81,155)
-        precondition(!iceAt(shot("bubble"),78,121) && model.options.stage.triggers)
+        precondition(iceAt(pin,78,105))
+        click(82,105)
+        precondition(!iceAt(shot("dismiss"),78,105))
+        click(82,105);click(81,155)
+        precondition(!iceAt(shot("bubble"),78,105) && model.options.stage.triggers)
 
-        click(117,121);precondition(model.options.intensity==0)
+        click(117,105);precondition(model.options.intensity==0)
         shot("minimum")
-        click(279,121)
+        click(279,105)
         precondition(model.options.intensity==1)
         shot("maximum")
-        event(.leftMouseDown,270,121);event(.leftMouseDragged,171,121);wait()
+        event(.leftMouseDown,270,105);event(.leftMouseDragged,171,105);wait()
         precondition((0.2...0.45).contains(model.options.intensity))
-        event(.leftMouseDragged,236,121);wait()
+        event(.leftMouseDragged,236,105);wait()
         precondition((0.7...0.85).contains(model.options.intensity))
-        event(.leftMouseUp,280,121);wait()
+        event(.leftMouseUp,280,105);wait()
         precondition(model.options.intensity==1)
-        click(312,159);precondition(!model.options.stage.triggers)
-        click(142,195);shot("fine-short")
-        click(31,31);wait(0.15);click(312,159);wait(0.15);click(142,195);wait(0.15)
+        click(312,143);precondition(!model.options.stage.triggers)
+        click(142,179);shot("fine-short")
+        click(31,31);wait(0.15);click(312,143);wait(0.15);click(142,179);wait(0.15)
         for y:CGFloat in [75,113,151,189,227,265,303] {click(162,y)}
         let o=model.options
         precondition([o.punch,o.weight,o.crisp,o.density,o.stage.width,o.stage.glide,o.stage.force].allSatisfy{$0>0.2 && $0<0.3})
         shot("fine")
-        click(31,31);click(275,76)
+        click(31,31);click(275,60)
         let play=shot("play")
-        precondition([121,159,197].allSatisfy{iceAt(play,302,$0)})
-        click(76,121);shot("dj-help");click(76,121)
-        choose(290,235,"Drill · 三连镲")
+        precondition([105,143,181].allSatisfy{iceAt(play,302,$0)})
+        click(76,105);shot("dj-help");click(76,105)
+        choose(290,219,"Drill · 三连镲")
         precondition(model.options.play.tone == .roll)
-        click(279,273);click(236,311)
+        click(279,257);click(236,295)
         precondition(model.options.play.sensitivity==1 && model.options.play.volume>0.7)
         shot("tone")
-        click(312,121)
+        click(312,105)
         let off=shot("dj-off")
-        precondition(!model.options.play.dj && !iceAt(off,320,121))
-        click(312,159);click(312,197)
+        precondition(!model.options.play.dj && !iceAt(off,320,105))
+        click(312,143);click(312,181)
         precondition(!model.options.play.interactive)
-        shot("play-off");click(76,121);shot("dj-short");click(76,121)
-        click(172,76);shot("scene")
-        click(312,121);precondition(!model.options.lightsEnabled)
-        choose(296,159,"关闭")
+        shot("play-off");click(76,105);shot("dj-short");click(76,105)
+        click(172,60);shot("scene")
+        click(312,105);precondition(!model.options.lightsEnabled)
+        choose(296,143,"关闭")
         precondition(!model.options.play.aftershock && !model.options.stage.speaker)
-        choose(296,159,"空间声")
+        choose(296,143,"空间声")
         precondition(model.options.stage.speaker)
-        click(162,197);shot("speaker")
-        click(275,76);click(312,121)
-        click(172,76);shot("paused-speaker")
-        choose(291,159,"低音余震")
+        click(162,181);shot("speaker")
+        click(275,60);click(312,105)
+        click(172,60);shot("paused-speaker")
+        choose(291,143,"低音余震")
         precondition(model.options.play.aftershock && !model.options.stage.speaker)
-        click(312,121);click(275,76)
+        click(312,105);click(275,60)
         click(289,view.bounds.height-30);precondition(model.meter.practice)
         shot("practice")
-        click(312,177);precondition(!model.meter.practice)
-        click(312,121);click(312,159);click(312,197)
-        click(308,31);precondition(model.meter.running)
-        shot("waiting")
-        click(263,31);shot("settings-waiting")
+        click(312,161);precondition(!model.meter.practice)
+        click(312,105);click(312,143);click(312,181)
+        click(308,22);precondition(model.meter.running)
+        let running=shot("waiting")
+        precondition(iceAt(running,298,22))
+        click(55,22);shot("settings-waiting")
         click(266,75);precondition(model.delay==300)
         click(153,75);precondition(model.delay.truncatingRemainder(dividingBy:5)==0)
         choose(289,113,"普通震动")
@@ -276,26 +277,26 @@ final class Model: ObservableObject {
             shot(pad.rawValue)
             if pad.switchControls {
                 let djX:CGFloat=pad.isJoy ? 80:312
-                click(djX,222);precondition(!model.options.play.dj)
-                click(djX,222);precondition(model.options.play.dj)
+                click(djX,206);precondition(!model.options.play.dj)
+                click(djX,206);precondition(model.options.play.dj)
                 if pad.isJoy {
                     precondition(model.options.play.motion && model.options.play.drumsEnabled)
-                    click(312,222);precondition(!model.options.play.drumsEnabled && model.options.play.motion && model.options.play.dj)
+                    click(312,206);precondition(!model.options.play.drumsEnabled && model.options.play.motion && model.options.play.dj)
                     shot("Drums-off-"+pad.rawValue)
-                    click(193,222);precondition(!model.options.play.motion && model.options.play.dj)
-                    click(193,222);precondition(model.options.play.motion && !model.options.play.drumsEnabled)
-                    click(312,222);precondition(model.options.play.drumsEnabled)
+                    click(193,206);precondition(!model.options.play.motion && model.options.play.dj)
+                    click(193,206);precondition(model.options.play.motion && !model.options.play.drumsEnabled)
+                    click(312,206);precondition(model.options.play.drumsEnabled)
                     wait(0.18)
                     precondition(model.options.play.leftTone == .kick && model.options.play.rightTone == .accent)
-                    choose(114,260,"三连镲")
-                    choose(287,260,"军鼓")
+                    choose(114,244,"三连镲")
+                    choose(287,244,"军鼓")
                     precondition(model.options.play.leftTone == .roll && model.options.play.rightTone == .snare)
-                    click(312,222);wait(0.15);click(312,222);wait(0.15)
+                    click(312,206);wait(0.15);click(312,206);wait(0.15)
                     precondition(model.options.play.leftTone == .roll && model.options.play.rightTone == .snare)
                     shot("Kit-"+pad.rawValue)
-                    click(276,222)
+                    click(276,206)
                     shot("Joy-Drums-Help")
-                    click(276,222)
+                    click(276,206)
                     model.meter.gesture="接力 · 三连切片"
                     shot("Joy-Drums")
                     model.meter.gesture=""
@@ -315,9 +316,9 @@ final class Model: ObservableObject {
         wait(4.2)
         let settled=shot("Field-idle")
         precondition(idle.pixelsHigh==settled.pixelsHigh)
-        click(312,222);precondition(!model.options.play.drumsEnabled)
+        click(312,206);precondition(!model.options.play.drumsEnabled)
         shot("Field-only")
-        click(312,222);precondition(model.options.play.drumsEnabled)
+        click(312,206);precondition(model.options.play.drumsEnabled)
         model.meter.fieldCue = .wide;model.meter.spread=83;model.meter.gesture="声场 83%"
         let wide=shot("Field-wide")
         model.meter.fieldCue = .close;model.meter.returnSpeed=92;model.meter.gesture=""
@@ -371,7 +372,7 @@ final class Model: ObservableObject {
             let rep=shot("stick-six-"+pad.rawValue)
             let scale=rep.pixelsWide/348
             var pixels=[NSColor]()
-            for y in 68*scale..<92*scale {
+            for y in 52*scale..<76*scale {
                 for x in 30*scale..<198*scale {pixels.append(rep.colorAt(x:x,y:y)!)}
             }
             return pixels
@@ -396,7 +397,7 @@ final class Model: ObservableObject {
         model.meter.history=history;shot("sequence")
         model.meter.input=false;model.meter.scope=Scope();shot("silence")
         precondition(model.options.play.tone == .roll && model.options.output==2)
-        click(308,31);precondition(!model.meter.running)
+        click(308,22);precondition(!model.meter.running)
         // Run the language picker and menu routes in this test process only.
         let previous=UserDefaults.standard.string(forKey:DeckLanguage.key)
         defer { UserDefaults.standard.set(previous,forKey:DeckLanguage.key) }
@@ -413,19 +414,19 @@ final class Model: ObservableObject {
         choose(290,31,Pad.pro.rawValue)
         shot("guide-pro-en")
         navigate(0)
-        click(40,76);shot("haptics-en")
-        click(171,76);shot("scene-en")
-        click(276,76);shot("play-en")
+        click(40,60);shot("haptics-en")
+        click(171,60);shot("scene-en")
+        click(276,60);shot("play-en")
         for pad in [Pad.joy,.joy2] {
             model.choose(pad);wait();shot(pad.rawValue+"-en")
             precondition(ui("右 · 三连镲")=="R · Hat triplets")
-            choose(116,151,"Woodblock");choose(274,151,"Rim + hat")
+            choose(116,135,"Woodblock");choose(274,135,"Rim + hat")
             precondition(model.options.play.leftTone == .wood && model.options.play.rightTone == .accent)
             let dj=model.options.play.dj,drum=model.options.play.motion
-            click(80,113);precondition(model.options.play.dj != dj && model.options.play.motion==drum)
-            click(80,113);click(193,113);precondition(model.options.play.dj==dj && model.options.play.motion != drum)
-            click(193,113);click(312,113);precondition(!model.options.play.drumsEnabled && model.options.play.motion)
-            click(312,113);precondition(model.options.play.drumsEnabled)
+            click(80,97);precondition(model.options.play.dj != dj && model.options.play.motion==drum)
+            click(80,97);click(193,97);precondition(model.options.play.dj==dj && model.options.play.motion != drum)
+            click(193,97);click(312,97);precondition(!model.options.play.drumsEnabled && model.options.play.motion)
+            click(312,97);precondition(model.options.play.drumsEnabled)
         }
         navigate(2)
         // The Bluetooth picker is specific to DualSense.

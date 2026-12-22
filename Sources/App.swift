@@ -619,21 +619,24 @@ struct Panel:View {
     private var header:some View {
         HStack(spacing:10){
             if detail==0 {
-                Image(nsImage:MenuGlyph.headerIcon).accessibilityHidden(true)
-                Text("HaptiDeck").font(.system(size:17,weight:.semibold))
+                Button { detail=2 } label: {
+                    HStack(spacing:6) {
+                        Image(systemName:"gearshape").font(.system(size:14,weight:.medium))
+                        Text(ui("设置")).font(.system(size:13,weight:.medium))
+                    }.frame(height:30).contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(.secondary)
             } else {
                 icon("chevron.left","返回"){detail=0}
                 Text(detail==3 && DeckLanguage.selected.usesEnglish ? "Connect":ui(detail==3 ? "连接手柄":detail==1 ? "触感微调":"设置")).font(.system(size:15,weight:.semibold))
             }
             Spacer()
-            if detail==0 {icon("gearshape","设置"){detail=2}}
             if detail==3 {
                 Picker(ui("手柄"),selection:$guidePad){
                     ForEach(Pad.allCases,id: \.self){Text(ui($0.rawValue)).tag($0)}
                 }.labelsHidden().fixedSize().pickerStyle(.menu)
             } else {
                 Toggle(ui("音乐触感"),isOn:Binding(get:{active},set:{v in v ? model.enable():model.off()}))
-                    .toggleStyle(DeckSwitch(large:true))
+                    .toggleStyle(DeckSwitch(large:detail != 0))
                     .help(ui(active ? "停止所有效果":"跟随系统音乐"))
             }
         }.frame(height:30)
@@ -797,9 +800,8 @@ struct Panel:View {
             }
         }.frame(height:28)
     }
-    var body:some View {
+    private var controls:some View {
         VStack(spacing:14){
-            header
             if detail==0 {
                 if active {meter}
                 if sony {
@@ -838,7 +840,13 @@ struct Panel:View {
             }
             if detail==0 {Divider();footer}
         }
-        .padding(.horizontal,18).padding(.vertical,16).frame(width:348).font(.system(size:13,weight:.regular,design:.rounded)).tint(ice).preferredColorScheme(.dark)
+    }
+    var body:some View {
+        VStack(spacing:0) {
+            header.padding(.top,detail==0 ? 7:16).padding(.bottom,detail==0 ? 7:14)
+            controls
+        }
+        .padding(.horizontal,18).padding(.bottom,16).frame(width:348).font(.system(size:13,weight:.regular,design:.rounded)).tint(ice).preferredColorScheme(.dark)
         .background(graphite)
         .environment(\.locale,Locale(identifier:DeckLanguage.selected.usesEnglish ? "en":"zh-Hans"))
         .onChange(of:language){dismissHelp()}
@@ -1004,10 +1012,9 @@ enum MenuGlyph {
         color.setFill();shape.fill()
         if state == .waiting {NSGraphicsContext.restoreGraphicsState()}
     }
-    static let headerIcon=image(.playing,header:true)
-    static func image(_ state:State,header:Bool=false,light:Bool=false)->NSImage {
-        let image=NSImage(size:NSSize(width:header ? 24:22,height:18),flipped:false){rect in
-            draw(state,in:rect,light:light,menu:!header)
+    static func image(_ state:State,light:Bool=false)->NSImage {
+        let image=NSImage(size:NSSize(width:22,height:18),flipped:false){rect in
+            draw(state,in:rect,light:light,menu:true)
             return true
         }
         image.isTemplate=false

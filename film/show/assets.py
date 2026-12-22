@@ -11,12 +11,16 @@ def store(name,img):
     a=np.array(img.convert('RGBA'))
     a[:,:,:3]=(a[:,:,:3].astype('f')*(a[:,:,3:4]/255)).round().astype('B')
     a.tofile(name+'.rgba')
-def paste(sheet,n,xy):sheet.paste(Image.open(n+'.png').convert('RGBA'),xy)
-joy_h=Image.open('panel474.png').height
-panels=Image.new('RGBA',(1392,joy_h+3416))
-for i,y,h in [(474,0,joy_h),(0,joy_h,2032),(758,joy_h+2032,1384)]:
-    assert Image.open('panel%d.png'%i).size==(1392,h)
-    paste(panels,'panel%d'%i,(0,y))
+# Primary panels are captured at 4x. Keep archived 60pt headers usable.
+shots=[Image.open('panel%d.png'%i).convert('RGBA') for i in (474,0,758)]
+joy_h,sony_h,pro_h=[img.height for img in shots]
+header=pro_h-4*286
+assert header in (4*44,4*60) and sony_h==header+4*448
+panels=Image.new('RGBA',(1392,joy_h+sony_h+pro_h))
+for img,y in zip(shots,(0,joy_h,joy_h+sony_h)):
+    assert img.width==panels.width
+    panels.paste(img,(0,y))
+np.array([joy_h,sony_h,pro_h,header],'<f4').tofile('layout.bin')
 store('panels',panels)
 ink='#F3F3FF';slate='#C5C4EC'
 def font(size,face):
@@ -29,6 +33,14 @@ def center(x,y,txt,size,col,face):
     d.text((round(x-(r+l)/2),round(y-(b+t)/2)),txt,col,font=f)
 center(1080,1124,'HaptiDeck',275,ink,'HelveticaNeue.ttc')
 center(1080,1825,repository,97,'#D2D1FF','HelveticaNeue.ttc')
+# A single horizontal lockup for both formats, outside the app UI.
+wordmark='HaptiDeck'
+word_font=font(128,'HelveticaNeue.ttc')
+l,t,r,b=d.textbbox((0,0),wordmark,font=word_font)
+mark=brand.resize((152,152),Image.Resampling.LANCZOS)
+left=1080-(mark.width+30+r-l)//2
+labels.paste(mark,(left,2250-mark.height//2))
+d.text((left+mark.width+30-l,2250-(b+t)//2),wordmark,ink,font=word_font)
 clear=(0,0,0,0)
 def dot(x,y,r,c=clear):
     d.ellipse((x-r,y-r,x+r,y+r),c)

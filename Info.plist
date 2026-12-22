@@ -8,7 +8,7 @@
 <key>CFBundleIconFile</key><string>HaptiDeck.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.12.0</string>
-<key>CFBundleVersion</key><string>23</string>
+<key>CFBundleVersion</key><string>24</string>
 <key>LSMinimumSystemVersion</key><string>14.4</string>
 <key>LSUIElement</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>连接 Joy-Con 2 和 Switch 2 Pro，接收手柄输入并发送音乐触感。</string>

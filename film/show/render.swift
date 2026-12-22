@@ -98,11 +98,23 @@ func texture(_ w:Int,_ h:Int,_ write:Bool=false)->MTLTexture {
     d.usage=write ? .shaderWrite:.shaderRead
     return dev.makeTexture(descriptor:d)!
 }
+func panelLayout() throws -> Data {
+    if FileManager.default.fileExists(atPath:".build/show/layout.bin") {
+        return try bytes("layout.bin")
+    }
+    // Cached pre-compact renders have a variable Joy-Con panel and two fixed heights.
+    let height=try bytes("panels.rgba").count/(1392*4)
+    guard height>3416 else {throw CocoaError(.fileReadCorruptFile)}
+    return withUnsafeBytes(of:SIMD4<Float>(Float(height-3416),2032,1384,240)){Data($0)}
+}
+let layout=try panelLayout()
+precondition(layout.count==MemoryLayout<SIMD4<Float>>.size)
+let panelHeight=layout.withUnsafeBytes{Int($0.bindMemory(to:Float.self).prefix(3).reduce(0,+))}
 var inputs=[MTLTexture]()
 for (file,w) in [("panels",1392),("labels",2160)] {
     let d=try bytes(file+".rgba")
     let h=d.count/(w*4)
-    precondition(d.count==w*h*4 && (file=="panels" ? h>3416:h==3600))
+    precondition(d.count==w*h*4 && (file=="panels" ? h==panelHeight:h==3600))
     let t=texture(w,h)
     d.withUnsafeBytes {t.replace(region:MTLRegionMake2D(0,0,w,h),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:4*w)}
     inputs.append(t)
@@ -129,6 +141,7 @@ for frame in frames {
         for (i,t) in (inputs+[meter,out]).enumerated(){enc.setTexture(t,index:i+3)}
         anim.withUnsafeBytes {enc.setBytes($0.baseAddress!+j*512,length:512,index:0)}
         var f=Float(frame-lead);enc.setBytes(&f,length:4,index:1)
+        layout.withUnsafeBytes {enc.setBytes($0.baseAddress!,length:layout.count,index:2)}
         enc.dispatchThreads(MTLSize(width:width,height:height,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
         enc.endEncoding();work.commit();work.waitUntilCompleted()
         if let error=work.error {throw error}
