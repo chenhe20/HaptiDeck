@@ -422,6 +422,12 @@ struct Panel:View {
     @State private var page=0
     @State private var detail=0
     @State private var guidePad=Pad.sony
+    @State private var fieldTip=false
+    @State private var fieldTipShown=false
+    private var fieldReady:Bool {
+        model.pad.isJoy && m.leftReady && m.rightReady && m.remixing && !m.testing &&
+            model.options.play.motion && model.options.play.dj && model.options.play.volume>0
+    }
     private func showGuide(){guidePad=model.pad;detail=3}
     @State private var hovered:String?
     @State private var pinned:String?
@@ -514,10 +520,14 @@ struct Panel:View {
                 }
             }
             Spacer(minLength:1)
-            if model.pad.isJoy && !m.gesture.isEmpty {
+            if fieldReady && m.fieldCue == .close {
+                Text(ui(m.returnSpeed>68 ? "快收 · 重拍":m.returnSpeed<32 ? "缓收 · 回声":"低音回归")).foregroundStyle(ice)
+            } else if model.pad.isJoy && !m.gesture.isEmpty {
                 Text(ui(m.gesture)).foregroundStyle(ice)
             } else if !m.history.hint.isEmpty {
                 Text(ui(m.history.hint)).foregroundStyle(ice)
+            } else if fieldTip && fieldReady && keys.isEmpty {
+                Text(ui("双腕外翻展开声场")).foregroundStyle(ice)
             } else if m.scope.cutoff != 0 {
                 Text((m.scope.cutoff>0 ? "HP ":"LP ")+String(Int(abs(m.scope.cutoff)))+" Hz").foregroundStyle(ice)
             } else if m.scope.wet>0.01 {
@@ -527,34 +537,6 @@ struct Panel:View {
             }
         }.font(.system(size:11,weight:.regular,design:.rounded)).monospacedDigit()
          .lineLimit(1).minimumScaleFactor(0.84).frame(height:21)
-    }
-    // The same line teaches the gestures and shows the next action.
-    // Fixed height keeps the switches still during a performance.
-    private var fieldGuide:some View {
-        HStack(spacing:7) {
-            if !model.options.play.motion || !model.options.play.dj || model.options.play.volume<=0 {
-                Image(systemName:"waveform").foregroundStyle(ice)
-                Text(ui(model.options.play.volume<=0 ? "调高演奏音量" : "开启 DJ 和体感，试试开合声场"))
-            } else {
-                switch m.fieldCue {
-                case .ready:
-                    Image(systemName:"arrow.left.and.right").foregroundStyle(ice)
-                    Text(ui("双腕外翻")).foregroundStyle(.white)
-                    Text(ui("展开声场")).foregroundStyle(ice)
-                case .wide:
-                    Image(systemName:"arrow.down.right.and.arrow.up.left").foregroundStyle(ice)
-                    Text(ui("慢收留回声，快收落重拍")).foregroundStyle(ice)
-                    GeometryReader { geo in
-                        Capsule().fill(ice.opacity(0.18))
-                            .overlay {Capsule().fill(ice).frame(width:geo.size.width*CGFloat(m.spread)/100)}
-                    }.frame(height:4)
-                case .close:
-                    Image(systemName:"waveform").foregroundStyle(ice)
-                    Text(ui(m.returnSpeed>68 ? "快收 · 重拍":m.returnSpeed<32 ? "缓收 · 回声":"低音回归")).foregroundStyle(ice)
-                }
-            }
-        }.font(.system(size:11,weight:.medium,design:.rounded))
-         .lineLimit(1).minimumScaleFactor(0.86).frame(maxWidth:.infinity).frame(height:18)
     }
     private var meter:some View {
         let data=m.scope.points, cut=m.scope.cutoff, phase=m.input ? m.scope.phase:nil
@@ -604,7 +586,10 @@ struct Panel:View {
                         let end=phase == nil ? w:w-57
                         let dim=Color.white.opacity(0.12)
                         strip(0,end,dim)
-                        if cut != 0 {
+                        if m.fieldCue == .wide && fieldReady {
+                            let radius=end*CGFloat(m.spread)/200
+                            strip(end/2-radius,end/2+radius,ice,3)
+                        } else if cut != 0 {
                             let x=end*CGFloat(max(0,min(1,log10(abs(cut)/20)/3)))
                             strip(x,cut>0 ? end:0,ice)
                         } else {
@@ -618,9 +603,12 @@ struct Panel:View {
                             strip(x-1.6,x+1.6,phase<0 ? lilac:ice,4)
                         }
                     }.frame(height:50)
-                     .help(ui(cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:ui("右侧相位 %+.2f"),$0)} ?? ""))
-                    if model.pad.isJoy && m.leftReady && m.rightReady && !m.mixOffline {
-                        fieldGuide
+                     .help(ui(m.fieldCue == .wide ? "声场":cut==0 ? "下沿显示左右震动。":"下沿显示滤波范围。")+(phase.map{String(format:ui("右侧相位 %+.2f"),$0)} ?? ""))
+                     .task(id:fieldReady) {
+                        guard fieldReady,!fieldTipShown else{return}
+                        fieldTipShown=true;fieldTip=true
+                        try? await Task.sleep(nanoseconds:4_000_000_000)
+                        fieldTip=false
                     }
                 }
             }
@@ -668,14 +656,19 @@ struct Panel:View {
             }
             if model.pad.switchControls {
                 HStack(spacing:0) {
-                    effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。",compact:model.pad.isJoy)
+                    effect(model.pad.isJoy ? "DJ":"DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。",compact:model.pad.isJoy)
                     if model.pad.isJoy {
-                        Spacer(minLength:16)
-                        effect("体感",$model.options.play.motion,"下挥击鼓，双手齐挥合击。\n开启 DJ 后，双腕外翻展开声场，回正收拢。",compact:true)
+                        Spacer(minLength:4)
+                        effect("体感",$model.options.play.motion,"开启 DJ 后，双腕外翻展开声场。慢收留回声，快收落重拍。",compact:true)
+                        Spacer(minLength:4)
+                        effect("敲击",Binding(get:{model.options.play.motion && model.options.play.drumsEnabled},
+                                           set:{model.options.play.drumsEnabled=$0}),"下挥击鼓，双手齐挥合击。开启 DJ 后，左右交替可切片。",compact:true)
+                            .disabled(!model.options.play.motion)
+                            .opacity(model.options.play.motion ? 1:0.48)
                     }
                 }
             }
-            if model.pad.isJoy && model.options.play.motion {
+            if model.pad.isJoy && model.options.play.motion && model.options.play.drumsEnabled {
                 HStack(spacing:20) {
                     drumChoice("左手",$model.options.play.leftTone)
                     drumChoice("右手",$model.options.play.rightTone)

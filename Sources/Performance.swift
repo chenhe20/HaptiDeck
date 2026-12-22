@@ -14,6 +14,12 @@ struct PlayOptions:Codable,Equatable {
     var sensitivity=0.55, volume=0.32
     // Older profiles predate hand assignments. Retain their original sounds.
     var joyLeft:JoyTone?,joyRight:JoyTone?
+    // Existing profiles have no preference for the drum switch.
+    var joyDrums:Bool?
+    var drumsEnabled:Bool {
+        get {joyDrums ?? true}
+        set {joyDrums=newValue}
+    }
     var leftTone:JoyTone {
         get {joyLeft ?? .kick}
         set {joyLeft=newValue}
@@ -120,7 +126,7 @@ struct PlayHistory {
             if tilt != verb {record(.tilt(verb:verb))}
             tilt=verb
         } else if depth<0.015 {tilt=nil}
-        if options.motion && nintendo && remix {
+        if options.motion && options.drumsEnabled && nintendo && remix {
             for hit in input.joyHits where now-hit.time<=0.09 {
                 record(.wrist(left:hit.side == .left))
             }
@@ -548,6 +554,7 @@ final class PlayEngine {
         }
         label=tone.rawValue;lastLabel=now
     }
+    func silenceDrums(){voices.removeAll(keepingCapacity:true)}
     func drum(_ sound:Voice,_ power:Double) {add(sound,power)}
     func render(_ opt:PlayOptions,_ input:PadInput,_ g:Grip,now:Double,count:Int=320)->[Float] {
         var mix=[Double](repeating:0,count:count)

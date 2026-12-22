@@ -132,10 +132,16 @@ private func checkJoyMotion(_ check:(Bool,String)->Void) {
     // Before user-selectable drums, saved profiles had no joyLeft/joyRight.
     let old=Data(#"{"savedPlay":{"aftershock":false,"dj":false,"keys":true,"motion":true,"tone":"木鱼","sensitivity":0.4,"volume":0.52},"intensity":0.8,"punch":0.9,"weight":0.7,"light":0,"output":1}"#.utf8)
     let migrated=try! JSONDecoder().decode(Options.self,from:old)
+    check(migrated.play.drumsEnabled,"pre-switch Joy-Con profiles default to drums on")
     check(migrated.play.leftTone == .kick && migrated.play.rightTone == .accent && !migrated.play.dj && migrated.play.tone == .wood && migrated.intensity==0.8,"old profiles retain sound and user preferences")
     for pad in [Pad.joy,.joy2] {
         var options=Options.initial(for:pad)
+        check(options.play.drumsEnabled,"new profile defaults to drums on: "+pad.rawValue)
         options.play.leftTone = .wood;options.play.rightTone = .snare
+        options.play.drumsEnabled=false
+        let restored=try! JSONDecoder().decode(Options.self,from:JSONEncoder().encode(options))
+        check(!restored.play.drumsEnabled && restored.play.motion && restored.play.leftTone == .wood,"drum mute persists independently for "+pad.rawValue)
+        options.play.drumsEnabled=true
         let saved=try! JSONEncoder().encode(options)
         let loaded=try! JSONDecoder().decode(Options.self,from:saved)
         check(loaded==options && loaded.play.leftTone == .wood && loaded.play.rightTone == .snare,"independent saved drum assignments on "+pad.rawValue)
@@ -330,6 +336,34 @@ private func checkField(_ check:(Bool,String)->Void) {
         }
         return (d.lastSpeed,felt,d.closes)
     }
+    let mutedKit=JoyDrums()
+    var history=PlayHistory(),strikes=pair(0)
+    strikes.joyHits=[JoyHit(side:.right,power:1,time:0)]
+    _=mutedKit.render(strikes,play:play,now:0,grip:&g,intensity:1)
+    play.drumsEnabled=false
+    var silent=true
+    for i in 1...35 {
+        let t=Double(i)*0.015
+        var p=pair(t)
+        p.joyHits=[JoyHit(side:i%2==0 ? .left:.right,power:1,time:t)]
+        g=Grip([])
+        let result=mutedKit.render(p,play:play,now:t,grip:&g,intensity:1)
+        history.update(p,p,play,remix:true,now:t,nintendo:true)
+        silent = silent && result.notes.allSatisfy{$0==0} && result.cut==0 && g.level==0
+    }
+    check(silent && mutedKit.hitsL==0 && mutedKit.hitsR==1 && mutedKit.label.isEmpty,"mute drops queued hits, haptics and cuts")
+    check(history.strokes.isEmpty,"muted drum swings stay out of history")
+    for i in 0..<48 {
+        let t=1+Double(i)*0.015
+        let p=i<24 ? pair(t,3072,2816):pair(t)
+        g=Grip([])
+        _=mutedKit.render(p,play:play,now:t,grip:&g,intensity:1)
+    }
+    check(mutedKit.field.opens==1 && mutedKit.field.closes==1 && mutedKit.field.lastSpeed>0.9,"drum mute preserves paired roll and snap")
+    play.drumsEnabled=true
+    strikes.joyHits=[JoyHit(side:.left,power:1,time:2)]
+    let resumed=mutedKit.render(strikes,play:play,now:2,grip:&g,intensity:1)
+    check(resumed.cut==0 && mutedKit.hitsL==1 && resumed.notes.contains{abs($0)>0.001},"drums resume without stale cuts")
     let slow=movement(1.2,0.5),medium=movement(0.41,0.5),fast=movement(0.12,0.5)
     check(slow.2==1 && medium.2==1 && fast.2==1,"exactly one return per roll")
     check(slow.0<0.15 && slow.0<medium.0 && medium.0<fast.0 && fast.0>0.9,"return velocity maps continuously to impact")

@@ -275,13 +275,16 @@ final class Model: ObservableObject {
             model.meter.connected=true;model.meter.status=pad.rawValue;model.meter.remixing=true;model.meter.input=true
             shot(pad.rawValue)
             if pad.switchControls {
-                let djX:CGFloat=pad.isJoy ? 110:312
+                let djX:CGFloat=pad.isJoy ? 80:312
                 click(djX,222);precondition(!model.options.play.dj)
                 click(djX,222);precondition(model.options.play.dj)
                 if pad.isJoy {
-                    precondition(model.options.play.motion)
-                    click(312,222);precondition(!model.options.play.motion && model.options.play.dj)
-                    click(312,222);precondition(model.options.play.motion)
+                    precondition(model.options.play.motion && model.options.play.drumsEnabled)
+                    click(312,222);precondition(!model.options.play.drumsEnabled && model.options.play.motion && model.options.play.dj)
+                    shot("Drums-off-"+pad.rawValue)
+                    click(193,222);precondition(!model.options.play.motion && model.options.play.dj)
+                    click(193,222);precondition(model.options.play.motion && !model.options.play.drumsEnabled)
+                    click(312,222);precondition(model.options.play.drumsEnabled)
                     wait(0.18)
                     precondition(model.options.play.leftTone == .kick && model.options.play.rightTone == .accent)
                     choose(114,260,"三连镲")
@@ -290,9 +293,9 @@ final class Model: ObservableObject {
                     click(312,222);wait(0.15);click(312,222);wait(0.15)
                     precondition(model.options.play.leftTone == .roll && model.options.play.rightTone == .snare)
                     shot("Kit-"+pad.rawValue)
-                    click(277,222)
+                    click(276,222)
                     shot("Joy-Drums-Help")
-                    click(277,222)
+                    click(276,222)
                     model.meter.gesture="接力 · 三连切片"
                     shot("Joy-Drums")
                     model.meter.gesture=""
@@ -309,6 +312,12 @@ final class Model: ObservableObject {
         model.options=Options.initial(for:.joy2)
         model.meter.status="Joy-Con 2 L + R"
         let idle=shot("Field-ready")
+        wait(4.2)
+        let settled=shot("Field-idle")
+        precondition(idle.pixelsHigh==settled.pixelsHigh)
+        click(312,222);precondition(!model.options.play.drumsEnabled)
+        shot("Field-only")
+        click(312,222);precondition(model.options.play.drumsEnabled)
         model.meter.fieldCue = .wide;model.meter.spread=83;model.meter.gesture="声场 83%"
         let wide=shot("Field-wide")
         model.meter.fieldCue = .close;model.meter.returnSpeed=92;model.meter.gesture=""
@@ -413,9 +422,10 @@ final class Model: ObservableObject {
             choose(116,151,"Woodblock");choose(274,151,"Rim + hat")
             precondition(model.options.play.leftTone == .wood && model.options.play.rightTone == .accent)
             let dj=model.options.play.dj,drum=model.options.play.motion
-            click(110,113);precondition(model.options.play.dj != dj && model.options.play.motion==drum)
-            click(110,113);click(312,113);precondition(model.options.play.dj==dj && model.options.play.motion != drum)
-            click(312,113)
+            click(80,113);precondition(model.options.play.dj != dj && model.options.play.motion==drum)
+            click(80,113);click(193,113);precondition(model.options.play.dj==dj && model.options.play.motion != drum)
+            click(193,113);click(312,113);precondition(!model.options.play.drumsEnabled && model.options.play.motion)
+            click(312,113);precondition(model.options.play.drumsEnabled)
         }
         navigate(2)
         // The Bluetooth picker is specific to DualSense.

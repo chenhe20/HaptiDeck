@@ -141,12 +141,12 @@ final class Session {
             }
         }
     }
-    private var wantsDrums:Bool {pad.isJoy && options.play.motion && options.play.volume>0}
+    private var wantsJoyMotion:Bool {pad.isJoy && options.play.motion && (options.play.dj || options.play.drumsEnabled) && options.play.volume>0}
     private var wantsMix:Bool {
         let ready:Bool
         if pad == .pro {ready=pro.connected && time-pro.stream.lastReport<1.5}
         else {ready=pad.originalSwitch ? nintendo.hasInput:connected}
-        return ready && (options.play.dj || wantsDrums) && options.play.playing
+        return ready && (options.play.dj || wantsJoyMotion) && options.play.playing
     }
     private var requestedMix=false
     private var recovery=MixRecovery()
@@ -217,7 +217,7 @@ final class Session {
         m.connections=sony.connections;m.writes=sony.successes;m.writeErrors=sony.errors;m.lastWriteError=sony.lastError
         if pad.originalSwitch {
             m.gesture=drums?.display ?? ""
-            if m.gesture.isEmpty && wantsDrums && !testing && capture?.remix != nil {
+            if m.gesture.isEmpty && wantsJoyMotion && !testing && capture?.remix != nil {
                 m.gesture=nintendo.motionIssue(now:time)
             }
             m.status=nintendo.status;m.reports=nintendo.reports;m.keyMask=nintendo.observed
@@ -237,7 +237,7 @@ final class Session {
             m.leftReady=l.connected;m.rightReady=r.connected
             m.status=joy2.status;m.performance="";m.gesture=drums?.display ?? ""
             m.imuL=l.stream.samples;m.imuR=r.stream.samples
-            if m.gesture.isEmpty && wantsDrums && !testing && capture?.remix != nil {
+            if m.gesture.isEmpty && wantsJoyMotion && !testing && capture?.remix != nil {
                 let missing=[l,r].filter{$0.connected && $0.stream.reports>45 && time-$0.stream.lastSample>1.25}
                 if !missing.isEmpty {m.gesture="体感无信号"}
             }
@@ -336,7 +336,7 @@ final class Session {
             if !testing && capture==nil && !linkOnly {stopNow();return}
         }
         var grip=Grip(frames)
-        let sense=wantsDrums && !testing && capture?.remix != nil
+        let sense=wantsJoyMotion && !testing && capture?.remix != nil
         if pad.switchControls {
             let input=pad == .pro ? pro.read(now):pad == .joy2 ? joy2.read(now:now):nintendo.read(now:now)
             if pad.directBLE {joyKeys |= input.observed}

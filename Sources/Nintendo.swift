@@ -461,7 +461,14 @@ final class JoyDrums {
         let music=grip
         if now>=until || !input.events.isEmpty {label=""}
         if !play.dj || input.observed != 0 {chain=0}
-        let hits=field.update(input,play,now,&grip,intensity)
+        // Field and tempo tracking stay live when percussion is muted.
+        let strokes=field.update(input,play,now,&grip,intensity)
+        let enabled=play.motion && play.drumsEnabled
+        if !enabled {
+            kit.silenceDrums()
+            previous=nil;chain=0;leftPulse=nil;rightPulse=nil;label=""
+        }
+        let hits=enabled ? strokes:[]
         for hit in hits where now-hit.time<=0.09 {
             let left=hit.side == .left
             let change=previous.map{$0.side != hit.side} ?? false
