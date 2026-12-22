@@ -337,7 +337,9 @@ struct Panel:View {
                 }
             }
             Spacer(minLength:1)
-            if !m.history.hint.isEmpty {
+            if model.pad == .joy && !m.gesture.isEmpty {
+                Text(m.gesture).foregroundStyle(ice)
+            } else if !m.history.hint.isEmpty {
                 Text(m.history.hint).foregroundStyle(ice)
             } else if m.scope.cutoff != 0 {
                 Text((m.scope.cutoff>0 ? "HP ":"LP ")+String(Int(abs(m.scope.cutoff)))+" Hz").foregroundStyle(ice)
@@ -441,7 +443,12 @@ struct Panel:View {
                 effect("自适应扳机",$model.options.stage.triggers,"L2 随低音加重，R2 跟鼓点弹动。")
             }
             if model.pad.originalSwitch {
-                effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。")
+                HStack(spacing:20) {
+                    effect("DJ 互动",$model.options.play.dj,"用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。\n影响所有系统声音，包括通话和通知。")
+                    if model.pad == .joy {
+                        effect("体感鼓",$model.options.play.motion,"左手甩腕打底鼓，右手打边击，重甩加三连镲。\n双手齐甩合击。开启 DJ 后，快速交替三次切片。")
+                    }
+                }
             }
             Button{detail=1} label:{
                 HStack{Label("触感微调",systemImage:"slider.horizontal.3");Spacer();Image(systemName:"chevron.right").font(.caption)}

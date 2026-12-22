@@ -89,6 +89,7 @@ struct PlayHistory {
 }
 
 struct PadInput {
+    var joyHits=[JoyHit]()
     var events=[KeyStroke]()
     var taps:UInt32=0, held:UInt32=0
     var stickL=0.0, stickR=0.0
@@ -267,13 +268,13 @@ final class PadMonitor {
 
 enum Voice:Int,CaseIterable {
     case echo, kick, clap, scratch, hat, rim, bell, wood
-    case low, minor, fifth, octave, snare, rewind, rise, glide, brake, crash, muted
+    case low, minor, fifth, octave, snare, rewind, rise, glide, brake, crash, muted, subKick
     static let rate=15000.0
     static let bank=allCases.map{$0.render()}
     private func render()->[Double] {
         let tau=2*Double.pi
         let duration=[0.29,0.18,0.19,0.31,0.072,0.10,0.25,0.12,
-                      0.34,0.34,0.34,0.34,0.18,0.38,0.45,0.30,0.34,0.40,0.09][rawValue]
+                      0.34,0.34,0.34,0.34,0.18,0.38,0.45,0.30,0.34,0.40,0.09,0.24][rawValue]
         var seed:UInt32=280734,lp=0.0,lo=0.0
         func tone(_ hz:Double,_ t:Double)->Double {sin(tau*hz*t)}
         var out=[Double]()
@@ -289,6 +290,11 @@ enum Voice:Int,CaseIterable {
                 // A soft falling resonance with upper partials for a small speaker.
                 let a=tau*(143*t+6.4*(1-exp(-18*t)))
                 v=(0.22*sin(a)+0.58*sin(2*a)+0.22*sin(3*a)+0.15*lo)*exp(-13*t)*(1-exp(-150*t))
+            case .subKick:
+                // A fast pitch drop into a 54 Hz body, with a second harmonic
+                // that stays audible through smaller laptop speakers.
+                let a=tau*(54*t+2.8*(1-exp(-78*t)))
+                v=(0.77*sin(a)+0.24*sin(2*a))*exp(-15*t)+air*0.5*exp(-190*t)
             case .kick:
                 let a=tau*(130*t+3.5*(1-exp(-85*t)))
                 v=(0.25*sin(a)+0.55*sin(2*a)+0.26*sin(3*a))*exp(-21*t)+0.46*air*exp(-235*t)
@@ -470,8 +476,9 @@ final class PlayEngine {
         }
         label=tone.rawValue;lastLabel=now
     }
-    func render(_ opt:PlayOptions,_ input:PadInput,_ g:Grip,now:Double)->[Float] {
-        var mix=[Double](repeating:0,count:320)
+    func drum(_ sound:Voice,_ power:Double) {add(sound,power)}
+    func render(_ opt:PlayOptions,_ input:PadInput,_ g:Grip,now:Double,count:Int=320)->[Float] {
+        var mix=[Double](repeating:0,count:count)
         if now-lastLabel>0.4 {label=""}
         let hit=beat.observe(g,now:now)
         if opt.aftershock && hit && g.bass>0.25 && now-lastEcho>0.35 {

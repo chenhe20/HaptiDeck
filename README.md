@@ -35,6 +35,8 @@
 
 ## Mac 菜单栏
 
+主分支新增 [Joy-Con 体感鼓](docs/nintendo.md)。左手打底鼓，右手打边击，双手合击加重音。开启 DJ 后快速交替三次即可切片。
+
 连接 DualSense、Switch Pro 或 Joy-Con 后，波形上方保留最近六次按键，右侧短暂显示对应效果。图标对应实体键形，最新输入高亮。下沿显示左右震动或滤波范围，右侧短条显示立体声相位。Switch 2 Pro 暂无按键序列。
 
 **DualSense · Switch Pro · Joy-Con**

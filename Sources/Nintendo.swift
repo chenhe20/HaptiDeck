@@ -12,19 +12,62 @@ enum SwitchSide:Int,CaseIterable {
 
 struct SwitchPacket {
     private var counter:UInt8=0
-    mutating func make(_ grip:Grip=Grip([]),single:Bool=false,command:UInt8?=nil)->[UInt8] {
+    mutating func make(_ grip:Grip=Grip([]),single:Bool=false,command:UInt8?=nil,imu:Bool=false)->[UInt8] {
         var bytes=[UInt8](repeating:0,count:49)
         utNintendo(&bytes,counter,grip.left,grip.right,grip.pitch,grip.attack,grip.accent,single ? 1:0)
         counter=(counter+1)&15
         if let command {
-            bytes[0]=1;bytes[10]=command;bytes[11]=command==0x48 ? 1:0x30
+            bytes[0]=1;bytes[10]=command;bytes[11]=command==0x40 ? (imu ? 1:0):command==0x48 ? 1:0x30
         }
         return bytes
     }
 }
 
-// Parse only the common input prefix. No SPI access or persistent pairing changes.
+struct JoyHit {
+    let side:SwitchSide
+    let power:Double
+    let time:Double
+}
+
+// Standard 0x30 report, three 5 ms samples. Use angular velocity magnitude
+// so the two controllers can be held at different angles. Require a quiet
+// interval before the first hit and between strokes to reject motor buzz.
+private struct JoyWrist {
+    private var quiet=0, armed=false, lastHit = -10.0
+    private var timer:UInt8?
+    mutating func read(_ v:[UInt8],_ side:SwitchSide,_ now:Double)->JoyHit? {
+        guard side != .pro, v[0]==0x30, v.count>=49, timer != v[1] else{return nil}
+        timer=v[1]
+        func axis(_ i:Int)->Double {
+            Double(Int16(bitPattern:UInt16(v[i]) | UInt16(v[i+1])<<8))
+        }
+        var peak=0.0, strong=0
+        for i in [19,31,43] {
+            let x=axis(i),y=axis(i+2),z=axis(i+4)
+            let rate=sqrt(x*x+y*y+z*z)*0.06103
+            if rate>175 {strong+=1}
+            peak=max(peak,rate)
+        }
+        if peak<74 {
+            quiet+=1
+            if quiet>=2 {armed=true}
+        } else {quiet=0}
+        guard armed,strong>=2 else{return nil}
+        armed=false
+        guard now-lastHit>=0.13 else{return nil}
+        lastHit=now
+        return JoyHit(side:side,power:min(1,0.42+(peak-175)/650),time:now)
+    }
+}
 struct SwitchReader {
+    private var wrist=JoyWrist()
+    private var motion=false
+    private(set) var imuRejected=false
+    private(set) var lastMotion = -10.0
+    mutating func setMotion(_ on:Bool) {
+        motion=on;wrist=JoyWrist();latest.joyHits=[];lastMotion = -10
+        if on {imuRejected=false}
+    }
     private var latest=PadInput()
     private var edges=EdgeBuffer()
     private var last = -10.0
@@ -34,14 +77,22 @@ struct SwitchReader {
     mutating func receive(_ v:[UInt8],side:SwitchSide,now:Double) {
         guard v.count>=13,[0x21,0x30,0x31].contains(v[0]) else{return}
         if v[0]==0x21 {
+            if v.count>=15 && v[14]==0x40 && v[13]&0x80==0 {
+                imuRejected=true;setMotion(false)
+            }
             if v.count>=15 && v[14]==0x48 {
                 acknowledged=v[13]&0x80 != 0;rejected = !acknowledged
             }
             return
         }
-        if now-last>0.28 {edges=EdgeBuffer();latest=PadInput()}
+        if now-last>0.28 {edges=EdgeBuffer();latest=PadInput();wrist=JoyWrist()}
         var next=PadInput()
         next.live=true
+        if motion && v[0]==0x30 && v.count>=49 {
+            if v[13..<49].contains(where:{$0 != 0}) {lastMotion=now}
+            next.joyHits=latest.joyHits
+            if let hit=wrist.read(v,side,now) {next.joyHits=[hit]}
+        }
         func map(_ data:UInt8,_ table:[Int]) {
             for (i,index) in table.enumerated() where index>=0 && (data & (1<<i)) != 0 {
                 next.held |= UInt32(1)<<index
@@ -80,7 +131,7 @@ struct SwitchReader {
     }
     mutating func take(_ now:Double)->PadInput {
         if now-last>0.28 {latest=PadInput();edges=EdgeBuffer()}
-        defer {latest.taps=0}
+        defer {latest.taps=0;latest.joyHits=[]}
         var value=latest;value.events=edges.drain()
         return value
     }
@@ -88,6 +139,7 @@ struct SwitchReader {
         var p=PadInput()
         for a in inputs where a.live {
             p.events.append(contentsOf:a.events)
+            p.joyHits.append(contentsOf:a.joyHits)
             p.live=true;p.held |= a.held;p.taps |= a.taps
             p.left=max(p.left,a.left);p.right=max(p.right,a.right)
             if abs(a.lx)>abs(p.lx){p.lx=a.lx}
@@ -95,6 +147,7 @@ struct SwitchReader {
             if abs(a.rx)>abs(p.rx){p.rx=a.rx}
             if abs(a.ry)>abs(p.ry){p.ry=a.ry}
         }
+        if p.joyHits.count>1 {p.joyHits.sort{$0.time<$1.time}}
         if p.events.count>1 {p.events.sort{$0.time<$1.time}}
         return p
     }
@@ -149,11 +202,15 @@ final class NintendoRadio {
         let link:SwitchEndpoint
         var packets=SwitchPacket()
         var setup=0,failures=0
+        var imuRequested=false,imuSent=false,imuStart=0.0
         var next=0.0
         var ready:Bool {setup>=2 && !link.lost && !link.reader.rejected}
         init(_ link:SwitchEndpoint){self.link=link}
         func close(){
-            if !link.lost {_=link.transmit(packets.make())}
+            if !link.lost {
+                if imuSent {_=link.transmit(packets.make(command:0x40))}
+                _=link.transmit(packets.make())
+            }
             link.close()
         }
     }
@@ -199,6 +256,17 @@ final class NintendoRadio {
             else {faultUntil=now+1}
         }
     }
+    func motionIssue(now:Double)->String {
+        var missing=[String]()
+        for side in [SwitchSide.left,.right] {
+            guard let lane=lanes[side],lane.ready,lane.imuRequested else{continue}
+            if !lane.imuSent || lane.link.reader.imuRejected ||
+                now-max(lane.imuStart,lane.link.reader.lastMotion)>1.25 {
+                missing.append(side == .left ? "左":"右")
+            }
+        }
+        return missing.isEmpty ? "":missing.joined()+"体感无信号"
+    }
     func read(now:Double)->PadInput {
         let p=SwitchReader.merge(lanes.values.filter{$0.ready}.map{$0.link.reader.take(now)})
         observed |= p.observed
@@ -206,7 +274,7 @@ final class NintendoRadio {
     }
     // One sequence per physical device. Boot steps are spaced so Bluetooth
     // can return its ACK. Continue polling while only one Joy-Con is present.
-    func send(_ grip:Grip,now:Double,idle:Bool){
+    func send(_ grip:Grip,now:Double,idle:Bool,motion:Bool=false){
         let single=lanes.values.filter{$0.ready}.count==1 && lanes[.pro]==nil
         for (key,lane) in lanes {
             if lane.link.lost || lane.link.reader.rejected {
@@ -214,6 +282,18 @@ final class NintendoRadio {
                 lane.close();lanes[key]=nil;continue
             }
             guard now>=lane.next else{continue}
+            // IMU support is optional. A failed subcommand must never retire
+            // a working vibration and button link. Toggling retries it.
+            if lane.ready && key != .pro && motion != lane.imuRequested {
+                lane.imuRequested=motion;lane.imuStart=now
+                let bytes=lane.packets.make(grip,single:single,command:0x40,imu:motion)
+                let result=lane.link.transmit(bytes)
+                if result==kIOReturnSuccess {
+                    writes+=1;lane.imuSent=motion
+                } else {errors+=1;lastError=result}
+                lane.link.reader.setMotion(motion && result==kIOReturnSuccess)
+                continue
+            }
             if idle && lane.ready && lane.failures==0 {continue}
             let cmd:UInt8?=lane.setup==0 ? 0x48:lane.setup==1 ? 3:nil
             let bytes=lane.packets.make(cmd==nil ? grip:Grip([]),single:single,command:cmd)
@@ -231,5 +311,62 @@ final class NintendoRadio {
     func close(){
         for lane in lanes.values {lane.close()}
         lanes.removeAll();search=0;faultUntil=0;observed=0
+    }
+}
+
+// Independent Joy-Con drum voices share the existing system remix output.
+// Keep synthetic cuts separate from the physical button history.
+final class JoyDrums {
+    private let kit=PlayEngine()
+    private var previous:JoyHit?
+    private var chain=0
+    private var until=0.0
+    private(set) var label=""
+    var bpm:Int? {kit.bpm}
+
+    func render(_ input:PadInput,play:PlayOptions,now:Double,grip:inout Grip,intensity:Double)->(notes:[Float],cut:UInt32) {
+        var cut:UInt32=0
+        let music=grip
+        if now>=until || !input.events.isEmpty {label=""}
+        if !play.dj || input.observed != 0 {chain=0}
+        for hit in input.joyHits where now-hit.time<=0.09 {
+            let left=hit.side == .left
+            let change=previous.map{$0.side != hit.side} ?? false
+            let delta=hit.time-(previous?.time ?? -1)
+            let together=change && (0...0.07).contains(delta)
+            previous=hit
+            until=now+0.42
+            let level=Float(hit.power*intensity)
+            if left {
+                kit.drum(.subKick,hit.power)
+                label="左 · 底鼓"
+                grip.left=max(grip.left,level)
+            } else {
+                kit.drum(.rim,hit.power*0.9)
+                label="右 · 边击"
+                grip.right=max(grip.right,level)
+                if hit.power>0.79 && !together {
+                    kit.strike(.roll,power:hit.power*0.73,now:now)
+                    label="右 · 三连镲"
+                }
+            }
+            if together {
+                kit.drum(.clap,0.68)
+                grip.left=max(grip.left,level);grip.right=max(grip.right,level)
+                previous=nil;chain=0;label="双手合击"
+            } else if play.dj && input.observed==0 {
+                chain=change && (0.10...0.36).contains(delta) ? chain+1:1
+                if chain>=3 {
+                    cut=chain==3 ? PadKey.r1.mask:PadKey.triangle.mask
+                    label=chain==3 ? "接力 · 四分之一拍":"接力 · 三连切片"
+                    if chain==4 {chain=0}
+                }
+            } else {chain=0}
+            grip.attack=max(grip.attack,level)
+            grip.pitch=left ? 53:103
+        }
+        // 60 vibration samples @ 3 kHz correspond to 300 audio samples @ 15 kHz.
+        let notes=kit.render(PlayOptions(volume:play.volume),PadInput(),music,now:now,count:Pad.joy.count*5)
+        return (notes,cut)
     }
 }

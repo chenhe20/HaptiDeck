@@ -72,4 +72,98 @@ func checkNintendo(_ check:(Bool,String)->Void) {
     d.reader.receive(report,side:.pro,now:3.04);write(3.08,l)
     check(d.closed && !radio.connected,"negative enable acknowledgement rejects output")
     radio.close()
+    checkJoyMotion(check)
+}
+
+private func checkJoyMotion(_ check:(Bool,String)->Void) {
+    let radio=NintendoRadio(queue:DispatchQueue(label:"wrist.fixture"))
+    let l=SwitchFixture(.left),r=SwitchFixture(.right)
+    radio.attach(l);radio.attach(r)
+    let empty=Grip([])
+    for t in [0.0,0.08,0.16] {radio.send(empty,now:t,idle:true,motion:true)}
+    check([l,r].allSatisfy{$0.sent.count==3 && $0.sent.last![10...11].elementsEqual([0x40,1])},"Joy-Con enables both IMUs even on silent startup")
+    func report(_ timer:UInt8,_ speed:Int16,_ samples:Int=3)->[UInt8] {
+        var v=[UInt8](repeating:0,count:49)
+        v[0]=0x30;v[1]=timer
+        for i in 0..<samples {
+            let at=19+i*12+2*i
+            v[at]=UInt8(truncatingIfNeeded:speed)
+            v[at+1]=UInt8(truncatingIfNeeded:speed>>8)
+        }
+        return v
+    }
+    func receive(_ device:SwitchFixture,_ t:Double,_ speed:Int16=0,_ samples:Int=3) {
+        device.reader.receive(report(UInt8(truncatingIfNeeded:Int(t*1000)),speed,samples),side:device.side,now:t)
+    }
+    receive(l,0.19,9500)
+    check(radio.read(now:0.19).joyHits.isEmpty,"motion must settle before arming")
+    for side in [l,r] {receive(side,0.21);receive(side,0.23)}
+    receive(l,0.25,6200,1)
+    check(radio.read(now:0.25).joyHits.isEmpty,"isolated gyro spike ignored")
+    receive(r,0.28,-8800);receive(l,0.26,3900)
+    let first=radio.read(now:0.29)
+    check(first.joyHits.map{$0.side} == [.left,.right] && first.joyHits[1].power>first.joyHits[0].power,"signed 3-axis velocity and chronological merge")
+    receive(l,0.30,5100);receive(l,0.32);receive(l,0.34);receive(l,0.36,6000)
+    check(radio.read(now:0.36).joyHits.isEmpty,"sustained motion and fast rebound produce one hit")
+    receive(l,0.38);receive(l,0.40);receive(l,0.42,4900)
+    check(radio.read(now:0.42).joyHits.count==1 && radio.read(now:0.43).joyHits.isEmpty,"each wrist rearms and drains independently")
+    var nack=report(0,0)
+    nack[0]=0x21;nack[14]=0x40
+    l.reader.receive(nack,side:.left,now:0.44)
+    check(radio.motionIssue(now:0.45)=="左体感无信号","identify refused IMU by side")
+    receive(l,0.52);receive(l,0.54);receive(l,0.56,6000)
+    var button=report(21,0);button[5]=2
+    l.reader.receive(button,side:.left,now:0.58)
+    let after=radio.read(now:0.58)
+    check(radio.connected && !l.reader.rejected && after.taps==PadKey.up.mask && after.joyHits.isEmpty,"IMU refusal preserves buttons and connection")
+    radio.send(empty,now:0.60,idle:true,motion:false)
+    check(r.sent.last![10...11].elementsEqual([0x40,0]),"motion toggle stops sensor")
+    radio.send(empty,now:0.70,idle:true,motion:true)
+    check(radio.motionIssue(now:2.1)=="左右体感无信号","detect missing motion reports after successful writes")
+    radio.close()
+    check(l.closed && r.closed && r.sent.dropLast().last![10...11].elementsEqual([0x40,0]) && r.sent.last![0]==16,"closing sends sensor-off and neutral rumble")
+    let pro=SwitchFixture(.pro)
+    radio.attach(pro)
+    for t in [1.0,1.08,1.16] {radio.send(empty,now:t,idle:true,motion:true)}
+    check(pro.sent.count==2 && pro.sent.allSatisfy{$0[10] != 0x40},"Pro mode never requests motion")
+    radio.close()
+    var opt=Options.initial(for:.joy).play
+    check(opt.motion && !Options.initial(for:.classic).play.motion,"new Joy-Con profile enables drums only on Joy-Con")
+    let kit=JoyDrums()
+    var grip=empty
+    let chord=kit.render(first,play:opt,now:0.29,grip:&grip,intensity:0.7)
+    check(chord.cut==0 && chord.notes.count==300 && grip.left>0 && grip.right>0 && kit.label=="双手合击","both hands accent without fake button")
+    let mix=utRemixCreate(48000)!
+    defer {utRemixDestroy(mix)}
+    var cuts=[UInt32](),pcm=[Float]()
+    let pattern:[Int:SwitchSide]=[5:.left,15:.right,25:.left,35:.right]
+    for tick in 0..<110 {
+        let t=1+Double(tick)*0.02
+        var pad=PadInput(live:true)
+        if let side=pattern[tick] {pad.joyHits=[JoyHit(side:side,power:0.68,time:t)]}
+        grip=empty
+        let sound=kit.render(pad,play:opt,now:t,grip:&grip,intensity:0.8)
+        if sound.cut != 0 {cuts.append(sound.cut)}
+        if tick==5 {check(grip.left>0 && grip.right==0,"left kick pulses left grip")}
+        if tick==15 {check(grip.right>0 && grip.left==0,"right rim pulses right grip")}
+        pad.taps=sound.cut
+        pad.control(mix,opt,kit.bpm)
+        utRemixVoice(mix,sound.notes,Int32(sound.notes.count))
+        let src=[Float](repeating:0,count:1920)
+        var dst=src
+        utRemixProcess(mix,src,&dst,960)
+        pcm+=dst
+    }
+    check(cuts==[PadKey.r1.mask,PadKey.triangle.mask],"third and fourth alternate trigger quarter and triplet cuts")
+    check(pcm.allSatisfy{$0.isFinite && abs($0)<1} && pcm.contains{abs($0)>0.04} && pcm.suffix(9600).allSatisfy{$0==0},"drums survive real mixer and decay to silence")
+    check(utRemixWet(mix)<0.001 && kit.label.isEmpty,"cuts and gesture badge automatically clear")
+    opt.dj=false
+    var total:UInt32=0
+    for i in 0..<4 {
+        let t=4+Double(i)*0.20
+        let p=PadInput(joyHits:[JoyHit(side:i%2==0 ? .left:.right,power:1,time:t)],live:true)
+        grip=empty
+        total |= kit.render(p,play:opt,now:t,grip:&grip,intensity:0).cut
+    }
+    check(total==0 && kit.label=="右 · 三连镲" && grip.level==0,"DJ off keeps heavy right rolls but disables cuts; zero intensity mutes feedback")
 }

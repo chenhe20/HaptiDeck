@@ -46,7 +46,7 @@ struct Options: Codable, Equatable {
     // defaults only to new profiles, retaining the user's saved switches.
     static func initial(for pad:Pad)->Options {
         var value=Options()
-        if pad.originalSwitch {value.play=PlayOptions(dj:true,keys:true,volume:0.65)}
+        if pad.originalSwitch {value.play=PlayOptions(dj:true,keys:true,motion:pad == .joy,volume:0.65)}
         if pad == .sony {
             value.stage.triggers=true
             value.play=PlayOptions(aftershock:true,dj:true,keys:true,motion:true)

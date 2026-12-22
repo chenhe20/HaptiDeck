@@ -213,8 +213,20 @@ final class Model: ObservableObject {
             model.meter.connected=true;model.meter.status=pad.rawValue;model.meter.remixing=true;model.meter.input=true
             shot(pad.rawValue)
             if pad.originalSwitch {
-                click(312,222);precondition(!model.options.play.dj)
-                click(312,222);precondition(model.options.play.dj)
+                let djX:CGFloat=pad == .joy ? 142:312
+                click(djX,222);precondition(!model.options.play.dj)
+                click(djX,222);precondition(model.options.play.dj)
+                if pad == .joy {
+                    precondition(model.options.play.motion)
+                    click(312,222);precondition(!model.options.play.motion && model.options.play.dj)
+                    click(312,222);precondition(model.options.play.motion)
+                    click(235,222)
+                    shot("Joy-Drums-Help")
+                    click(235,222)
+                    model.meter.gesture="接力 · 三连切片"
+                    shot("Joy-Drums")
+                    model.meter.gesture=""
+                }
             }
         }
         model.meter.scope.points=(0..<176).map{ i in

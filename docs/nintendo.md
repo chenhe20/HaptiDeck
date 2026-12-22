@@ -5,9 +5,22 @@
 ### 蓝牙
 
 - Switch Pro 长按顶部 SYNC，Joy-Con 长按导轨上的 SYNC，看到指示灯滚动后在系统蓝牙中分别配对。两只 Joy-Con 需要各配对一次。
-- Mac 在 HaptiDeck 下方选择「Switch Pro」或「Joy-Con」，打开总开关。设置中的「握把」会依次输出左侧、右侧、两侧短脉冲。连接一只 Joy-Con 时三下都发给同一只。双只接入后状态为「Joy-Con L + R」。DJ 互动默认开启，可关闭以保留原曲。
+- Mac 在 HaptiDeck 下方选择「Switch Pro」或「Joy-Con」，打开总开关。设置中的「握把」会依次输出左侧、右侧、两侧短脉冲。连接一只 Joy-Con 时三下都发给同一只。双只接入后状态为「Joy-Con L + R」。只想保留震动时，关闭「DJ 互动」和「体感鼓」。
 - Windows 解压完整文件夹，先连接想用的手柄，启动 HaptiDeck。识别到第一只 Joy-Con 时会继续查找另一只。断开一只后自动把两侧信号合到剩下的一只。DJ 互动请打开随包 Beat.wav。
 - Android 先在蓝牙设置连接，再打开系统声音或演奏。显示「系统未开放震动」表示系统能识别手柄，但没有提供振动器。只有开放了振动器的手柄才参与输出。系统只开放一只时，单只接收合并信号。手机回退需要手动开启。Switch Pro 可尝试 USB OTG，连接后开启并授权，HID 接口被系统占用时保留原驱动。
+
+### Joy-Con 体感鼓 · macOS 主分支
+
+打开「体感鼓」，分别握住左右 Joy-Con。先保持静止，再短促甩腕，每次收回手腕后再打下一拍。新配置默认开启。体感鼓通过系统混音输出，波形右上角显示动作提示。
+
+| 动作 | 声音与触感 |
+| --- | --- |
+| 左手 | 底鼓，左手短震 |
+| 右手 | 边击，重甩叠加三连镲，右手短震 |
+| 双手同时 | 在 70 毫秒内合击，叠加拍手，双手回弹 |
+| 左右交替 | 开启「DJ 互动」后，每次相隔 100–360 毫秒。第三击切入四分之一拍循环，第四击转三连切片，停手自动恢复 |
+
+单只手柄可以演奏对应一侧。若提示「体感无信号」，先重新开关「体感鼓」，再检查该侧蓝牙连接。体感失败时仍可使用原有按键和震动。体感鼓经模拟输入和混音测试，实体 Joy-Con 待验证。
 
 ### 交互
 
@@ -24,6 +37,8 @@
 表中按键按原始 Nintendo 布局标注。Windows 和 Android 的键值由系统驱动映射。单只可用按键依左右型号而定。Mac 读取 0x30 完整输入报告后启动系统混音。Nintendo 机型没有 DualSense 的触摸板、外放和自适应扳机。
 
 ### 技术与复测
+
+- 初代 Joy-Con 在 macOS 上用 [0x40 子命令](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_subcommands_notes.md#subcommand-0x40-enable-imu-6-axis-sensor)切换体感。每侧独立读取 [0x30 报告中的三组陀螺仪样本](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/imu_sensor_notes.md)，过滤单点尖峰，回稳后重新触发。
 
 - 按 Nintendo 供应商 057e 与产品 2006、2007、2009 筛选。HD 震动使用两个独立的四字节频带描述，高频反映鼓头与清脆度，低频跟随音高，强度取左右触感波形。单只给两个位置写入较强一侧，双只恢复原始左右信号。静音和退出发送中性值。参考 [HID 报告布局](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_notes.md)和[频率与幅度表](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/rumble_data_table.md)。
 - Mac 使用 49 字节蓝牙报告。每个物理通道有独立序号，先启用震动，再请求完整输入。拒绝响应、写入失败和物理移除分别处理。Windows 使用 [SDL3 Switch HIDAPI](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/joystick/hidapi/SDL_hidapi_switch.c) 转发 10 字节震动指令，不支持时回退 SDL 兼容震动。Android 蓝牙通过 [InputDevice](https://developer.android.com/reference/android/view/InputDevice#getVibratorManager()) 路由幅度，USB 直连 Pro 尝试 64 字节报告。

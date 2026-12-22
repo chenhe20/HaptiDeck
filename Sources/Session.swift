@@ -20,7 +20,7 @@ struct Meter {
     var scope=Scope()
     var history=PlayHistory()
     var status = "等待连接"
-    var practice=false, performance=""
+    var practice=false, performance="",gesture=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
     var remixing=false,reports=0,connections=0,writes=0,writeErrors=0
     var walls=0,thumps=0,swipes=0,room=0,echo=0
@@ -75,6 +75,7 @@ final class Session {
     private lazy var pro=SwitchRadio(queue:queue)
     private var scope=Scope()
     private var switchHistory=PlayHistory()
+    private var drums:JoyDrums?
     private var capture:Capture?
     private var timer:DispatchSourceTimer?
     private var pad=Pad.sony, options=Options()
@@ -126,7 +127,11 @@ final class Session {
             }
         }
     }
-    private var wantsMix:Bool {(pad == .sony && connected || pad.originalSwitch && nintendo.hasInput) && options.play.dj && options.play.playing}
+    private var wantsDrums:Bool {pad == .joy && options.play.motion && options.play.volume>0}
+    private var wantsMix:Bool {
+        let ready=pad == .sony ? connected:pad.originalSwitch && nintendo.hasInput
+        return ready && (options.play.dj || wantsDrums) && options.play.playing
+    }
     private var requestedMix=false
     private var recovery=MixRecovery()
     private func openDry(){
@@ -169,7 +174,7 @@ final class Session {
     func terminate(){queue.sync {stopNow()}}
     private func stopNow(){
         timer?.cancel();timer=nil;testing=false;practice=false;tones=nil
-        switchHistory=PlayHistory()
+        switchHistory=PlayHistory();drums=nil
         capture?.close();capture=nil;sony.close();pro.close();nintendo.close();lastSignal=0;peakL=0;peakR=0;silent=0;lastConnect=0
         report()
     }
@@ -183,6 +188,10 @@ final class Session {
         m.keyMask=sony.observed;m.reports=sony.inputCount
         m.connections=sony.connections;m.writes=sony.successes;m.writeErrors=sony.errors;m.lastWriteError=sony.lastError
         if pad.originalSwitch {
+            m.gesture=drums?.label ?? ""
+            if m.gesture.isEmpty && wantsDrums && !testing && capture?.remix != nil {
+                m.gesture=nintendo.motionIssue(now:time)
+            }
             m.status=nintendo.status;m.reports=nintendo.reports;m.keyMask=nintendo.observed
             m.performance="";m.connections=nintendo.connections;m.writes=nintendo.writes
             m.writeErrors=nintendo.errors;m.lastWriteError=nintendo.lastError
@@ -264,16 +273,29 @@ final class Session {
             }
             if !testing && capture==nil {stopNow();return}
         }
+        var grip=Grip(frames)
+        let sense=wantsDrums && !testing && capture?.remix != nil
         if pad.originalSwitch {
             let input=nintendo.read(now:now)
             if !connected {switchHistory=PlayHistory()}
-            else if !testing {switchHistory.update(input,input,options.play,remix:capture?.remix != nil,now:now,nintendo:true)}
-            if !testing && options.play.dj {
-                if let mix=capture?.remix {input.control(mix,options.play,nil)}
-                _=Cue.apply(&frames,input,level:Float(options.intensity))
+            else if !testing {switchHistory.update(input,input,options.play,remix:options.play.dj && capture?.remix != nil,now:now,nintendo:true)}
+            if !testing && options.play.dj && Cue.apply(&frames,input,level:Float(options.intensity)) {
+                grip=Grip(frames)
+            }
+            if !sense || !input.live {drums=nil}
+            if !testing,let mix=capture?.remix {
+                var control=options.play.dj ? input:PadInput()
+                if sense && input.live {
+                    if drums==nil {drums=JoyDrums()}
+                    if let drums {
+                        let result=drums.render(input,play:options.play,now:now,grip:&grip,intensity:options.intensity)
+                        control.taps |= result.cut
+                        utRemixVoice(mix,result.notes,Int32(result.notes.count))
+                    }
+                }
+                control.control(mix,options.play,drums?.bpm)
             }
         }
-        let grip=Grip(frames)
         pan=grip.pan;glide=grip.glide
         if grip.input>0.00002 {lastSignal=now}
         peakL=max(peakL,grip.left);peakR=max(peakR,grip.right)
@@ -295,7 +317,7 @@ final class Session {
                 sony.write(frames,grip,playback,now:now,testColor:testColor,remix:testing ? nil:capture?.remix)
             } else if pad == .pro && silent<6 {pro.write(grip)}
         }
-        if pad.originalSwitch {nintendo.send(grip,now:now,idle:silent>=6)}
+        if pad.originalSwitch {nintendo.send(grip,now:now,idle:silent>=6,motion:sense)}
         if now-lastMeter>=0.034 {report()}
     }
 }
