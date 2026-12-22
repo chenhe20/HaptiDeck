@@ -111,7 +111,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     bool edit=s[112]>0,extended=s[122]>0;
     bool dual=edit ? s[113]==0:f<474;
     bool joy=edit ? s[113]==1:f>=474 && f<758;
-    float macro=edit ? smoothstep(38.f,53.f,f)*(1-smoothstep(108.f,121.f,f)):0.;
+    bool groove=extended && s[126]>.5;
+    float macro=groove ? smoothstep(57.f,74.f,f)*(1.-smoothstep(116.f,135.f,f)):edit ? smoothstep(38.f,53.f,f)*(1-smoothstep(108.f,121.f,f)):0.;
     float finale=extended ? smoothstep(982.f,995.f,f):edit ? smoothstep(648.f,663.f,f):0.;
     float start=smoothstep(-1.f,2.f,f);
     float dismiss=edit ? 29.f:(portrait ? 73.f:61.f);
@@ -126,9 +127,9 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float lift=smoothstep(35.f,62.f,f);
     bool alternate=extended && s[125]>.5;
     float2 bend=alternate ? float2(s[123],-s[124]):float2(0);
-    bool loopSection=alternate ? (f>=478 && f<545):extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
+    bool loopSection=groove ? (f>=630 && f<671):alternate ? (f>=478 && f<545):extended ? ((f>=474 && f<545) || (f>=758 && f<858)):edit ? (f>=474 && f<559):f>=758 && beat<36.2;
     float phase=s[8],scratch=s[4],speed=s[5],hold=s[6],pull=s[7];
-    float tick=fract(beat),sub=fract(4*(beat-(edit ? 21.3222:0.)));
+    float tick=fract(beat),sub=fract(4*(beat-(groove ? 27.5:edit ? 21.3222:0.)));
     float shock=max(s[12],s[13]),push=hold*exp(-sub*3.3);
     float outro=extended ? smoothstep(1030.f,1052.f,f):edit ? smoothstep(794.f,815.f,f):smoothstep(1020.f,1050.f,f);
     float live=1-smoothstep(0.f,.73f,outro);
@@ -152,8 +153,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         if(portrait && !dual && !joy){
             float detail=smoothstep(481.f,503.f,f)*(1.-smoothstep(534.f,545.f,f));
             if(extended && f>=758)detail=.85*smoothstep(758.f,774.f,f)*(1.-smoothstep(840.f,862.f,f));
-            zoom+=(alternate ? .122:.24)*detail;
-            center+=(alternate && f>=758 ? float2(61,74):float2(alternate ? -70:-234,121))*detail;
+            if(groove)detail=smoothstep(624.f,646.f,f)*(1.-smoothstep(663.f,686.f,f))+
+                .82*smoothstep(706.f,726.f,f)*(1.-smoothstep(751.f,780.f,f));
+            zoom+=(groove ? .075:alternate ? .122:.24)*detail;
+            center+=(alternate && f>=(groove ? 700:758) ? float2(61,74):float2(groove ? 5:alternate ? -70:-234,121))*detail;
         }
         zoom+=.046*finale;
     }
@@ -285,7 +288,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         float drive=left?s[108]:s[109];
         float travel=left?s[110]:s[111];
         float3 accent=left ? float3(.16,.84,1):float3(.96,.37,1);
-        if(edit && joy && (!extended || f<545 || f>=995)){
+        if(edit && joy && (!extended || f<(groove ? 520:545) || f>=995)){
             // A drum head under each moving shell lights only on contact.
             float a=left?s[118]:s[119];
             float force=max(0.,1.-a/19.);
@@ -409,7 +412,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,float3(1),strength*max(arc(r,46,4),aa(r-18)));
             c=mix(c,purple,.7*strength*arc(r,68+43*abs(speed),3));
         }
-        if(alternate && f>=758 && f<858){
+        if(alternate && f>=(groove ? 700:758) && f<858){
             // Cap centre comes from the evaluated Blender gimbal. The stroke
             // and chevron follow the same analog axes as the audio engine.
             float2 offset=local-float2(s[76],s[77]);
@@ -456,7 +459,8 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
         }
         // A real SwiftUI panel with its native waveform, phase and filter strip.
         float scale=portrait ? 1.19:(dual?.922:1.f);
-        float2 size=float2(1392,portrait ? 982:(dual?2032:1384));
+        float joyHeight=float(ui.get_height())-3416.f;
+        float2 size=float2(1392,portrait ? 982:(dual?2032:joy?joyHeight:1384));
         if(edit){
             scale=portrait ? 1.265:1.10;
             size.y=686;
@@ -470,7 +474,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c=mix(c,ink,(.152*glow(max(sd,0.f),124)+.088*glow(max(box,0.f),22))*opacity*reveal);
             if(box<1){
                 float2 pt=x+.5*size;
-                float4 panel=ui.sample(px,pt+float2(0,joy?0:dual?1384:3416));
+                float4 panel=ui.sample(px,pt+float2(0,joy ? 0.f:joyHeight+(dual ? 0.f:2032.f)));
                 float2 v=pt-float2(72,240);
                 if(all(v>=0.f) && all(v<float2(1248,380))){
                     float4 scope=meter.sample(px,v);

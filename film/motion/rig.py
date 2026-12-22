@@ -12,7 +12,8 @@ if encore:
     if os.getenv('CHORUS')=='1':
         start,stop={'DualSense':(0,1120),'Joy-Con':(284,1042),'Switch-Pro':(474,995)}[K]
     cues=np.fromfile('.build/show/score.bin','<f4').reshape(-1,16)
-    alternate=np.any(cues[758:858,8:10])
+    bend_start=700 if os.getenv("GROOVE")=="1" else 758
+    alternate=np.any(cues[bend_start:858,8:10])
 P=Path('.build/kine').resolve()
 s=B.context.scene
 s.render.fps=60;s.render.fps_base=1;s.frame_start=start;s.frame_end=stop-1
@@ -256,7 +257,7 @@ for f in range(start,stop):
             (1.62,.06,1.695),(-.83,-1.08,0),(0,-.8,1.09)]],[]))
     else:
         points=[project(root,(side*2.19,-1.28,.22)) for side in (-1,1)]
-        focus=project(bend,(0,0,.347)) if encore and alternate and 758<=f<858 else project(shoulder,(0,.189,.118))
+        focus=project(bend,(0,0,.347)) if encore and alternate and bend_start<=f<858 else project(shoulder,(0,.189,.118))
         points+=[focus,project(stick,(0,0,.347))]
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))

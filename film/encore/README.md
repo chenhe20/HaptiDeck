@@ -34,3 +34,12 @@ python3 film/encore/verify.py
 在 Chorus 生成后执行 `bash film/encore/variation.sh`。原版保留在 `.build/chorus/`，新片写入 `.build/variation/HaptiDeck-Variation-9x16.mp4` 和 `.build/variation/HaptiDeck-Variation-4K.mp4`。
 
 R 键只循环一次。Joy-Con 方向键上、右依次升八度和五度。Switch Pro 再出场时左摇杆上推、回拉，随后右摇杆下压做低通。两段新演奏由应用混音器处理，Blender 和光场使用同一组摇杆坐标。第 14.6 秒起沿用 Chorus 音频母带。
+
+## Groove · 20 秒
+
+在 Chorus 生成后执行 `bash film/encore/groove.sh`，横竖成片位于 `.build/groove/`。设置 `PREVIEW=1` 可只输出六个检查帧。
+
+- 0–5.03 秒，播放器起拍后展示双握把震动。短搓碟保留 61% 原曲直通信号，扳机升调在下一乐句前收尾。
+- 5.03–9.77 秒，Joy-Con 底鼓与边击交替，随后双手合击，句尾回声。
+- 9.77–16.88 秒，Switch Pro 的 R 循环持续 12 帧，左杆滑音在副歌落拍前收尾，留出一小节原声，再接右杆低通。
+- 16.88–20 秒，回到 DualSense 握把冲击，片尾完整停留约 2.17 秒。

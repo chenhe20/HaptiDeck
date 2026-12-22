@@ -12,8 +12,9 @@ def store(name,img):
     a[:,:,:3]=(a[:,:,:3].astype('f')*(a[:,:,3:4]/255)).round().astype('B')
     a.tofile(name+'.rgba')
 def paste(sheet,n,xy):sheet.paste(Image.open(n+'.png').convert('RGBA'),xy)
-panels=Image.new('RGBA',(1392,4800))
-for i,y,h in [(474,0,1384),(0,1384,2032),(758,3416,1384)]:
+joy_h=Image.open('panel474.png').height
+panels=Image.new('RGBA',(1392,joy_h+3416))
+for i,y,h in [(474,0,joy_h),(0,joy_h,2032),(758,joy_h+2032,1384)]:
     assert Image.open('panel%d.png'%i).size==(1392,h)
     paste(panels,'panel%d'%i,(0,y))
 store('panels',panels)
@@ -90,7 +91,10 @@ if encore:
     stops=(1120,1042,995) if extended else (840,711,758)
     wave[:,122]=extended
     if extended:
-        wave[758:858,123:125]=cues[758:858,8:10]
+        groove=os.environ.get('GROOVE')=='1'
+        wave[:,126]=groove
+        bend_start=700 if groove else 758
+        wave[bend_start:858,123:125]=cues[bend_start:858,8:10]
         wave[:,125]=np.any(wave[:,123:125])
     for kind,(name,a,b) in enumerate([('DualSense',0,stops[0]),('Joy-Con',284,stops[1]),('Switch-Pro',474,stops[2])]):
         active=np.flatnonzero(cues[a:b,0]==kind)

@@ -26,10 +26,11 @@ private var demoPage=0
         var pressLog=PlayHistory(),edges=EdgeBuffer(),lamps=LightShow()
         var actions=[Float]()
         let short=ProcessInfo.processInfo.environment["ENCORE"]=="1"
+        let groove=ProcessInfo.processInfo.environment["GROOVE"]=="1"
         let score=short ? try Data(contentsOf:file("score.bin")).withUnsafeBytes{Array($0.bindMemory(to:Float.self))} : []
         let kit=JoyDrums()
         var drumPlay=Options.initial(for:.joy).play
-        drumPlay.volume=0.94
+        drumPlay.volume=groove ? 0.56:0.94
         var drumInput=PadInput(),voiceClock=0
         var lastPad:Pad?
         for f in 0..<1200 {
@@ -87,11 +88,19 @@ private var demoPage=0
                             voiceClock+=960
                         }
                         utDeck(mix,touch,room,0)
-                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,raw.lx,raw.ly,0,-filter,0,pitch,short && pad == .joy ? 0.27:amount,152)
+                        let level:Float=groove ? (pad == .joy ? 0.13:f<284 ? 0.115:f<700 ? 0.19:f<858 ? 0.10:amount):(short && pad == .joy ? 0.27:amount)
+                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,raw.lx,raw.ly,0,-filter,0,pitch,level,152)
                         previous=key
                         let i=f*1600+chunk*400
                         let p=op.baseAddress!+i
                         utRemixProcess(mix,ip.baseAddress!+i,p,200)
+                        // Parallel scratch bus: keep the consonants and the kick on time.
+                        if groove && f<150 {
+                            for n in 0..<400 {
+                                let original=ip[i+n]
+                                p[n]=original+0.39*(p[n]-original)
+                            }
+                        }
                         utTrace(bus,p,p+1,2,200);utAnalyze(bus,p,p+1,2,200)
                     }
                 }

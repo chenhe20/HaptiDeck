@@ -99,9 +99,11 @@ func texture(_ w:Int,_ h:Int,_ write:Bool=false)->MTLTexture {
     return dev.makeTexture(descriptor:d)!
 }
 var inputs=[MTLTexture]()
-for (file,w,h) in [("panels",1392,4800),("labels",2160,3600)] {
+for (file,w) in [("panels",1392),("labels",2160)] {
+    let d=try bytes(file+".rgba")
+    let h=d.count/(w*4)
+    precondition(d.count==w*h*4 && (file=="panels" ? h>3416:h==3600))
     let t=texture(w,h)
-    let d=try bytes(file+".rgba");precondition(d.count==w*h*4)
     d.withUnsafeBytes {t.replace(region:MTLRegionMake2D(0,0,w,h),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:4*w)}
     inputs.append(t)
 }
