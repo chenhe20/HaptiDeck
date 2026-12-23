@@ -1,5 +1,6 @@
 #pragma once
 #include "../Sources/Engine.h"
+#include "MusicStage.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,6 +14,10 @@ struct Controls {
   float rollL = -10, rollR = -10;
   bool unstable = false, turning = false, flippedL = false, flippedR = false;
   bool rollHitL = false, rollHitR = false;
+  MusicStage *stage = nullptr;
+  bool sessionKit = false;
+  const float *spectrum = nullptr;
+  float tilt = 0;
   uint32_t events() const {
     return taps | (hitL > 0 ? 1u << 19 : 0) | (hitR > 0 ? 1u << 20 : 0) |
            (std::abs(drag) > .1f ? 1u << 21 : 0);
@@ -112,6 +117,7 @@ struct Pulse {
   float wave = 0, phase = 0, wet = 0;
   float left = 0, right = 0, pitch = 0, attack = 0, accent = 0;
   float weight = 0, impact = 0, glide = 0;
+  int resting = -1;
   std::array<uint8_t, 10> nintendo(bool single = false) const {
     std::array<uint8_t, 10> data{};
     utNintendo(data.data(), 0, left, right, pitch, attack, accent, single);
@@ -146,7 +152,7 @@ struct Pulse {
       if (strike)
         out[at + 9] = 20 + depth * 2;
     };
-    zone(10, hit ? hit : std::min(force, 3), hit > 0);
+    zone(10, hit ? hit : resting >= 0 ? resting : std::min(force, 3), hit > 0);
     zone(21, force, false);
     return out;
   }
@@ -305,8 +311,8 @@ public:
     if (dst) {
       const auto dj = v[P::DJ] ? c : Controls{};
       utRemixControl(mixer, dj.taps, dj.held, dj.lx, dj.ly, dj.rx, dj.ry, dj.lt,
-                     dj.rt, profile.amount(P::Volume), 144);
-      utDeck(mixer, dj.drag, 0, 0);
+                     dj.rt, profile.amount(P::Volume), c.stage ? c.stage->beat.bpm : 144);
+      utDeck(mixer, dj.drag, std::max(0.f,dj.tilt), std::max(0.f,-dj.tilt));
       utJoyField(mixer, field.spread, field.landing, paired);
       if (parallelFX) {
         utRemixReturn(mixer, src, dst, n);
@@ -383,11 +389,13 @@ public:
     if (keyPulse && v[P::DJ]) {
       // A short attack on the pressed side, independent of music peaks.
       constexpr uint32_t leftKeys = 0xf0u | (1u<<8) | (1u<<10) | (1u<<12) | (1u<<14) | (1u<<17);
-      if (c.taps & leftKeys) pressLeft = int(rate * .040);
-      if (c.taps & ~leftKeys) pressRight = int(rate * .040);
+      uint32_t cues=c.sessionKit ? c.taps & ~0xf8u : c.taps;
+      if (cues & leftKeys) pressLeft = int(rate * .040);
+      if (cues & ~leftKeys) pressRight = int(rate * .040);
       auto press = [&](int &remaining, float &amplitude, int &motor) {
         if (remaining <= 0) return;
-        const float strength = level * (remaining > rate * .02 ? .95f : .48f);
+        const float strength = (c.stage ? level*(1.9f-.9f*level) : level)
+                               * (remaining > rate * .02 ? .95f : .48f);
         amplitude = std::max(amplitude, strength);
         motor = std::max(motor, int(220 * strength));
         p.impact = std::max(p.impact, strength);
@@ -450,6 +458,55 @@ public:
         p.low = int(p.low*.12f);
         p.high = int(p.high*.12f);
       }
+    }
+    if (c.stage) {
+      // Session meters have no stereo PCM. Derive a low/high tactile split
+      // and keep it in the same delay queue as the rest of the performance.
+      if (const float *s=c.spectrum) {
+        input=s[0]; attack=s[1]; bass=s[2]; air=s[3];
+        p.wave=std::max(p.wave,input);
+        // A phone's meter is smoothed. Restore the attack without raising
+        // the noise floor or extending the decay between successive kicks.
+        float drive=level*(2.38f-.98f*level);
+        float snap=std::pow(std::clamp(attack,0.f,1.f),.78f);
+        float impact=snap*drive*profile.amount(P::Punch);
+        float body=bass*drive*profile.amount(P::Weight);
+        float edge=air*snap*drive*profile.amount(P::Crisp);
+        float width=profile.amount(P::Width);
+        float shift=s[4]*profile.amount(P::Glide);
+        float l=.65f*impact+.58f*body;
+        float r=.51f*impact+.72f*edge;
+        float center=(l+r)*.5f;
+        p.left=std::max(p.left,std::clamp(center+width*(l-center)-shift*.25f*impact,0.f,1.f));
+        p.right=std::max(p.right,std::clamp(center+width*(r-center)+shift*.25f*impact,0.f,1.f));
+        p.low=std::max(p.low,int(255*p.left));
+        p.high=std::max(p.high,int(240*p.right));
+        p.impact=std::max(p.impact,impact);
+        p.weight=std::max(p.weight,body);
+        p.attack=std::max(p.attack,impact);
+        p.accent=std::max(p.accent,edge);
+        p.glide=shift;
+        if (input>.001f) p.pitch=60+24*shift;
+      }
+      auto &stage=*c.stage;
+      if (c.sessionKit && v[P::DJ]) {
+        auto drums=stage.feedback(elapsed,c.taps,c.held);
+        float gain=level*(2-level);
+        float l=drums[0]*gain, r=drums[1]*gain;
+        p.left=std::max(p.left,l);
+        p.right=std::max(p.right,r);
+        p.low=std::max(p.low,int(255*l));
+        p.high=std::max(p.high,int(255*r));
+        p.impact=std::max({p.impact,l,r});
+        p.weight=std::max(p.weight,l);
+        p.accent=std::max(p.accent,r);
+      }
+      stage.beat.observe(elapsed,bass,attack);
+      auto rgb=stage.lights(elapsed,float(n/rate),bass,air,std::max(attack,p.impact),
+                            input,p.wet,v[P::Lights] ? profile.amount(P::Brightness) : 0);
+      p.r=int(rgb[0]); p.g=int(rgb[1]); p.b=int(rgb[2]);
+      stage.triggers(elapsed,bass,attack,input,v[P::Triggers] ? profile.amount(P::Force):0,
+                     p.force,p.resting,p.hit);
     }
     if (oldDelay != v[P::Delay]) {
       head = tail = 0;

@@ -346,6 +346,18 @@
       header button {
         width: 26px;
       }
+      .scope { position:relative; }
+      .scope .tryBeat {
+        position:absolute;
+        left:50%;
+        top:60%;
+        transform:translate(-50%,-50%);
+        padding:0 14px;
+        min-height:34px;
+        border-radius:8px;
+        background:var(--scope);
+      }
+      .scope .tryBeat[hidden] {display:none}
       .scope {
         padding: 9px 12px;
         border-radius: 8px;
@@ -857,12 +869,18 @@
         isJoy = () => pad === 2 || pad === 4;
       const heading = () => t("设置", "Settings"),
         advanced = () => t("触感微调", "Fine-tune Haptics");
+      const monitor = () => android && connected ? '<div class="history" id="trace"></div>' : "";
+      function batteryHint() {
+        if (!android || pad !== 0 || !(frame[23] >= 0 && frame[23] <= 15)) return "";
+        return connected ? t("手柄电量 ", "Battery ") + frame[23] + "%"
+          : t("断开前 ", "Last seen at ") + frame[23] + t("% · 请充电", "% · Charge");
+      }
       function meter() {
-        if (!on) return '<div class="status muted">' + icon("pause") + '<span id="status"></span>'+(android?button("system",t("开启系统声音","Start system audio"),"accent"):"")+'</div>';
-        if (!connected && !local) {
+        if (!on) return monitor() + '<div class="status muted">' + icon("pause") + '<span id="status"></span>'+(android?button("system",t("开启系统声音","Start system audio"),"accent"):"")+'</div>';
+        if (!connected && !local && (!android || batteryHint())) {
           const prompt =
             pad === 0
-              ? t("按", "Press") + ' <b class="pill accent">PS</b> ' + t("键连接", "to connect")
+              ? batteryHint() || t("按", "Press") + ' <b class="pill accent">PS</b> ' + t("键连接", "to connect")
               : '<span id="status"></span>';
           return (
             '<div class="scope status">' +
@@ -871,7 +889,8 @@
             "</div>"
           );
         }
-        return '<div class="scope"><div class="history" id="trace"></div><canvas height="100" width="576"></canvas></div>';
+        return '<div class="scope"><div class="history" id="trace"></div><canvas height="100" width="576"></canvas>' +
+          (android ? '<button hidden class="tryBeat accent" data-do="beat">' + t("演奏节拍","Play beat") + '</button>' : "") + '</div>';
       }
       function main() {
         let html = meter();
@@ -883,7 +902,7 @@
               .join("") +
             "</div>";
         let rows = "";
-        const dj = android ? t("左杆滑音，右杆滤波，肩键循环。", "Bend with the left stick, filter with the right and loop with bumpers.") : t(
+        const dj = android && !pad ? t("播放器模式下方向键打鼓，按住 L3 或 R3 倾斜调节空间感或回声。","Drum on the D-pad in player mode. Hold L3 or R3 and tilt for space or echo.") : android ? t("混音时左杆滑音、右杆滤波、肩键循环。仅滤波时，摇杆扫频、肩键切分。", "Bend, filter and loop in the mixer. Filter-only sessions use sticks for sweeps and bumpers for gates.") : t(
           "左杆滑音，右杆滤波，肩键循环。混音使用本地音频。",
           "Bend with the left stick, filter with the right and loop with bumpers during local playback.",
         );
@@ -897,7 +916,7 @@
             rows += toggle(
               1,
               t("自适应扳机", "Adaptive Triggers"),
-              t(
+              android ? t("USB 连接时，L2 随低音加重，R2 跟鼓点弹动。","Over USB, L2 follows bass and R2 follows beats.") : t(
                 "L2 随低音加重，R2 跟鼓点弹动。需支持扳机输出。",
                 "L2 follows bass, R2 follows beats on compatible outputs.",
               ),
@@ -1001,7 +1020,9 @@
           "<footer>" +
           (jam ? "" : '<span class="accent">' + icon("pad") + "</span>") +
           pick("pad", pads, pad, t("手柄", "Controller")) +
-          button("connect", connected ? t("已连接", "Connected") : t("连接", "Connect"), "link") +
+          button("connect", android && pad === 2 && connected && [1,2].includes(frame[14])
+            ? frame[14] === 1 ? t("仅左手","Left only") : t("仅右手","Right only")
+            : connected ? t("已连接", "Connected") : t("连接", "Connect"), "link") +
           (jam ? button("beat", t("自由试奏", "Jam"), "pill") : "") +
           button("settings", icon("gear"), "gear", heading()) +
           "</footer>";
@@ -1040,12 +1061,16 @@
           "</div>"
         );
       }
+      let selectedApps = 0;
       function settings() {
         const master = t("总开关", "Master Switch"),
           language = t("语言", "Language"),
           source = t("音源", "Source");
         let rows =
           row(master, sw("master", master, on)) +
+          (android ? row(label(t("音频范围","Audio from"),
+            t("只分析选中应用允许采集的声音。","Only audio shared by the selected apps is analyzed.")),
+            button("scope",selectedApps ? t("已选 "+selectedApps+" 个", selectedApps+" selected") : t("全部应用","All apps"),"pill")) : "") +
           line +
           slider(
             20,
@@ -1074,6 +1099,10 @@
         );
         if (android && local)
           rows += row(t("正在演奏","Playing"),button("system", t("返回系统声音","Use system audio"), "test"));
+        if (android && on && !local && frame[25] !== undefined)
+          rows += row(label(t("系统采集","Playback capture"),
+            t("播放器未开放音效时可尝试。系统会请求共享屏幕，仅使用音频。","Try when the player has no effects session. The screen-sharing prompt grants audio access only in HaptiDeck.")),
+            button(frame[25] ? "capture" : "system",frame[25] ? t("开启","Enable") : t("关闭","Disable"),"pill"));
         if (!android) rows += row(
           label(
             source,
@@ -1147,7 +1176,10 @@
           '<div class="guide">' +
           guide[pad] +
           '</div>' +
-          (android && ble ? bleStatus() : '<div id="status" class="status"></div>' +
+          monitor() +
+          (android && !ble && connected
+            ? on ? button("done",t("完成","Done"),"primary") : button("system",t("开启系统声音","Start system audio"),"primary")
+            : android && ble ? bleStatus() : '<div id="status" class="status"></div>' +
           (ble
             ? button("start", on ? t("重新连接", "Reconnect") : t("一键连接", "Connect"), "primary")
             : button("bluetooth", t("打开蓝牙设置", "Open Bluetooth Settings"), "primary")))
@@ -1186,7 +1218,7 @@
         let actions=button("pair",t("开始连接","Connect"),"primary");
         if(active) {
           actions=button("unpair",ready?t("断开","Disconnect"):t("停止搜索","Stop searching"),"secondary");
-          if(ready) actions+=on?button("back",t("完成","Done"),"primary"):button("system",t("开启系统声音","Start system audio"),"primary");
+          if(ready) actions+=on?button("done",t("完成","Done"),"primary"):button("system",t("开启系统声音","Start system audio"),"primary");
         }
         return '<div class="lanes" aria-live="polite">'+state+'</div><div class="link-actions">'+actions+'</div>';
       }
@@ -1235,7 +1267,7 @@
       }
       function command(id) {
         if(id==="pair"||id==="unpair"){post(id);return}
-        if (id === "back") {
+        if (id === "back" || id === "done") {
           go("main");
           return;
         }
@@ -1248,7 +1280,7 @@
         else if (id === "phone") phone ^= 1;
         else {
           post(id === "master" ? (on ? "stop" : "start") : id);
-          if (["beat", "file", "system", "start"].includes(id)) go("main");
+          if (["beat", "file", "system", "start", "capture"].includes(id)) go("main");
           return;
         }
         save();
@@ -1395,6 +1427,25 @@
           fx[10] = t("降调","Pitch down");
           fx[11] = t("升调","Pitch up");
         }
+        const session = android && on && !!frame[24];
+        if (session) fx = english
+          ? ["Telephone","Dive","Dub hit","Triplets","Hi-hat","Snare","808 kick","Rim",
+             "½ gate","¼ gate","Bass","Treble","Tape zip","Rise","Low-pass","Bell","High-pass","Brake","Cut"]
+          : ["电话音","下坠","回声鼓","三连切分","闭镲","军鼓","808 底鼓","边击",
+             "半拍切分","四分切分","低频突出","高频突出","倒带音","爬升","低通","金属铃","高通","刹车","断音"];
+        if (android && on && frame[25] && !session) {
+          fx = (english
+            ? ["","Dive","Dub hit","","Hi-hat","Snare","808 kick","Rim","","","Bass","Synth","Tape zip","Rise","","Bell"]
+            : ["","下坠","回声鼓","","闭镲","军鼓","808 底鼓","边击","","","贝斯","合成音","倒带音","爬升","","金属铃"]);
+          for (let i=0;i<19;i++) if (!fx[i] || (pad && (i===10 || i===11)))
+            fx[i]=t("需原曲滤波","Needs EQ");
+        }
+        if (android && !pad) {
+          if (!cfg[5]) fx[10]=fx[11]=t("扳机乐器已关闭","Triggers off");
+          else if (local || frame[21]) {
+            fx[10]=t("降调","Pitch down"); fx[11]=t("升调","Pitch up");
+          }
+        }
         for (let i = 0; i < 19; i++)
           if (mask & (1 << i))
             add(
@@ -1405,7 +1456,7 @@
         if (cfg[6] && (!isJoy() || cfg[7]) && mask & (1 << 19)) add("L", t("左 · 敲击", "Left hit"), "round");
         if (cfg[6] && (!isJoy() || cfg[7]) && mask & (1 << 20))
           add("R", t("右 · 敲击", "Right hit"), "round");
-        if (mask & (1 << 21)) add("▭", t("搓碟", "Scratch"));
+        if (mask & (1 << 21)) add("▭", android && !cfg[4] ? t("DJ 已关闭","DJ off") : t("搓碟", "Scratch"));
         for (let i = 0; i < 2; i++) {
           const x = frame[9 + 2 * i],
             y = frame[10 + 2 * i];
@@ -1421,14 +1472,19 @@
               : "";
           if (key && key !== sticks[i]) {
             const dir = "↑→↓←".indexOf(key);
-            const label = i
+            const label = session ? (i
+              ? (english ? ["High-pass","Long dub","Low-pass","Short dub"] : ["高通","长回声鼓","低通","短回声鼓"])
+              : (english ? ["Sweep up","Pump","Sweep down","Notch"] : ["向上扫频","抽吸","向下扫频","凹口扫频"]))
+              : i
               ? english
                 ? ["High-pass", "Long echo", "Low-pass", "Short echo"]
                 : ["高通", "长回声", "低通", "短回声"]
               : english
                 ? ["Bend up", "Push", "Bend down", "Pull"]
                 : ["上滑音", "快推", "下滑音", "回拉"];
-            add(i ? "<b>R</b>" : "<b>L</b>", label[dir], "stick d" + dir);
+            const standalone = android && on && frame[25] && !session;
+            const hint = standalone ? (i && dir%2 ? t("回声鼓","Dub hit") : t("需原曲滤波","Needs EQ")) : label[dir];
+            add(i ? "<b>R</b>" : "<b>L</b>", android && !cfg[4] ? t("DJ 已关闭","DJ off") : hint, "stick d" + dir);
           }
           sticks[i] = key;
         }
@@ -1439,18 +1495,33 @@
         const state = document.getElementById("status");
         if (state)
           state.textContent =
-            screen === "main" && !on
+            (screen === "main" && !on && !connected && batteryHint()) ||
+            (screen === "main" && !on
               ? status && /失败|取消|需要|权限|无法|中断|error|cancel|permission|failed|denied|disconnected/i.test(status)
                 ? status
                 : t("已暂停", "Paused")
               : !on && screen === "connect"
                 ? t("未连接", "Offline")
-                : status || (connected ? t("已连接", "Connected") : t("未连接", "Offline"));
+                : status || (connected ? t("已连接", "Connected") : t("未连接", "Offline")));
         const canvas = panel.querySelector("canvas");
-        if (!canvas) return;
+        if (!document.getElementById("trace")) return;
+        const quiet = android && on && !local && frame[20] === 1;
+        const visual = android && on && !local && frame[20] === 2;
+        const filtered = android && on && !!frame[24];
+        const beat = panel.querySelector(".tryBeat");
+        if (beat) beat.hidden = !quiet || !!frame[22] || filtered || !connected || !!frame[25];
+        const waitingForPlayer = quiet && frame[25] && !frame[26];
+        const audioHint = batteryHint() || (!on ? t("已暂停","Paused")
+          : filtered ? t("原曲滤波","Filter")
+          : waitingForPlayer ? "" : quiet ? t("未收到音乐","No audio")
+          : visual ? t("节拍震动","Haptics") : "");
         const width = android && isJoy() ? frame[18] || 0 : 0;
         const speed = android && isJoy() ? frame[19] ?? -1 : -1;
-        const fieldHint = width > 5 ? t("声场 ", "Width ") + width + "%"
+        const lean = android && on && !pad ? frame[27] || 0 : 0;
+        const fieldHint = Math.abs(lean)>3
+          ? (filtered ? (lean>0 ? t("空间 ","Space ") : t("回声鼓 ","Dub "))
+                      : (lean>0 ? t("混响 ","Room ") : t("回声 ","Echo "))) + Math.abs(lean) + "%"
+          : width > 5 ? t("声场 ", "Width ") + width + "%"
           : speed < 0 ? "" : speed > 68 ? t("快收 · 重拍","Snap · Kick")
           : speed < 32 ? t("缓收 · 回声","Ease · Echo") : t("低音回归","Bass return");
         const bar = document.getElementById("trace"),
@@ -1468,7 +1539,9 @@
             )
             .join("");
           const strong = document.createElement("strong");
-          strong.textContent = fieldHint || ((android || local) ? historyKeys[historyKeys.length - 1].hint : t("系统声音", "System"));
+          const last = historyKeys[historyKeys.length - 1];
+          strong.textContent = batteryHint() || fieldHint || (filtered || (android && on && frame[25]) ? last.hint :
+            audioHint || ((android || local) ? last.hint : t("系统声音", "System")));
           bar.append(strong);
         } else {
           bar.innerHTML = icon("note");
@@ -1476,14 +1549,20 @@
           text.style.overflow = "hidden";
           text.style.whiteSpace = "nowrap";
           text.style.textOverflow = "ellipsis";
-          text.textContent = status || (connected ? pads[pad] : t("等待手柄连接", "Waiting for controller"));
+          text.textContent = android && on && !local && !connected ? t("等待手柄连接","Connect controller")
+            : waitingForPlayer ? t("等待播放","Waiting for music")
+            : quiet && filtered ? t("无波形","No waveform")
+            : quiet
+            ? (frame[22] ? t("通话中 · 未收到音乐","In call · No music signal") : t("未收到音乐","No music signal"))
+            : !on ? pads[pad] : status || (connected ? pads[pad] : t("等待手柄连接", "Waiting for controller"));
           bar.append(text);
-          if (fieldHint || ((android || local) && frame[7] > 12) || (local && !connected)) {
+          if (batteryHint() || filtered || (!quiet && (visual || fieldHint || ((android || local) && frame[7] > 12) || (local && !connected)))) {
             const strong = document.createElement("strong");
-            strong.textContent = fieldHint || (frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play"));
+            strong.textContent = batteryHint() || fieldHint || audioHint || (frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play"));
             bar.append(strong);
           }
         }
+        if (!canvas) return;
         let ctx = canvas.getContext("2d"),
           w = 576,
           h = 82;
@@ -1553,22 +1632,33 @@
           return;
         }
         if (!ready) return;
+        if (kind === "scope") {
+          selectedApps = Number(data) || 0;
+          trace.fill(0);
+          if (screen === "settings") render();
+          return;
+        }
         if (kind === "frame") {
+          const oldMode = frame[25];
+          const oldBattery = frame[23];
+          const oldMask = frame[14];
           const before=frame.slice(13,18).join();
           frame = data.split(",").map(Number);
-          const redraw = (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
+          const redraw = (android && screen === "settings" && oldMode !== frame[25]) || (android && !pad && oldBattery!==frame[23]) || (android && pad===2 && oldMask!==frame[14]) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
           on = !!frame[0];
           local = !!frame[1];
           connected = !!frame[2];
           status = text;
+          if (redraw && (!on || !connected || oldMask !== frame[14])) {
+            trace.fill(0);
+            historyKeys = [];
+            sticks = ["", ""];
+          }
           if (on) {
             trace.copyWithin(0, 1);
             trace[87] = Math.max(0, frame[3]);
-            keys(frame[8]);
-          } else if (redraw) {
-            trace.fill(0);
-            historyKeys = [];
           }
+          if (on || (android && connected)) keys(frame[8]);
           if (redraw) render();
           else update();
         } else if (kind === "page") go(data);

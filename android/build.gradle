@@ -6,6 +6,7 @@ apply plugin: 'com.android.application'
 android {
     namespace 'studio.undertone'
     compileSdk 36
+    buildFeatures { buildConfig true }
     ndkVersion '29.0.14206865'
     defaultConfig {
         applicationId 'studio.undertone.music'

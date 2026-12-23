@@ -15,10 +15,12 @@ final class Output implements AutoCloseable {
     UsbEndpoint endpoint;
     UsbInterface port;
     Vibrator left, right;
+    private VibratorManager pair;
     String name = "未检测到可震动手柄";
     long refresh, usbRetry;
     boolean muted = true, pro;
     int seq = 1;
+    private final PadLight lamp = Build.VERSION.SDK_INT >= 31 ? new PadLight() : null;
     final byte[] packet = new byte[48], hd = new byte[64];
     final AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
 
@@ -29,10 +31,16 @@ final class Output implements AutoCloseable {
         packet[0] = 2;
     }
     static boolean accept(InputDevice d){
-        if(d==null)return false;
+        if(d==null || d.isVirtual() ||
+           (!d.supportsSource(InputDevice.SOURCE_GAMEPAD) &&
+            !d.supportsSource(InputDevice.SOURCE_JOYSTICK))) return false;
         int k=Nintendo.kind(d.getVendorId(),d.getProductId());
         switch(AudioService.selected){
-            case 0:return k==0;
+            case 0:
+                return (d.getVendorId() == 0x054c &&
+                        (d.getProductId() == 0x0ce6 || d.getProductId() == 0x0df2)) ||
+                    (d.getVendorId() == 0 &&
+                     (d.getName().contains("DualSense") || d.getName().equals("Wireless Controller")));
             case 3:return k==Nintendo.PRO;
             case 4:return k==Nintendo.LEFT||k==Nintendo.RIGHT;
             default:return false;
@@ -129,13 +137,17 @@ final class Output implements AutoCloseable {
     }
     void connect(long now) {
         left = right = null;
+        pair = null;
         UsbDevice d = find(usb);
         if (now >= usbRetry && d != null && usb.hasPermission(d)) {
-            if (open(d))
+            if (open(d)) {
+                if (lamp != null) lamp.close();
                 return;
+            }
             usbRetry = now + 10000;
         }
         Vibrator joyL = null, joyR = null;
+        InputDevice sony = null;
         String unavailable = null;
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice pad = InputDevice.getDevice(id);
@@ -144,10 +156,10 @@ final class Output implements AutoCloseable {
             int kind = Nintendo.kind(pad.getVendorId(), pad.getProductId());
             if (kind == 0 && !pad.supportsSource(InputDevice.SOURCE_GAMEPAD))
                 continue;
+            if (kind == 0 && sony == null) sony = pad;
             Vibrator[] vib = motors(pad);
             if (vib == null) {
-                if (kind != 0)
-                    unavailable = Nintendo.label(kind) + " · 系统未开放震动";
+                unavailable = (kind == 0 ? "DualSense" : Nintendo.label(kind)) + " · 系统未开放震动";
                 continue;
             }
             if (kind == Nintendo.LEFT) {
@@ -163,10 +175,14 @@ final class Output implements AutoCloseable {
             if (left == null || kind == Nintendo.PRO) {
                 left = vib[0];
                 right = vib[1];
+                if (Build.VERSION.SDK_INT >= 31)
+                    pair = right == null ? null : pad.getVibratorManager();
                 name = kind == 0 ? pad.getName() : Nintendo.label(kind);
             }
         }
+        if (lamp != null) lamp.select(AudioService.light ? sony : null);
         if (joyL != null || joyR != null) {
+            pair = null;
             left = joyL != null ? joyL : joyR;
             right = joyL == null ? null : joyR;
             name = right != null ? "Joy-Con L + R" : joyL != null ? "Joy-Con L" : "Joy-Con R";
@@ -192,6 +208,19 @@ final class Output implements AutoCloseable {
         else if (!muted)
             v.cancel();
     }
+    // Two single-vibrator calls can replace one another on the same input
+    // device. Use a single stereo request, with a finite timeout on both lanes.
+    @android.annotation.TargetApi(31)
+    private void stereo(int l, int r) {
+        if (Math.max(l,r)<12) {
+            if (!muted) pair.cancel();
+            return;
+        }
+        CombinedVibration.ParallelCombination both = CombinedVibration.startParallel();
+        if (l>=12) both.addVibrator(left.getId(),VibrationEffect.createOneShot(28,Math.min(255,l)));
+        if (r>=12) both.addVibrator(right.getId(),VibrationEffect.createOneShot(28,Math.min(255,r)));
+        pair.vibrate(both.combine());
+    }
     void send(float[] stats) {
         long now = SystemClock.elapsedRealtime();
         if (now >= refresh && wire == null) {
@@ -209,10 +238,22 @@ final class Output implements AutoCloseable {
             }
         } else if (left != null) {
             int l = (int) stats[2], r = (int) stats[3];
-            vibrate(left, Nintendo.amplitude(l, r, right != null, false));
-            if (right != null)
-                vibrate(right, Nintendo.amplitude(l, r, true, true));
+            if (Build.VERSION.SDK_INT >= 31 && pair != null) {
+                try { stereo(l,r); }
+                catch (RuntimeException unsupported) {
+                    pair = null;
+                    right = null;
+                    vibrate(left, Math.max(l,r));
+                }
+            } else {
+                vibrate(left, Nintendo.amplitude(l, r, right != null, false));
+                if (right != null) vibrate(right, r);
+            }
             muted = Math.max(l, r) < 12;
+        }
+        if (lamp != null) {
+            if (!AudioService.light) lamp.close();
+            else if (wire == null) lamp.send(packet,now);
         }
         AudioService.route = name;
     }
@@ -239,7 +280,12 @@ final class Output implements AutoCloseable {
         }
     }
     public void close() {
+        if (lamp != null) lamp.close();
         closeWire();
+        if (Build.VERSION.SDK_INT >= 31 && pair != null) {
+            try { pair.cancel(); } catch (RuntimeException disconnected) {}
+            pair = null;
+        }
         if (left != null)
             left.cancel();
         if (right != null)

@@ -81,6 +81,11 @@ struct SwitchInput {
         if (now - last > .28)
             *this = {};
         last = now;
+        readButtons(v, lane);
+        readMotion(v, lane, now);
+    }
+    // Called for both live audio and the panel's independent input monitor.
+    void readButtons(const uint8_t *v, int lane) {
         uint32_t held = 0;
         auto bits = [&](int value, std::initializer_list<int> keys) {
             for (int key : keys) {
@@ -112,6 +117,8 @@ struct SwitchInput {
         bits(v[7], {9, 8});
         c.taps |= held & ~c.held;
         c.held = held;
+    }
+    void readMotion(const uint8_t *v, int lane, double now) {
         uint32_t t = 0;
         for (int i = 0; i < 4; i++)
             t |= uint32_t(v[42 + i]) << (8 * i);

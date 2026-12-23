@@ -1,11 +1,17 @@
 #include "../portable/Switch2.hpp"
 #include <jni.h>
+#include "SessionVoice.hpp"
 using namespace undertone;
 struct Session : Player {
-  using Player::Player;
   SwitchInput lanes[3];
   Wrist wrists[3];
   uint32_t previous = 0;
+  SessionVoice voice;
+  StickHold stick;
+  MusicStage stage;
+  bool touching = false;
+  float sampleRate;
+  explicit Session(double sr) : Player(sr), sampleRate(float(sr)) {}
 };
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_studio_undertone_AudioService_boot(JNIEnv *env, jclass, jboolean pro) {
@@ -15,6 +21,21 @@ Java_studio_undertone_AudioService_boot(JNIEnv *env, jclass, jboolean pro) {
     env->SetByteArrayRegion(bytes, 0, sizeof commands,
                             reinterpret_cast<jbyte *>(commands.data()));
   return bytes;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_studio_undertone_AudioService_buttons(JNIEnv *env, jclass, jbyteArray data,
+                                           jint lane, jfloatArray axes) {
+  if (lane < Left || lane > Pro || env->GetArrayLength(data) < 62 ||
+      env->GetArrayLength(axes) < 4)
+    return 0;
+  uint8_t buf[16];
+  env->GetByteArrayRegion(data, 0, sizeof buf, reinterpret_cast<jbyte *>(buf));
+  SwitchInput input;
+  input.readButtons(buf, lane);
+  auto &c = input.c;
+  float values[] = {c.lx, c.ly, c.rx, c.ry};
+  env->SetFloatArrayRegion(axes, 0, 4, values);
+  return c.held;
 }
 extern "C" JNIEXPORT jlong JNICALL
 Java_studio_undertone_AudioService_create(JNIEnv *, jclass, jint sr) {
@@ -29,7 +50,8 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
     jboolean direct, jfloat level, jint taps, jint held, jfloatArray axes,
     jboolean light, jboolean trigger, jfloatArray stats, jbyteArray usb,
     jbyteArray hd, jint mask, jbyteArray reports, jint count, jbyteArray motors,
-    jlong time, jfloatArray sensors, jint selected, jintArray config) {
+    jlong time, jfloatArray sensors, jint selected, jintArray config,
+    jfloatArray spectrum, jfloat scratch, jboolean sessionFx) {
   float input[3840], output[3840], a[6];
   jshort samples[3840];
   if (frames <= 0 || frames > 1920)
@@ -40,15 +62,25 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
     input[i] = samples[i] / 32768.f;
   Controls c{uint32_t(held), uint32_t(taps), a[0], a[1],
              a[2],           a[3],           a[4], a[5]};
-  if (held & 1024)
+  if ((held & 1024) && c.lt <= 0)
     c.lt = 1;
-  if (held & 2048)
+  if ((held & 2048) && c.rt <= 0)
     c.rt = 1;
   auto *s = reinterpret_cast<Session *>(ptr);
   jint params[Profile::Count];
   env->GetIntArrayRegion(config, 0, Profile::Count, params);
+  if (s->profile.pad != selected) {
+    for (auto &lane : s->lanes) lane = {};
+    for (auto &wrist : s->wrists) wrist = {};
+    s->field = {};
+    s->previous = 0;
+    s->voice = {};
+    s->stick = {};
+    s->touching = false;
+  }
   s->profile.read(selected, params);
   double now = time * .001;
+  float roll = -10;
   if (mask >= 0) {
     c = {};
     uint8_t buf[63 * 16];
@@ -67,8 +99,9 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
         s->lanes[i] = {};
     }
   } else {
-    float motion[8];
-    env->GetFloatArrayRegion(sensors, 0, 8, motion);
+    float motion[9];
+    env->GetFloatArrayRegion(sensors, 0, 9, motion);
+    roll = motion[8];
     c.rollL = motion[6];
     c.rollR = motion[7];
     for (int i = 0; i < 3; i++) {
@@ -82,7 +115,28 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
         c.hitR = std::max(c.hitR, hit);
     }
   }
+  c.drag = selected == 0 ? scratch : 0;
+  if (selected == 0) {
+    if (s->profile.v[Profile::DJ]) c.tilt = s->stick.resolve(now,roll,c.held,c.taps);
+    else s->stick = {};
+    if (!s->profile.v[Profile::Keys]) {
+      c.lt=c.rt=0;
+      c.held &= ~3072u;
+      c.taps &= ~3072u;
+    }
+  }
+  float bands[5]{};
+  if (spectrum && !direct) {
+    env->GetFloatArrayRegion(spectrum,0,5,bands);
+    c.spectrum=bands;
+  }
+  c.stage=&s->stage;
+  c.sessionKit=sessionFx;
   auto v = s->tick(input, output, frames, level, c, !direct, true);
+  float volume = sessionFx && s->profile.v[Profile::DJ] ? s->profile.amount(Profile::Volume) : 0;
+  s->voice.render(output, frames, s->sampleRate, volume, c.taps | (c.held & ~s->previous),
+                  c.drag, s->field.landing, s->stage.beat.bpm,
+                  c.tilt < 0 ? -c.tilt : c.rx, c.held);
   for (int i = 0; mask > 0 && i < 3; i++)
     if (mask & (1 << i)) {
       auto frame = switchMotor(v, i, mask != 3);
@@ -95,6 +149,8 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
   auto pressed =
       c.held | (c.lt > .25f ? 1024u : 0u) | (c.rt > .25f ? 2048u : 0u);
   auto actions = c.events();
+  if (s->touching) actions &= ~(1u << 21);
+  s->touching = std::abs(c.drag) > .1f;
   if (s->field.open || s->field.candidate >= 0) {
     if (c.rollHitL) actions &= ~(1u << 19);
     if (c.rollHitR) actions &= ~(1u << 20);
@@ -105,7 +161,8 @@ extern "C" JNIEXPORT void JNICALL Java_studio_undertone_AudioService_process(
                     v.right,      float(actions | (pressed & ~s->previous)),
                     c.lx,         c.ly,
                     c.rx,         c.ry,
-                    s->field.spread, s->field.closing() ? s->field.lastSpeed : -1.f};
+                    s->field.spread, s->field.closing() ? s->field.lastSpeed : -1.f,
+                    float(pressed), c.lt, c.rt, c.tilt, float(s->stage.beat.bpm)};
   s->previous = pressed;
   env->SetFloatArrayRegion(stats, 0, sizeof(values)/sizeof(float), values);
   auto packet = v.nintendo();
