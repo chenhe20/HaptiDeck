@@ -358,6 +358,18 @@ final class Model: ObservableObject {
             var raw=PadInput();raw.live=true;raw.events=[KeyStroke(index:i,time:1)]
             history.update(raw,raw,PlayOptions(dj:true),remix:true,now:1)
         }
+        model.pad = .joy
+        model.options=Options.initial(for:.joy)
+        model.meter.history=history
+        model.meter.motionIssue="左右体感无信号"
+        model.meter.gesture=""
+        model.meter.leftReady=true;model.meter.rightReady=true
+        precondition(history.hint=="四分之一拍循环")
+        let failedIMU=shot("Joy-imu-missing-R")
+        model.meter.motionIssue=""
+        let restoredIMU=shot("Joy-imu-restored-R")
+        precondition(failedIMU.pixelsHigh==restoredIMU.pixelsHigh)
+        model.pad = .sony;model.options=savedOptions;model.meter=savedMeter
         for pad in [Pad.sony,.classic,.joy] {
             let count=pad == .sony ? 19:pad.isJoy ? 21:18
             for n in 0..<count where n != 18 || pad == .sony {
