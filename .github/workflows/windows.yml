@@ -18,6 +18,10 @@ jobs:
         run: |
           .\.build\check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.build\joy2.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.build\parity.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location .build/windows
           $env:SDL_AUDIO_DRIVER='dummy'
           $p = Start-Process .\HaptiDeck.exe -ArgumentList '--smoke' -PassThru -Wait

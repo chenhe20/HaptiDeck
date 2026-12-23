@@ -21,16 +21,29 @@ if [[ "${OS:-}" == Windows_NT ]]; then py=python; fi
 cp "$wv/build/native/x64/WebView2Loader.dll" .build/windows/
 cp "$wv/LICENSE.txt" .build/windows/WebView2-LICENSE.txt
 cp "$wv/NOTICE.txt" .build/windows/WebView2-NOTICE.txt
+opus=.build/tools/opus-1.5.2
+if [[ ! -f "$opus.tar.gz" ]]; then
+    curl -fLsS --retry 3 https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz -o "$opus.tar.gz"
+fi
+echo "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1  $opus.tar.gz" | { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
+tar xzf "$opus.tar.gz" -C .build/tools
+cmake -S "$opus" -B .build/opus -G Ninja -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
+cmake --build .build/opus --parallel 4
+cp "$opus/COPYING" .build/windows/Opus-LICENSE.txt
 CXX="${CXX:-g++}"
 "${WINDRES:-windres}" -I windows -I portable/ui -I Resources/Pairing windows/app.rc -O coff -o .build/app.res
 export CARGO_TARGET_DIR="$PWD/.build/rust"
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build-user --remap-path-prefix=$PWD=/workspace"
+cargo test --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
 cargo build --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
 ble="$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libhaptideck_ble.a"
 flags=(-O2 -std=c++17 -static -s -Wall)
-"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" windows/main.cpp Sources/Engine.cpp .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lruntimeobject -lsynchronization -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -lcrypt32 -o .build/windows/HaptiDeck.exe
+"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" -I"$opus/include" windows/main.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lmmdevapi -loleaut32 -lpropsys -lruntimeobject -lsynchronization -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -lcrypt32 -o .build/windows/HaptiDeck.exe
 "$CXX" "${flags[@]}" portable/check.cpp Sources/Engine.cpp -o .build/check.exe
+"$CXX" "${flags[@]}" -DUT_TEST -I"$opus/include" windows/parity.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a -o .build/parity.exe
+"$CXX" "${flags[@]}" windows/joy2.cpp Sources/Engine.cpp -ladvapi32 -o .build/joy2.exe
 cp "$D/bin/SDL3.dll" media/Beat.wav .build/windows/
 cp "$base/LICENSE.txt" .build/windows/SDL-LICENSE.txt
 cp Resources/Pairing/Credits.txt .build/windows/Pairing-Credits.txt
 cp LICENSE WaveBird-LICENSE.txt third_party/windows-rs.txt .build/windows/
+cp third_party/dr_libs/LICENSE .build/windows/dr_libs-LICENSE.txt

@@ -1,5 +1,9 @@
 #pragma once
 #include "../Sources/Engine.h"
+#ifdef _WIN32
+#include "../windows/Stage.hpp"
+#include "../windows/Performance.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,10 +13,19 @@ namespace undertone {
 struct Controls {
   uint32_t held = 0, taps = 0;
   float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0, drag = 0;
+  float room = 0, echo = 0;
   float hitL = 0, hitR = 0;
   float rollL = -10, rollR = -10;
   bool unstable = false, turning = false, flippedL = false, flippedR = false;
   bool rollHitL = false, rollHitR = false;
+#ifdef _WIN32
+  // Physical Joy-Con buttons may share a DJ action (SL/L and SR/R).
+  uint32_t joyLeft=0, joyRight=0, joyRails=0, joyShoulders=0;
+  void clearJoyEdges() { joyLeft=joyRight=joyRails=joyShoulders=0; }
+  uint32_t joyEvents() const {
+    return (events() & ~0x300u) | joyShoulders | (joyRails << 26);
+  }
+#endif
   uint32_t events() const {
     return taps | (hitL > 0 ? 1u << 19 : 0) | (hitR > 0 ? 1u << 20 : 0) |
            (std::abs(drag) > .1f ? 1u << 21 : 0);
@@ -108,7 +121,10 @@ struct Field {
   }
 };
 struct Pulse {
-  int low = 0, high = 0, r = 0, g = 0, b = 0, force = 0, hit = 0;
+  int low = 0, high = 0, r = 0, g = 0, b = 0, force = 0, hit = 0, rest = 0;
+#ifdef _WIN32
+  bool cue=false;
+#endif
   float wave = 0, phase = 0, wet = 0;
   float left = 0, right = 0, pitch = 0, attack = 0, accent = 0;
   float weight = 0, impact = 0, glide = 0;
@@ -146,7 +162,7 @@ struct Pulse {
       if (strike)
         out[at + 9] = 20 + depth * 2;
     };
-    zone(10, hit ? hit : std::min(force, 3), hit > 0);
+    zone(10, hit ? hit : (rest ? rest : std::min(force, 3)), hit > 0);
     zone(21, force, false);
     return out;
   }
@@ -154,8 +170,41 @@ struct Pulse {
 class Player {
   UTBus *bus;
   UTRemix *mixer;
+#ifdef _WIN32
+  int bendL=0, bendR=0;
+  bool kickL=true,kickR=false;
+  Performance joyKit;
+  // Mac Cue.apply works on one 45-sample, 3 kHz block. Preserve the actual
+  // hand for rail aliases and encode the attack in the BLE impact band.
+  static void joyCue(Pulse& p,uint32_t taps,float level,bool left) {
+    if(!taps || level<=0)return;
+    bool heavy=(taps & ((1u<<1)|(1u<<17)))!=0;
+    float hz=heavy?86.f:left?142.f:182.f;
+    const float notes[]={202,163,92,120};
+    if(!heavy)for(int i=0;i<4;i++)if(taps&(16u<<i)){hz=notes[i];break;}
+    float peak=0;
+    for(int i=0;i<45;i++)
+      peak=std::max(peak,std::abs(std::sin(i*6.2831853f*hz/3000)*std::sin(i*3.14159265f/45)));
+    float attack=level*(heavy?.55f:.41f)*peak;
+    float& hand=left?p.left:p.right;
+    hand=std::min(1.f,hand+attack);
+    p.impact=std::max(p.impact,attack);
+    if(heavy)p.weight=std::max(p.weight,attack);
+    else p.accent=std::max(p.accent,attack*.85f);
+  }
+#endif
+  int pressLeft=0,pressRight=0;
+#ifdef _WIN32
+  Stage stage;
+  Performance performance;
+  double lastCue = -1;
+  float cueHz=0,cueLeft=0,cueRight=0;
+  unsigned cueFrame=64,cueRGB=0;
+  unsigned heldTriggers = 0;
+#else
   float brightness = 0, age = 0;
-  int hold = 0, pressLeft = 0, pressRight = 0;
+  int hold = 0;
+#endif
   double rate, elapsed = 0, lastHit = -1;
   int lastHand = 0, chain = 0;
   float forceL = 0, forceR = 0, timeL = 1, timeR = 1, clap = 1;
@@ -200,6 +249,19 @@ class Player {
   }
   void drums(Controls &c, int n, bool local) {
     int hand = (c.hitL > 0) | (int(c.hitR > 0) << 1);
+#ifdef _WIN32
+    bool joy2=profile.pad==2;
+    bool allowCuts=!joy2 || (profile.v[Profile::DJ] && !(c.held|c.taps) && c.lt<=.09f && c.rt<=.09f);
+    if(joy2) {
+      joyKit.quarter=performance.quarter;
+      if(!allowCuts)chain=0;
+      if(!profile.v[Profile::Motion] || !profile.v[Profile::Drums]) {
+        joyKit.active=0;lastHand=0;
+      }
+    }
+#else
+    bool allowCuts=true;
+#endif
     if (hand) {
       if (c.hitL > 0) {
         timeL = 0;
@@ -210,12 +272,29 @@ class Player {
         forceR = c.hitR;
       }
       double gap = elapsed - lastHit;
-      if (hand == 3 || (lastHand && lastHand != hand && gap <= .07)) {
+      bool together=hand == 3 || (lastHand && lastHand != hand && gap <= .07);
+#ifdef _WIN32
+      if(joy2){
+        if(c.hitL>0) {
+          kickL=profile.v[Profile::ToneL]==0;
+          joyKit.joyDrum(profile.v[Profile::ToneL],c.hitL,together);
+        }
+        if(c.hitR>0) {
+          kickR=profile.v[Profile::ToneR]==0;
+          joyKit.joyDrum(profile.v[Profile::ToneR],c.hitR,together);
+        }
+        if(together){
+          joyKit.add(Performance::Clap,.68);
+          timeL=timeR=0;forceL=forceR=c.hitR>0?c.hitR:c.hitL;
+        }
+      }
+#endif
+      if (together) {
         clap = 0;
         chain = 0;
         lastHand = 0;
       } else {
-        chain = lastHand && hand != lastHand && gap >= .10 && gap <= .36
+        chain = !allowCuts ? 0 : lastHand && hand != lastHand && gap >= .10 && gap <= .36
                     ? chain + 1
                     : 1;
         if (profile.v[Profile::DJ] && chain == 3)
@@ -228,6 +307,57 @@ class Player {
       }
       lastHit = elapsed;
     }
+#ifdef _WIN32
+    bool joySolo=profile.pad==2 && solo;
+    if (!profile.pad || joySolo) {
+      bool dj=profile.v[Profile::DJ];
+      if (solo && dj) {
+        if (std::abs(c.drag)>.08f && elapsed-lastCue>=.082)
+          performance.add(c.drag>0?Performance::Scratch:Performance::Rewind,.72);
+        float stickL=std::abs(c.lx)>std::abs(c.ly)?c.lx:c.ly;
+        float stickR=std::abs(c.rx)>std::abs(c.ry)?c.rx:c.ry;
+        if (std::abs(stickL)<.30f) performance.armL=true;
+        if (std::abs(stickR)<.30f) performance.armR=true;
+        if (performance.armL && std::abs(stickL)>.75f) {
+          performance.add(stickL>0?Performance::Glide:Performance::Brake,.8);performance.armL=false;
+        }
+        if (performance.armR && std::abs(stickR)>.75f) {
+          performance.add(stickR>0?Performance::Scratch:Performance::Rewind,.8);performance.armR=false;
+        }
+      }
+      performance.start(dj?c.taps:0,dj?c.held:0,elapsed,profile.v[Profile::Tone],joySolo?0.f:std::max(c.hitL,c.hitR));
+    }
+    if (joy2) {
+      elapsed+=n/rate;
+      voicePhase+=float(n*15000/rate);
+      float block[300];
+      while(voicePhase>=1) {
+        int count=std::min(300,int(voicePhase));
+        voicePhase-=count;
+        bool audible=joySolo || joyKit.active>0;
+        for(int i=0;i<count;i++){
+          block[i]=joyKit.sample(0,0,profile.amount(Profile::Volume));
+          if(joySolo)block[i]+=performance.sample(c.lt,c.rt,profile.amount(Profile::Volume));
+        }
+        if(local && audible)utRemixVoice(mixer,block,count);
+      }
+      return;
+    }
+    if (!profile.pad) {
+      timeL+=float(n/rate); timeR+=float(n/rate);
+      elapsed+=n/rate;
+      voicePhase+=float(n*15000/rate);
+      float block[300];
+      while(voicePhase>=1) {
+        int count=std::min(300,int(voicePhase));
+        voicePhase-=count;
+        for(int i=0;i<count;i++)
+          block[i]=performance.sample(profile.v[Profile::Keys]?c.lt:0,profile.v[Profile::Keys]?c.rt:0,profile.amount(Profile::Volume));
+        if(local) utRemixVoice(mixer,block,count);
+      }
+      return;
+    }
+#endif
     elapsed += n / rate;
     voicePhase += float(n * 15000 / rate);
     float block[300];
@@ -257,13 +387,23 @@ class Player {
         timeR += 1.f / 15000;
         clap += 1.f / 15000;
       }
-      if (local &&
-          (timeL < .45f || timeR < .45f || clap < .2f || c.lt > 0 || c.rt > 0))
+      bool audible=timeL < .45f || timeR < .45f || clap < .2f || c.lt > 0 || c.rt > 0;
+      if (local && audible)
         utRemixVoice(mixer, block, count);
     }
   }
 
 public:
+#ifdef _WIN32
+  bool speaker = false, waveform = false, solo = false;
+  // Joy-Con meters carry only dry-source features and the post-mix scope.
+  // The plug-in processes fixed-size blocks in place, with no PCM sharing.
+  std::array<float,13> meter{};
+  bool externalMeter=false;
+  int renderBpm=0;
+  int tempo() const {return performance.locked ? int(std::round(60/performance.quarter)) : 0;}
+  std::vector<UTFrame> stream;
+#endif
   Profile profile;
   Field field;
   explicit Player(double sr = 48000)
@@ -282,6 +422,22 @@ public:
              Controls c = {}, bool parallelFX = false, bool directionalKeys = false) {
     using P = Profile;
     const auto &v = profile.v;
+#ifdef _WIN32
+    // A digital trigger can go down and up between adjacent audio callbacks.
+    // Also run this in the VST host, which receives latched edges separately.
+    if (profile.pad==2 && v[P::DJ] && v[P::Keys]) {
+      auto trigger = [&](int &left, int key, float &value) {
+        if (c.taps & (1u<<key)) left=int(rate*.065);
+        if (left>0) value=1.f;
+        left=std::max(0,left-n);
+      };
+      trigger(bendL,10,c.lt);
+      trigger(bendR,11,c.rt);
+    } else {
+      bendL=bendR=0;
+      if (profile.pad==2) c.lt=c.rt=0;
+    }
+#endif
     const bool paired = profile.joy() && v[P::Motion] && v[P::DJ] &&
                         v[P::Volume] && c.rollL > -4 && c.rollR > -4 &&
                         !(c.held | c.taps) && c.lt <= .09f && c.rt <= .09f;
@@ -298,32 +454,83 @@ public:
       clap = 1;
       chain = 0;
     }
-    drums(c, n, dst != nullptr);
+#ifdef _WIN32
+    if(renderBpm) performance.quarter=60./renderBpm;
+#endif
+#ifdef _WIN32
+    // Match Capture.swift: analyze the source once, before deck effects.
+    // The scope still follows the remix. Solo has no dry source.
+    const float* dryHaptics=src;
+#endif
+    drums(c, n, dst != nullptr && mixer);
     utParams(bus, level, profile.amount(P::Punch), profile.amount(P::Weight));
     utArticulation(bus, profile.amount(P::Crisp), profile.amount(P::Density));
+#ifdef _WIN32
+    utSpace(bus, profile.amount(P::Width), profile.amount(P::Glide), speaker);
+#else
     utSpace(bus, profile.amount(P::Width), profile.amount(P::Glide), 0);
-    if (dst) {
-      const auto dj = v[P::DJ] ? c : Controls{};
+#endif
+#ifdef _WIN32
+    if(renderBpm && profile.pad==2) {
+      utParams(bus,profile.amount(P::Strength),profile.amount(P::Punch),profile.amount(P::Weight));
+      // In-place hosts overwrite src in utRemixProcess.
+      utAnalyze(bus,src,src+1,2,n);
+    }
+#endif
+    if (dst && mixer) {
+      auto dj = v[P::DJ] ? c : Controls{};
+#ifdef _WIN32
+      if (solo) dj={};
+      if (!v[P::Keys] || dj.lt<=.09f) dj.lt=0;
+      if (!v[P::Keys] || dj.rt<=.09f) dj.rt=0;
+#endif
       utRemixControl(mixer, dj.taps, dj.held, dj.lx, dj.ly, dj.rx, dj.ry, dj.lt,
-                     dj.rt, profile.amount(P::Volume), 144);
-      utDeck(mixer, dj.drag, 0, 0);
+                     dj.rt, profile.amount(P::Volume),
+#ifdef _WIN32
+                     float(std::round(60/performance.quarter)));
+#else
+                     144);
+#endif
+      utDeck(mixer, dj.drag, dj.room, dj.echo);
       utJoyField(mixer, field.spread, field.landing, paired);
       if (parallelFX) {
         utRemixReturn(mixer, src, dst, n);
       } else {
         utRemixProcess(mixer, src, dst, n);
+#ifdef _WIN32
+        if (solo) for(int i=0;i<2*n;i++) dst[i]=std::clamp(dst[i]*4.f,-.95f,.95f);
+#endif
         src = dst;
       }
     }
+#ifdef _WIN32
+    if(renderBpm && profile.pad!=2) return {};
+#endif
+#ifdef _WIN32
+    // Joy-Con solo notes already have a side-specific pulse. Analyzing
+    // their stereo return would also start the opposite motor.
+    const float* hapticSource=(profile.pad==2 || (!profile.pad && !solo && !speaker))?dryHaptics:src;
+    if(!renderBpm && !externalMeter) utAnalyze(bus, hapticSource, hapticSource + 1, 2, n);
+#else
     utAnalyze(bus, src, src + 1, 2, n);
+#endif
     utTrace(bus, src, src + 1, 2, n);
     UTFrame data[256];
     UTPoint points[128];
     int count = utRead(bus, data, 256, 0);
+#ifdef _WIN32
+    const int frameCount=count;
+    if ((speaker || waveform) && count>0) {
+      if (stream.size()+count>384) stream.clear();
+      stream.insert(stream.end(), data, data+count);
+    } else if (!speaker && !waveform) stream.clear();
+#endif
     float left = 0, right = 0, kick = 0, body = 0, accent = 0, bass = 0,
           attack = 0, air = 0, input = 0, pitch = 0, note = 0;
+    float glide=0;
     for (int i = 0; i < count; i++) {
       auto &v = data[i];
+      if(std::abs(v.music.glide)>std::abs(glide))glide=v.music.glide;
       left = std::max(left, std::abs(v.left));
       right = std::max(right, std::abs(v.right));
       kick = std::max(kick, v.impact);
@@ -349,7 +556,18 @@ public:
       lr += v.lr;
     }
     p.phase = std::clamp(lr / std::sqrt(ll * rr + 1e-12f), -1.f, 1.f);
-    p.wet = utRemixWet(mixer);
+    p.wet = mixer ? utRemixWet(mixer) : 0;
+#ifdef _WIN32
+    if(renderBpm) {
+      meter={left,right,kick,body,accent,bass,attack,air,input,note/128.f,glide,p.phase,p.wave};
+      return {};
+    }
+    if(externalMeter) {
+      left=meter[0];right=meter[1];kick=meter[2];body=meter[3];accent=meter[4];
+      bass=meter[5];attack=meter[6];air=meter[7];input=meter[8];note=meter[9]*128;
+      glide=meter[10];p.phase=meter[11];p.wave=meter[12];
+    }
+#endif
     float peak = std::max(.001f, std::max(left, right)),
           hit = std::max(0.f, kick - .015f);
     float base = std::min(1.f, body * .65f + peak * .35f);
@@ -367,8 +585,41 @@ public:
     p.weight = body;
     p.impact = kick;
     p.glide = pitch;
+#ifdef _WIN32
+    if (profile.pad==2) p.glide=glide;
+    if (!profile.pad) {
+      // Same compatible motor envelopes as Packet.control in Output.swift.
+      p.glide=glide;
+      p.high=int(std::min(116.f,(hit*181+accent*106+base*64)*(right/peak)));
+      p.low=int(std::min(124.f,(hit*182+base*104)*(left/peak)));
+      if(std::abs(glide)>0){
+        float f=std::clamp((note-30)/60,0.f,1.f);
+        p.high=int(std::min(116.f,p.high+right*(90+175*f)));
+        p.low=int(std::min(124.f,p.low+left*(205-125*f)));
+      }
+    }
+#endif
     float l = level * forceL * std::clamp((.080f - timeL) / .04f, 0.f, 1.f);
     float r = level * forceR * std::clamp((.065f - timeR) / .04f, 0.f, 1.f);
+#ifdef _WIN32
+    if(profile.pad==2) {
+      auto drumPulse=[&](float force,float age,bool kick) {
+        float d=kick?.068f:.052f;
+        return level*force*std::clamp((d-age)/(d-.024f),0.f,1.f);
+      };
+      l=drumPulse(forceL,timeL,kickL);r=drumPulse(forceR,timeR,kickR);
+      timeL+=float(n/rate);timeR+=float(n/rate);
+      float hit=std::max(l,r);
+      if(hit>0) {
+        p.left=std::max(p.left,l);p.right=std::max(p.right,r);
+        p.attack=std::max(p.attack,hit);p.impact=std::max(p.impact,hit*.8f);
+        float bass=std::max(kickL?l:0.f,kickR?r:0.f);
+        float bright=std::max(kickL?0.f:l,kickR?0.f:r);
+        p.weight=std::max(p.weight,bass*.84f);p.accent=std::max(p.accent,bright*.86f);
+        p.pitch=bass>bright?53:103;
+      }
+    } else
+#endif
     if (l > 0 || r > 0) {
       p.left = std::max(p.left, l);
       p.right = std::max(p.right, r);
@@ -380,14 +631,28 @@ public:
       p.accent = std::max(p.accent, r);
     }
     const bool keyPulse = parallelFX || directionalKeys;
+    if (!keyPulse || !v[P::DJ]) pressLeft=pressRight=0;
     if (keyPulse && v[P::DJ]) {
       // A short attack on the pressed side, independent of music peaks.
       constexpr uint32_t leftKeys = 0xf0u | (1u<<8) | (1u<<10) | (1u<<12) | (1u<<14) | (1u<<17);
-      if (c.taps & leftKeys) pressLeft = int(rate * .040);
-      if (c.taps & ~leftKeys) pressRight = int(rate * .040);
+      uint32_t lKeys=c.taps & leftKeys, rKeys=c.taps & ~leftKeys;
+      double duration=.040;
+#ifdef _WIN32
+      if (profile.pad==2) {
+        uint32_t mapped=c.joyLeft | c.joyRight;
+        lKeys=(lKeys & ~mapped) | c.joyLeft;
+        rKeys=(rKeys & ~mapped) | c.joyRight;
+        if (directionalKeys) {
+          joyCue(p,lKeys,level,true);joyCue(p,rKeys,level,false);
+          lKeys=rKeys=0;pressLeft=pressRight=0;
+        }
+      }
+#endif
+      if (lKeys) pressLeft = int(rate * duration);
+      if (rKeys) pressRight = int(rate * duration);
       auto press = [&](int &remaining, float &amplitude, int &motor) {
         if (remaining <= 0) return;
-        const float strength = level * (remaining > rate * .02 ? .95f : .48f);
+        const float strength = level * (remaining > rate * duration * .5 ? .95f : .48f);
         amplitude = std::max(amplitude, strength);
         motor = std::max(motor, int(220 * strength));
         p.impact = std::max(p.impact, strength);
@@ -396,7 +661,61 @@ public:
       };
       press(pressLeft, p.left, p.low);
       press(pressRight, p.right, p.high);
-    } else if (!keyPulse && c.taps) {
+    }
+#ifdef _WIN32
+    performance.observe(elapsed,bass,attack);
+    stage.update(p, elapsed, input, bass, air,
+                 v[P::Lights] ? profile.amount(P::Brightness) : 0,
+                 v[P::Triggers] && level>0 ? profile.amount(P::Force) : 0);
+    unsigned triggerKeys=(c.lt>.09f ? 1024u : 0u) | (c.rt>.09f ? 2048u : 0u);
+    if (v[P::Keys]) c.taps |= triggerKeys & ~heldTriggers;
+    heldTriggers=triggerKeys;
+    // Keep all 64 samples even when the audio block is only 10 ms.
+    // A new physical press takes priority over the swipe repeat limiter.
+    if (!keyPulse && v[P::DJ] && (c.taps || (std::abs(c.drag)>.08f && elapsed-lastCue>=.082))) {
+      lastCue=elapsed;
+      p.cue=true;
+      unsigned key=0;
+      if (c.taps) while (!(c.taps & (1u<<key))) ++key;
+      bool scratch=!c.taps;
+      bool onLeft=scratch ? c.drag<0 : (c.taps & (0xc0u | 1u<<8 | 1u<<10 | 1u<<12 | 1u<<14))!=0;
+      bool heavy=(c.taps & (2u | 1u<<17))!=0;
+      constexpr float pitches[]={202,163,92,120};
+      cueHz=scratch ? 125+90*std::abs(c.drag) : heavy ? 86.f :
+            key>=4 && key<=7 ? pitches[key-4] : onLeft ? 142.f : 182.f;
+      constexpr unsigned colors[]={0xff4dbb,0xff455e,0x42dcff,0x65ffa3,0x75aaff,0x00ffcc,
+        0xff802d,0xffd850,0x935aff,0xff49b4,0x219bff,0xff9944,0xf4772e,0xeafa56,
+        0x508aff,0x48eadc,0xffedbb,0xff3434,0x6776ff};
+      cueRGB=scratch ? (onLeft ? 0x00cfff : 0xee55ff) : colors[key%19];
+      float strength=scratch ? .20f+std::abs(c.drag)*.18f : heavy ? .55f : .41f;
+      cueLeft=strength*(onLeft || heavy ? 1.f : .25f);
+      cueRight=strength*(!onLeft || heavy ? 1.f : .25f);
+      cueFrame=0;
+    }
+    if (!v[P::DJ]) {cueFrame=64; lastCue=-1;}
+    if (!keyPulse && elapsed-lastCue<.060) {
+      p.left=std::max(p.left,level*cueLeft);
+      p.right=std::max(p.right,level*cueRight);
+      p.low=std::max(p.low,int(p.left*208));
+      p.high=std::max(p.high,int(p.right*208));
+      p.impact=std::max({p.impact,level*cueLeft,level*cueRight});
+    }
+    if (waveform && frameCount>0) {
+      for (int i=0;i<frameCount && cueFrame<64;++i,++cueFrame) {
+        float x=level*std::sin(cueFrame*6.2831853f*cueHz/3000)*std::sin(3.1415926f*cueFrame/64);
+        auto& f=stream[stream.size()-frameCount+i];
+        f.left=std::clamp(f.left+x*cueLeft,-1.f,1.f);
+        f.right=std::clamp(f.right+x*cueRight,-1.f,1.f);
+      }
+    }
+    if (v[P::Lights] && elapsed-lastCue<.24) {
+      float a=profile.amount(P::Brightness);
+      float t=std::min(1.f,float(.24-(elapsed-lastCue))*10);
+      auto tint=[&](int base,int shift){return int(base*(1-t)+t*a*((cueRGB>>shift)&255));};
+      p.r=tint(p.r,16); p.g=tint(p.g,8); p.b=tint(p.b,0);
+    }
+#else
+    if (!keyPulse && c.taps) {
       p.left = std::max(p.left, .31f * level);
       p.right = std::max(p.right, .39f * level);
     }
@@ -432,6 +751,7 @@ public:
     }
     if (!v[P::Lights])
       p.r = p.g = p.b = 0;
+#endif
     if (level > 0 && field.pulseAt >= 0) {
       double t = field.now - field.pulseAt;
       double duration = field.open ? .091 : .24 - .115 * field.lastSpeed;

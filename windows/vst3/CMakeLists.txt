@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.25)
+project(HaptiDeckVST VERSION 0.12.0.39 LANGUAGES C CXX)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_CXX_STANDARD 17)
+set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES ON CACHE BOOL "" FORCE)
+add_subdirectory("${STEINBERG_SDK}" sdk-build EXCLUDE_FROM_ALL)
+add_library(HaptiDeck MODULE Processor.cpp ../../Sources/Engine.cpp
+    "${STEINBERG_SDK}/public.sdk/source/main/dllmain.cpp")
+target_link_libraries(HaptiDeck PRIVATE sdk advapi32)
+target_compile_options(HaptiDeck PRIVATE /utf-8 /guard:cf)
+target_link_options(HaptiDeck PRIVATE /guard:cf)
+target_compile_definitions(HaptiDeck PRIVATE RELEASE NOMINMAX)
+set_target_properties(HaptiDeck PROPERTIES PREFIX "" SUFFIX ".vst3"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/HaptiDeck.vst3/Contents/x86_64-win")

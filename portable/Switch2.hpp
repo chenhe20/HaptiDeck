@@ -75,7 +75,7 @@ struct SwitchInput {
     double last = -10, poseTime = -10;
     uint32_t stamp = 0;
     bool sampled = false;
-    void read(const uint8_t *v, size_t n, int lane, double now) {
+    void read(const uint8_t *v, size_t n, int lane, double now, float sensitivity = 1.f) {
         if (n < 62 || lane < Left || lane > Pro)
             return;
         if (now - last > .28)
@@ -142,7 +142,7 @@ struct SwitchInput {
         }
         stamp = t;
         sampled = true;
-        float power = wrist.read(speed, g, now);
+        float power = wrist.read(speed * sensitivity, g, now);
         if (power > 0 && lane != Pro) {
             bool roll = std::abs(int16_t(v[56] | v[57] << 8))*.061f > speed*.73f;
             c.rollHitL = lane == Left && roll;

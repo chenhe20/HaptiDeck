@@ -1,0 +1,38 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Extension
+ClassGuid={e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+ExtensionId={@EXTENSION@}
+Provider=%Vendor%
+DriverVer=12/23/2026,0.12.0.31
+CatalogFile=HaptiDeck@NAME@.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Vendor%=Models,NTamd64.10.0...22000
+
+[Models.NTamd64.10.0...22000]
+%Name%=Render,@HARDWARE@
+
+[Render.NT]
+
+[Render.NT.Components]
+AddComponent=HaptiDeckStereo,,Component
+
+[Component]
+ComponentIDs=VEN_HDCK&CID_STEREO1
+
+[Render.NT.Interfaces]
+@INTERFACES@
+
+[Speaker]
+AddReg=SpeakerFX
+
+[SpeakerFX]
+@REGISTRATION@
+
+[Strings]
+Vendor="HaptiDeck contributors"
+Name="HaptiDeck - @NAME@"
+Id="{B4EC89B1-D03C-4519-AC55-39AFAADE7120}"
+Audio="{6994AD04-93EF-11D0-A3CC-00A0C9223196}"

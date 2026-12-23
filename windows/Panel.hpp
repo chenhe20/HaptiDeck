@@ -152,12 +152,93 @@ public:
               picker.value = value;
               picker.dispatchEvent(new Event('change',{bubbles:true}));
             };
+            // A key may have the right textContent but be invisible when
+            // desktop highlighting overrides the foreground on a filled cap.
+            const checkCaps = (first, names) => names.forEach((name,i) => {
+              receive('frame|1,0,1,100,0,0,0,0,'+(1<<(first+i))+',0,0,0,0|Controller');
+              const key=get('#trace .key.last');
+              if(key.textContent!==name || key.scrollWidth>key.clientWidth+1) throw Error();
+              const style=getComputedStyle(key);
+              if(style.backgroundColor==='rgba(0, 0, 0, 0)' || style.color===style.backgroundColor) throw Error();
+            });
             if (!get('.scope') || get('[data-do="master"]')) throw Error();
-            click('tab1'); click('c2'); click('tab2'); select('c10',3);
+            if(get('[data-do="solo"]')) throw Error();
+            click('settings');
+            if(!get('[data-do="solo"]') || !get('[data-do="file"]') || !get('[data-do="testJoy"]')) throw Error();
+            click('back');
+            receive('mode|65');
+            receive('frame|1,1,1,180,0,0,0,0,2,0,0,0,0,2,0,0,0,0,0|DualSense');
+            if(!get('[data-do="endJam"]') || !get('[data-do="connect"]').disabled)throw Error();
+            if(!/底鼓|Kick/.test(get('#trace').textContent))throw Error();
+            receive('mode|3');
+            receive('frame|1,0,1,400,220,220,0,250,14,0,0,0,0|DualSense');
+            const traceText=get('#trace').textContent;
+            if (!['×','○','△'].every(key=>traceText.includes(key))) throw Error();
+            for(const [bit,name] of [[17,'click'],[22,'contact'],[21,'right'],[25,'left'],[23,'up'],[24,'down']]){
+              receive('frame|1,0,1,100,0,0,0,0,'+(1<<bit)+',0,0,0,0|DualSense');
+              const svg=get('#trace .key.last.touch svg');
+              if (!svg || svg.getAttribute("aria-label")!=="Touchpad "+name ||
+                  svg.getBoundingClientRect().width<15) throw Error();
+            }
+            if (get('[data-do="file"]') || get('#trace').scrollWidth>get('#trace').clientWidth+1) throw Error();
+            checkCaps(8,['L1','R1','L2','R2']);
+            checkCaps(19,['L','R']);
+            click('tab1');
+            if (!get('[data-do="speaker"]')) throw Error();
+            receive('mode|7');
+            if (!get('[data-index="speaker"]')) throw Error();
+            receive('mode|1');
+            click('c2'); click('tab2'); select('c10',3);
             click('settings'); select('language',2); click('master'); click('back');
             for(const i of [1,2,3,4]){
               select('pad',i); click('fine'); click('back');
+              checkCaps(0,['Y','B','A','X']);
+              checkCaps(8,['L','R','ZL','ZR']);
+              if(i===2){
+                checkCaps(19,['L','R']);
+                checkCaps(26,['SL','SR','SL','SR']);
+                receive('mode|0');
+                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0|Joy-Con 2');
+                if(get('[data-do="solo"]') || get('[data-index="11"]')) throw Error();
+                click('fine');
+                if(!get('[data-index="11"]') || !get('[data-index="12"]')) throw Error();
+                click('back');
+                receive('link|1,2,0,0,1,0,0');
+                click('connect');
+                if(!get('.lanes').textContent.includes('R · Connecting') || !get('[data-do="doneLink"]') || get('#joyStats')) throw Error();
+                receive('link|3,3,0,0,1,0,0');
+                if(get('.lanes').querySelectorAll('.accent').length!==2) throw Error();
+                click('doneLink');
+                click('connect'); select('guide',1); click('back');
+                if(+get('[data-select="pad"]').value!==2) throw Error();
+                receive('frame|0,0,0,0,0,0,0,0,0,0,0,0,0|Joy-Con 2');
+                receive('link|0,0,0,1,1,0,0');
+                click('connect');
+                if(!get('[data-do="unpair"]')) throw Error();
+                receive('link|2,0,0,1,1,0,0');
+                receive('frame|0,0,1,0,0,0,0,0,0,0,0,0,0|Joy-Con 2');
+                if(!get('[data-do="start"]') || !get('[data-do="unpair"]')) throw Error();
+                click('back'); click('settings');
+                receive('link|3,3,0,0,1,0,0');
+                if(get('#joyStats').closest('details').open) throw Error();
+                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,140,3,105,72,122,80,19,-2,66,0,0,0,1,19,0|Joy-Con 2');
+                if(!get('[data-do="testJoy"]') || !get('#joyStats').textContent.includes('122')) throw Error();
+                if(!get('#joyStats').textContent.includes('Button presses 19') || !get('#joyStats').textContent.includes('Pre-FX')) throw Error();
+                click('back');
+                receive('mode|65');
+                receive('frame|1,1,1,280,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,-1,140,2,0,0,100,70,5,-2,66,0,0,0,1,5,0,4,4,4,4|Joy-Con 2');
+                if([...get('#trace').querySelectorAll('.key')].filter(el=>el.textContent==='A').length<5) throw Error();
+                for (const [bit,name] of [[26,"SL"],[27,"SR"],[28,"SL"],[29,"SR"],[14,"L3"],[15,"R3"]]){
+                  receive('frame|1,1,1,280,0,0,0,0,'+(1<<bit)+',0,0,0,0|Joy-Con 2');
+                  if(!get('#trace .key.last').textContent.includes(name)) throw Error();
+                }
+                receive('mode|0');
+              }
               if(i===2 || i===4){
+                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,77,-1,140|Joy-Con');
+                if(!get('#trace').textContent.includes("Width 77%") || get('[data-index="12"]')) throw Error();
+                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,95,140|Joy-Con');
+                if(!get('#trace').textContent.includes("Snap")) throw Error();
                 select('c8',6); click('c7');
                 if(get('[data-select="c8"]')) throw Error();
                 click('c7');

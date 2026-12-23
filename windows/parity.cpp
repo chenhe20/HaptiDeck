@@ -1,0 +1,160 @@
+#include "../portable/Player.hpp"
+#include <cassert>
+#include "PadInput.hpp"
+#include <cstdio>
+#include <cmath>
+using namespace undertone;
+
+void checkReports() {
+  for (bool bluetooth : {false,true}) {
+    uint8_t bytes[78]={};
+    bytes[0]=bluetooth?0x31:1;
+    auto p=bytes+(bluetooth?2:1);
+    int n=bluetooth?78:64;
+    p[32]=p[36]=128;
+    p[0]=p[1]=p[2]=p[3]=128;
+    {
+      PadInput axis;
+      p[0]=0; p[1]=255; p[2]=255; p[3]=0;
+      axis.read(bytes,n,10);
+      Controls c;
+      axis.merge(c,11);
+      assert(c.lx<-.99 && c.ly<-.99 && c.rx>.99 && c.ry>.99);
+      p[0]=p[1]=p[2]=p[3]=128;
+      axis.read(bytes,n,12);
+      axis.merge(c,13);
+      assert(!c.lx && !c.ly && !c.rx && !c.ry);
+    }
+    for (int bit=0;bit<19;++bit) {
+      PadInput pad;
+      p[7]=8;
+      assert(pad.read(bytes,n,1));
+      if (bit<4) p[7]|=16<<bit;
+      else if (bit<8) p[7]=(bit-4)*2;
+      else if (bit==10 || bit==11) p[bit-6]=225;
+      else if (bit<16) p[8]=1<<(bit-8);
+      else p[9]=1<<(bit-16);
+      assert(pad.read(bytes,n,2));
+      p[7]=8;p[8]=p[9]=p[4]=p[5]=0;
+      assert(pad.read(bytes,n,3));
+      Controls input;
+      pad.merge(input,4);
+      if (bit==10 || bit==11) assert((bit==10?input.lt:input.rt)>.8f);
+      else assert(input.taps==(1u<<bit));
+      input={};pad.merge(input,5);
+      assert(!input.taps && !input.held && !input.lt && !input.rt);
+    }
+    PadInput pad;
+    p[32]=0; p[33]=60;
+    assert(pad.read(bytes,n,1) && (pad.ui & PadInput::Contact));
+    p[33]=240;pad.read(bytes,n,2);
+    assert((pad.ui & PadInput::Swipe) && pad.drag>0);
+    p[33]=10;pad.read(bytes,n,3);
+    assert((pad.ui & PadInput::LeftSwipe) && pad.drag<0);
+    p[35]=32;pad.read(bytes,n,4);
+    assert((pad.ui & PadInput::Down) && pad.drag<0);
+    p[35]=0;pad.read(bytes,n,5);
+    assert((pad.ui & PadInput::Up) && pad.drag>0);
+    p[32]=128;pad.read(bytes,n,6);
+    assert(pad.finger==-1 && !pad.read(bytes,12,7));
+  }
+  puts("Bluetooth and USB: 19 short taps, contact, four swipes and release passed");
+}
+int main() {
+  checkReports();
+  Performance kit;
+  for(int i=0;i<6;++i) {
+    kit.observe(.5*i,1,1);
+    kit.observe(.5*i+.08,0,0);
+  }
+  assert(kit.locked && std::round(60/kit.quarter)==120);
+  kit.observe(5,0,0);
+  assert(!kit.locked);
+  for(int key=0;key<19;key++){
+    Player player;
+    player.waveform=true;
+    player.solo=true;
+    Controls c;
+    if(key==10) c.lt=.85f;
+    else if(key==11) c.rt=.85f;
+    else c.taps=1u<<key;
+    float dry[960]={},wet[960]={},peak=0;
+    for(int j=0;j<4;++j){
+      auto p=player.tick(dry,wet,480,.54f,j?Controls{}:c);
+      if(!j) assert(p.cue);
+      for(auto x:wet)peak=std::max(peak,std::abs(x));
+    }
+    assert(peak>.001f);
+    assert(player.stream.size()>=64);
+  }
+  Player fast;
+  Controls c;
+  float dry[960]={},wet[960]={};
+  c.taps=1;
+  auto first=fast.tick(dry,wet,480,.54f,c);
+  c.taps=2;
+  auto second=fast.tick(dry,wet,480,.54f,c);
+  assert(first.cue && second.cue && first.b!=second.b);
+  puts("Beat lock/reset, 19 voices on silence and consecutive 10 ms presses passed");
+  Stage stage;
+  Pulse v;
+  stage.update(v,0,0,0,0,.8,.45);
+  assert(stage.phase==Stage::Silent && !v.r && !v.force);
+  stage.update(v,.02,.2,0,0,.8,.45);
+  assert(stage.phase==Stage::Warm && v.b>v.r && v.rest==2);
+  v.attack=.8f;
+  stage.update(v,.04,.2,.8,.1,.8,.45);
+  assert(stage.phase==Stage::Groove && v.hit>v.rest && v.force>v.rest);
+  auto effect=v.effects(true,true);
+  assert(effect[1]==4 && effect[10]==0x26 && effect[21]==0x21 && effect[45]==v.g);
+  v.attack=0;
+  stage.update(v,.84,.2,0,.01,.8,.45);
+  assert(stage.phase==Stage::Gap && !v.hit);
+  v.attack=.9f;
+  stage.update(v,.88,.2,.9,.4,.8,.45);
+  assert(stage.phase==Stage::Drop && v.r==204 && v.g==196 && v.b==185);
+  stage.update(v,1,.3,.3,0,0,0);
+  assert(!v.r && !v.g && !v.b && !v.hit && !v.force);
+  v={};stage={};
+  for(int i=0;i<115;i++) stage.update(v,i*.02,.1,0,i>=50 ? (i-50)*.015 : 0,.8,.45);
+  assert(stage.phase==Stage::Build);
+  puts("All six lighting phases, brightness, strike and release passed");
+  for(int key=0; key<19; ++key) {
+    Player player;
+    player.waveform=true;
+    Controls pad;
+    float src[1920],dst[1920];
+    bool changed=false, feedback=false;
+    for(int j=0;j<65;++j) {
+      for(int i=0;i<1920;i++) src[i]=.25f*std::sin((i/2+j*960)*.035f);
+      pad={};
+      if(j==45) {
+        if(key==10) pad.lt=.8f;
+        else if(key==11) pad.rt=.8f;
+        else pad.taps=1u<<key;
+      }
+      auto p=player.tick(src,dst,960,.54f,pad);
+      if(j==45) feedback=p.left>0 || p.right>0;
+      for(int i=0;i<1920;i++){
+        assert(std::isfinite(dst[i]));
+        if(j<45) assert(dst[i]==src[i]);
+        if(j>=45 && std::abs(src[i]-dst[i])>.001f) changed=true;
+      }
+    }
+    if(!changed || !feedback) { printf("key %d failed, changed=%d feedback=%d\n",key,changed,feedback);return 4; }
+  }
+  puts("19 buttons and triggers, neutral bypass and mixed samples passed");
+  Player room;
+  room.speaker=true;
+  float src[1920],dst[1920];
+  for(int i=0;i<1920;i++) src[i]=.4f*std::sin((i/2)*.1f);
+  for(int i=0;i<3;i++) room.tick(src,dst,960,.54f);
+  auto codec=utCodecCreate();
+  uint8_t packet[62]={};
+  assert(codec && room.stream.size()>=64 && utEncode(codec,room.stream.data(),.3f,packet));
+  float pcm[960]={};
+  assert(utDecodeTest(packet,pcm)==960);
+  assert(std::any_of(pcm,pcm+960,[](float x){return std::abs(x)>.00001f;}));
+  utCodecDestroy(codec);
+  puts("DualSense speaker Opus round trip passed");
+}

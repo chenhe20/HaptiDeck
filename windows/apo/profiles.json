@@ -1,0 +1,38 @@
+[
+  {
+    "name": "UR22C",
+    "extension": "bd569c22-74c5-4ce0-9d61-43866307d6ff",
+    "hardware": "USB\\VID_0499&PID_172F&REV_0320",
+    "driver": "2.1.9.0",
+    "interfaces": ["Wave172f00480000", "Wave172f00480001", "Wave172f00480002"],
+    "pin": "{DFF21FE3-F70F-11D0-B917-00A0C9223196}",
+    "effects": "empty"
+  },
+  {
+    "name": "V9Pro",
+    "extension": "72480cea-7017-4454-b1c1-41e5af91b728",
+    "hardware": "USB\\VID_291D&PID_385D&REV_0012&MI_01",
+    "driver": "10.0.26100.8972",
+    "interfaces": ["GLOBAL"],
+    "pin": "{DFF21CE1-F70F-11D0-B917-00A0C9223196}",
+    "effects": "inbox"
+  },
+  {
+    "name": "AMDDisplay",
+    "extension": "28ec4da2-aaed-4465-8c1a-ae5720696ab6",
+    "hardware": "HDAUDIO\\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_100A",
+    "driver": "10.0.1.41",
+    "interfaces": ["e2DPOut2Topo"],
+    "pin": "{E47E4031-3EA6-418D-8F9B-B73843CCBA97}",
+    "effects": "free-efx"
+  },
+  {
+    "name": "Realtek897",
+    "extension": "7cdf66fa-75e5-4eb7-86e2-b42628ba62c2",
+    "hardware": "HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_10438850&REV_1005",
+    "driver": "6.0.9273.1",
+    "interfaces": ["SingleLineOutTopo"],
+    "pin": "{DFF21CE1-F70F-11D0-B917-00A0C9223196}",
+    "effects": "{A29EB043-6CE2-4ee2-B38C-F58719E0D88F}"
+  }
+]
