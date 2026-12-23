@@ -10,7 +10,7 @@
 #include "vst3/Bridge.hpp"
 #include "MixFollow.hpp"
 #include "Sony.hpp"
-#include "PadInput.hpp"
+#include "DualSenseReader.hpp"
 #include "Panel.hpp"
 #include "Switch2.hpp"
 #include <SDL3/SDL.h>
@@ -29,7 +29,7 @@ extern "C" void hd_classic_pair(unsigned side);
 struct Controller {
   Sony sony;
   PadInput raw;
-  SDL_hid_device* input=nullptr;
+  DualSenseReader input;
   float pendingL=0,pendingR=0;
   void consume() {
     c.clearJoyEdges(); c.taps=0; c.drag=c.hitL=c.hitR=0;
@@ -58,6 +58,7 @@ struct Controller {
     }
     Uint8 packet[128];
     int size=SDL_hid_read_timeout(waiting,packet,sizeof packet,0);
+    if(size>0)raw.read(packet,size,SDL_GetTicks());
     if (size!=0) cancelWait();
     return size>0;
   }
@@ -131,8 +132,7 @@ struct Controller {
   }
   void close() {
     cancelWait();
-    if (input) SDL_hid_close(input);
-    input=nullptr; raw={}; consume();
+    input.close();raw={};consume();
     if (pad) {
       send({}, false, false, true);
       sony.close();
@@ -156,6 +156,7 @@ struct Controller {
   void poll() {
     SDL_Event e;
     uint32_t sdlTaps=0;
+    PadInput::Strikes sdlPresses;
     const int mapping[] = {1, 2, 0, 3, 12, 16, 13, 14, 15, 8, 9,
                            4, 6, 7, 5, 18, -1, -1, -1, -1, 17};
     while (SDL_PollEvent(&e)) {
@@ -166,8 +167,11 @@ struct Controller {
           (e.gbutton.which == SDL_GetGamepadID(pad) ||
            (peer && e.gbutton.which == SDL_GetGamepadID(peer))) &&
           e.gbutton.button < std::size(mapping) &&
-          mapping[e.gbutton.button] >= 0)
-        sdlTaps |= 1u << mapping[e.gbutton.button];
+          mapping[e.gbutton.button] >= 0){
+        auto bit=1u<<mapping[e.gbutton.button];
+        sdlTaps|=bit;
+        if(input)sdlPresses.push(bit,e.gbutton.timestamp?e.gbutton.timestamp/1000000:SDL_GetTicks());
+      }
       if (pad && e.type==SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.which==SDL_GetGamepadID(pad)) {
         if (e.gaxis.axis==SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
           pendingL=std::max(pendingL,e.gaxis.value/32767.f);
@@ -179,7 +183,7 @@ struct Controller {
                   e.type==SDL_EVENT_GAMEPAD_TOUCHPAD_UP) &&
           e.gtouchpad.which==SDL_GetGamepadID(pad) && !input)
         raw.touch(e.type==SDL_EVENT_GAMEPAD_TOUCHPAD_UP?-1:e.gtouchpad.finger,
-                  e.gtouchpad.x,e.gtouchpad.y,GetTickCount64());
+                  e.gtouchpad.x,e.gtouchpad.y,SDL_GetTicks());
     }
     if (peer && !SDL_GamepadConnected(peer)) {
       SDL_CloseGamepad(peer);
@@ -215,7 +219,7 @@ struct Controller {
         // congestion fallback. A write failure must not drop touch reports.
         if (SDL_GetGamepadVendor(pad)==0x054c &&
             SDL_GetGamepadProduct(pad)==0x0ce6 && SDL_GetGamepadPath(pad))
-          input=SDL_hid_open_path(SDL_GetGamepadPath(pad));
+          input.open(SDL_GetGamepadPath(pad));
         wchar_t title[256] = {};
         auto text = SDL_GetGamepadName(pad);
         if (text)
@@ -289,26 +293,18 @@ struct Controller {
           (SDL_GetGamepadButton(pad, SDL_GamepadButton(i)) ||
            (peer && SDL_GetGamepadButton(peer, SDL_GamepadButton(i)))))
         c.held |= 1u << mapping[i];
-    // Only the output worker touches its HID handle. SDL events remain
-    // available when a separate raw input handle could not be opened.
-    auto sensor=input;
-    auto stamp=GetTickCount64();
-    if (sensor) {
-      unsigned valid=0;
-      Uint8 bytes[128];
-      for (int i=0;i<128;++i) {
-        int n=SDL_hid_read_timeout(sensor,bytes,sizeof bytes,0);
-        if (n<0) {SDL_hid_close(input);input=nullptr;raw={};break;}
-        if (!n) break;
-        if(raw.read(bytes,n,stamp))++valid;
+    int valid=input?input.drain(raw):0;
+    if(valid<0){raw={};sony.congested=false;}
+    auto stamp=SDL_GetTicks();
+    if(input && sony.hid)sony.observeInput(stamp,unsigned(valid));
+    bool native=input && raw.last && stamp-raw.last<120;
+    if(native)c.held=raw.held;
+    if(input){
+      // Reconcile after draining HID so equal-time native chords stay intact.
+      while(sdlPresses.tail!=sdlPresses.head){
+        auto e=sdlPresses.items[sdlPresses.tail++%sdlPresses.items.size()];
+        if(e.at+160>=stamp)raw.press(e.mask,std::min(stamp,e.at),true);
       }
-      if(sony.hid)sony.observeInput(SDL_GetTicks(),valid);
-    }
-    // A single source owns the edge for this frame, so SDL cannot double-fire
-    // a button that the native reader already saw on a previous tick.
-    bool native=raw.last && stamp-raw.last<120;
-    if (native) c.held=raw.held;
-    if(native){
       if(!c.taps)c.taps=raw.strikes.take(stamp);
     }else c.taps|=sdlTaps | (c.held & ~previous);
     if (!kind(pad)) {

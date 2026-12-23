@@ -26,6 +26,37 @@ struct PadInput {
     }
     void discard(){tail=head;}
   } strikes;
+  // Windows delivers the same physical button on the raw HID and SDL
+  // handles. Pair only across handles, one occurrence at a time. Never
+  // debounce a second press from the same stream, even at the same time.
+  struct Copies {
+    struct Edge { uint64_t at; uint32_t mask; bool sdl; };
+    std::array<Edge,64> pending{};
+    unsigned first=0,end=0;
+    uint32_t unique(uint32_t mask,uint64_t now,bool sdl) {
+      if(!mask)return 0;
+      while(first!=end){
+        auto& e=pending[first%pending.size()];
+        if(e.mask && now<=e.at+40)break;
+        ++first;
+      }
+      for(auto i=first;i!=end && mask;++i){
+        auto& e=pending[i%pending.size()];
+        if(e.sdl==sdl || now+40<e.at || now>e.at+40)continue;
+        auto shared=e.mask&mask;
+        e.mask&=~shared;
+        mask&=~shared;
+      }
+      if(mask){
+        if(end-first==pending.size())++first;
+        pending[end++%pending.size()]={now,mask,sdl};
+      }
+      return mask;
+    }
+  } copies;
+  void press(uint32_t mask,uint64_t now,bool sdl){
+    strikes.push(copies.unique(mask,now,sdl),now);
+  }
   uint32_t held=0, ui=0;
   float lx=0,ly=0,rx=0,ry=0;
   // A short flick and its return to centre can arrive in one HID batch.
@@ -72,7 +103,7 @@ struct PadInput {
     unsigned d=p[7]&15;
     uint32_t mask=(p[7]>>4) | ((d<8?hat[d]:0)<<4) |
                   ((p[8]&0xf3u)<<8) | ((p[9]&7u)<<16);
-    strikes.push(mask&~held,now);
+    press(mask&~held,now,false);
     held=mask;
     lt=p[4]/255.f;rt=p[5]/255.f;
     peakL=std::max(lt,peakL); peakR=std::max(rt,peakR);

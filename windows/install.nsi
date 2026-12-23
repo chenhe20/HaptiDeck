@@ -5,16 +5,16 @@ Unicode True
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 Name "HaptiDeck"
-OutFile "..\..\HaptiDeck-0.12.0.44-Windows-x64-Setup.exe"
+OutFile "..\..\HaptiDeck-0.12.0.45-Windows-x64-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\HaptiDeck"
 Icon "app.ico"
 UninstallIcon "app.ico"
 SetCompressor /FINAL zlib
-VIProductVersion "0.12.0.44"
+VIProductVersion "0.12.0.45"
 VIAddVersionKey "ProductName" "HaptiDeck"
 VIAddVersionKey "FileDescription" "HaptiDeck Windows x64 Setup"
-VIAddVersionKey "FileVersion" "0.12.0.44"
+VIAddVersionKey "FileVersion" "0.12.0.45"
 VIAddVersionKey "LegalCopyright" "HaptiDeck contributors"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HaptiDeck"
 !define WVKEY "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -32,13 +32,15 @@ Page custom PriPage PriLeave
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !include "pri\Wizard.nsh"
-LangString Intro ${LANG_SIMPCHINESE} "安装到当前用户，创建桌面和开始菜单快捷方式。缺少 Microsoft Edge WebView2 运行时才会从本包安装。$\r$\n$\r$\n本包可离线安装。下一页可选择 PRI 系统混音。启用后会更改 Windows 音频保护和默认输出的音效。"
-LangString Intro ${LANG_ENGLISH} "Installs for the current user with desktop and Start menu shortcuts. Includes the offline Microsoft Edge WebView2 Runtime installer for PCs that need it.$\r$\n$\r$\nOptional PRI system mixing on the next page changes Windows audio protection and device effects."
+LangString Intro ${LANG_SIMPCHINESE} "安装到当前用户，创建桌面和开始菜单快捷方式。缺少 Microsoft Edge WebView2 运行时才会从本包安装。$\r$\n$\r$\n本包可离线安装。支持的设备默认勾选系统混音，可在下一页取消。启用会降低 Windows 音频保护，并替换默认播放设备的音效。"
+LangString Intro ${LANG_ENGLISH} "Installs for the current user with desktop and Start menu shortcuts. Includes the offline Microsoft Edge WebView2 Runtime installer for PCs that need it.$\r$\n$\r$\nSystem mix is preselected on supported outputs. You can uncheck it on the next page. Enabling it reduces Windows audio protection and replaces device effects."
 LangString Busy ${LANG_SIMPCHINESE} "请先右键托盘图标退出 HaptiDeck，再点重试。"
 LangString Busy ${LANG_ENGLISH} "Quit HaptiDeck from its tray menu, then retry."
 LangString ErrorWV ${LANG_SIMPCHINESE} "WebView2 运行时安装失败。请检查设备策略或系统更新后重试。"
 LangString ErrorWV ${LANG_ENGLISH} "WebView2 Runtime installation failed. Check device policies or system updates and try again."
 Function .onInit
+  StrCpy $PriEnabled ${BST_UNCHECKED}
+  StrCpy $PriChoiceState ${BST_CHECKED}
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_OK|MB_ICONSTOP "Windows 10/11 x64 required." /SD IDOK
@@ -96,9 +98,16 @@ Section
     nsExec::ExecToLog '"$PLUGINSDIR\HaptiDeckPRI.exe" --prepare "$PriTarget" "$INSTDIR"'
     Pop $PriResult
     ${If} $PriResult != 0
-      MessageBox MB_ICONSTOP|MB_OK "$(PriFailed)" /SD IDOK
-      SetErrorLevel 6
-      Abort
+      ${If} ${FileExists} "$INSTDIR\VST3\HaptiDeck.vst3\Contents\x86_64-win\HaptiDeck.vst3"
+        ; Never replace a potentially loaded module on a failed upgrade.
+        MessageBox MB_ICONSTOP|MB_OK "$(PriFailed)" /SD IDOK
+        SetErrorLevel 6
+        Abort
+      ${Else}
+        ; A newly detected conflict must not prevent first-time local use.
+        StrCpy $PriEnabled ${BST_UNCHECKED}
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(PriFailed)" /SD IDOK
+      ${EndIf}
     ${EndIf}
   ${EndIf}
   SetOutPath "$INSTDIR"
@@ -109,8 +118,13 @@ Section
   File "..\.build\windows\Beat.wav"
   File "..\.build\windows\LICENSE"
   File "..\.build\windows\*.txt"
+  ; Do not recursively search the build tree for matching plugin names.
+  ; Old standalone builds must never appear alongside the verified bundle.
+  SetOutPath "$INSTDIR\VST3\HaptiDeck.vst3\Contents\x86_64-win"
+  File "..\.build\vst\HaptiDeck.vst3\Contents\x86_64-win\HaptiDeck.vst3"
+  SetOutPath "$INSTDIR\VST3\HaptiDeck.vst3\Contents\Resources"
+  File "..\.build\vst\HaptiDeck.vst3\Contents\Resources\moduleinfo.json"
   SetOutPath "$INSTDIR\VST3"
-  File /r "..\.build\vst\HaptiDeck.vst3"
   File "..\.build\vst\Steinberg-LICENSE.txt"
   File "..\.build\vst\README.md"
   SetOutPath "$INSTDIR\PRI"
@@ -127,7 +141,7 @@ Section
     CreateShortcut "$DESKTOP\HaptiDeck.lnk" "$INSTDIR\HaptiDeck.exe"
     CreateShortcut "$SMPROGRAMS\HaptiDeck.lnk" "$INSTDIR\HaptiDeck.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "HaptiDeck"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.12.0.44"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.12.0.45"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\HaptiDeck.exe"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

@@ -6,6 +6,27 @@
 using namespace undertone;
 
 void checkReports() {
+  for(bool first:{false,true}){
+    PadInput fused;
+    for(unsigned i=0;i<1000;++i){
+      auto at=100+i*70;
+      // Each reader independently misses presses. Duplicate deliveries
+      // can arrive in either order, and the two taps must stay distinct.
+      fused.press(2,at,first);
+      if(i%3)fused.press(2,at+1,!first);
+      fused.press(2,at+3,first);
+      fused.press(2,at+8,!first);
+      fused.press(4,at+10,!first);
+      assert(fused.strikes.take(at+12)==2 && fused.strikes.take(at+12)==2);
+      assert(fused.strikes.take(at+12)==4 && !fused.strikes.take(at+12));
+    }
+  }
+  PadInput chord;
+  chord.press(3,90,false);
+  chord.press(1,91,true);
+  chord.press(2,92,true);
+  assert(chord.strikes.take(94)==3 && !chord.strikes.take(94));
+  puts("PASS: 6,000 interleaved HID and SDL presses, missed copies and chords");
   for (bool bluetooth : {false,true}) {
     uint8_t bytes[78]={};
     bytes[0]=bluetooth?0x31:1;

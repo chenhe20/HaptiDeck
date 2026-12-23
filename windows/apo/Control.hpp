@@ -148,6 +148,7 @@ struct Channel {
     settings.v[P::Density]=percent(p->density);settings.v[P::Width]=percent(p->width);
     settings.v[P::Glide]=percent(p->glide);
     bool event=false;
+    float drag=next.drag;
     const DWORD now=GetTickCount();
     while(tail!=head) {
       auto& e=p->events[tail++ % Page::capacity];
@@ -155,10 +156,14 @@ struct Channel {
       next.taps=read(e.taps)&0x7ffff;
       next.hitL=positive(e.left); next.hitR=positive(e.right);
       next.rollHitL=read(e.roll)&1; next.rollHitR=read(e.roll)&2;
-      next.drag=value(e.drag);
+      float motion=value(e.drag);
+      if(motion!=0)drag=motion;
       event=true;
-      break;
+      // Continuous touch motion may precede a button in the same block.
+      // Consume it with the press, never delay a button behind a swipe.
+      if(next.taps || next.hitL || next.hitR)break;
     }
+    next.drag=drag;
     if(seq!=read(p->seq))return false;
     InterlockedExchange(&p->tail,LONG(tail));
     if(event)InterlockedIncrement(&p->delivered);
@@ -194,7 +199,10 @@ struct Channel {
     InterlockedExchange(&p->pose,int(c.unstable)|(c.turning<<1)|(c.flippedL<<2)|(c.flippedR<<3)|
                                     (c.rollHitL<<4)|(c.rollHitR<<5));
     InterlockedExchange(&p->bpm,LONG(std::clamp(bpm,75,200)));
-    if(v[P::Volume] && (c.taps || c.hitL>0 || c.hitR>0 || c.drag!=0)) {
+    // Keep the latest drag in the snapshot and latch at most one standalone
+    // swipe. A busy touchpad must never evict discrete taps from the FIFO.
+    if(v[P::Volume] && (c.taps || c.hitL>0 || c.hitR>0 ||
+                       (c.drag!=0 && read(p->head)==read(p->tail)))) {
       unsigned head=read(p->head), tail=read(p->tail);
       if(head-tail>=Page::capacity) InterlockedIncrement(&p->dropped);
       auto &e=p->events[head % Page::capacity];

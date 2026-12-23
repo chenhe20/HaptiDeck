@@ -75,6 +75,16 @@ static void burst() {
         CHECK(c.taps==k && !c.held && decoded.pad==2 && bpm==142);
     }
     CHECK(!rx.receive(c,decoded,bpm) && page.delivered==9);
+    for(int round=0;round<100;++round){
+        for(int j=0;j<100;++j){
+            c={};c.drag=(j&1)?.9f:-.5f;
+            if(j%10==1)c.taps=2;
+            tx.send(c,cfg,142);
+        }
+        for(int i=0;i<10;++i)CHECK(rx.receive(c,decoded,bpm) && c.taps==2);
+        CHECK(!rx.receive(c,decoded,bpm) && !page.dropped);
+    }
+    puts("PASS: 1,000 presses interleaved with 10,000 touchpad samples");
     c={};c.hitR=.7f;tx.send(c,cfg,142);
     c={};c.hitL=.6f;tx.send(c,cfg,142);
     CHECK(rx.receive(c,decoded,bpm) && !c.hitL && c.hitR>.69f);
