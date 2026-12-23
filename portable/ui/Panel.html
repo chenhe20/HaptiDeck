@@ -1062,6 +1062,8 @@
         if (!on) return "";
         let message="",action="";
         if (link[2]) message=t("震动传输拥堵，正在恢复","Restoring vibration");
+        else if(pad===1 && connected && frame[25])
+          message=t("手柄电量低，震动可能暂停，请充电","Low controller battery · Charge if vibration stops");
         else if(link[6]) {
           message=t("原声 · 混音未连接","Original audio · Mix offline");
           action=button("retryMix",t("重试混音","Retry mix"),"test");
@@ -1168,7 +1170,7 @@
               "Only use an existing silent bus. The complete mix goes to the default output. Avoid audible devices.")),
             pick("bus",[t("关闭","Off"),...buses],bus,t("独立音源","Source bus")));
         }
-        if (!android && pad===2)
+        if (!android && (pad===1 || pad===2))
           rows+='<details class="diagnostics" '+(showDiagnostics?"open":"")+'><summary>'+t("连接诊断","Connection details")+'</summary><div id="joyStats"></div></details>';
         if (android && pad !== 1 && pad !== 2)
           rows += row(
@@ -1613,7 +1615,16 @@
         const bleError = document.getElementById("bleError");
         if (bleError) bleError.textContent = status;
         const stats=document.getElementById("joyStats");
-        if (stats) {
+        if (stats && pad===1) {
+          const lines=[];
+          if(frame[21]===4){
+            if(frame[24])lines.push(t("电池电压 ","Battery ")+(frame[24]/1000).toFixed(2)+" V");
+            lines.push(t("输入 ","Input ")+frame[22]+t(" · 震动发包 "," · Motor writes ")+frame[23]);
+            lines.push(frame[28]+" Hz"+t(" · 写入错误 "," · Write errors ")+frame[26]+t(" · 重试 "," · Retry ")+frame[27]);
+          } else lines.push(t("等待手柄连接","Waiting for controller"));
+          stats.textContent=lines.join("\n");
+          stats.style.whiteSpace="pre-line";
+        } else if (stats) {
           const lines=[];
           for(let i=0;i<2;i++) if(frame[21] & (1<<i))
             lines.push((i?"R":"L")+t(" · 输入 "," · Input ")+frame[22+2*i]+t(" · 震动发包 "," · Motor writes ")+frame[23+2*i]);
@@ -1776,10 +1787,10 @@
           return;
         }
         if (kind === "frame") {
-          const motion=frame[31];
+          const motion=frame[31], lowPower=frame[25];
           const before=frame.slice(13,18).join();
           frame = data.split(",").map(Number);
-          const redraw = (!android && screen==="main" && pad===2 && motion!==frame[31]) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
+          const redraw = (!android && screen==="main" && ((pad===2 && motion!==frame[31]) || (pad===1 && lowPower!==frame[25]))) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
           on = !!frame[0];
           local = !!frame[1];
           connected = !!frame[2];

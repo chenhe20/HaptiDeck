@@ -207,7 +207,7 @@ fn connect(r: &Arc<Radio>, index: usize, addr: u64, kind: BluetoothAddressType) 
         BluetoothLEDevice::FromBluetoothAddressWithBluetoothAddressTypeAsync(addr, kind)?.join()?;
     // Keep the link alive only while this session is selected. Unsupported
     // adapters continue with their normal WinRT connection policy.
-    let _session = if index < 2 { maintain(&dev).ok() } else { None };
+    let _session = maintain(&dev).ok();
     let services = dev
         .GetGattServicesForUuidWithCacheModeAsync(SERVICE, BluetoothCacheMode::Uncached)?
         .join()?;
@@ -228,15 +228,11 @@ fn connect(r: &Arc<Radio>, index: usize, addr: u64, kind: BluetoothAddressType) 
         )))
     };
     let (motor, ctrl, input) = (get(MOTOR[index])?, get(CTRL)?, get(INPUT)?);
-    // Per-link hint, scoped to this Joy-Con session. Some adapters and
-    // older versions of Windows do not expose it. Keep GATT working there.
-    let _preferred = if index < 2 {
-        BluetoothLEPreferredConnectionParameters::ThroughputOptimized()
-            .and_then(|mode| dev.RequestPreferredConnectionParameters(&mode))
-            .ok()
-    } else {
-        None
-    };
+    // Apply the same per-link throughput hint to both Switch 2 models.
+    // Unsupported adapters continue with Windows' default parameters.
+    let _preferred = BluetoothLEPreferredConnectionParameters::ThroughputOptimized()
+        .and_then(|mode| dev.RequestPreferredConnectionParameters(&mode))
+        .ok();
     // A write completion is not a controller acknowledgement. Match
     // both the command and subcommand. Some firmware omits a reply, so
     // retain the same bounded fallback as the Swift implementation.
@@ -453,10 +449,10 @@ fn open_lane(q: &Arc<Radio>, slot: usize, addr: u64, kind: BluetoothAddressType)
     });
 }
 
-// Already connected Joy-Cons may no longer advertise. Query only active
+// Already connected Switch 2 controllers may no longer advertise. Query only active
 // links, then require the side-specific motor and input characteristics
 // in connect() before sending any initialization command.
-fn resume_joy(r: &Arc<Radio>) -> Result<()> {
+fn resume_connected(r: &Arc<Radio>, pro: bool) -> Result<()> {
     use windows::Devices::Enumeration::DeviceInformation;
     let selector = BluetoothLEDevice::GetDeviceSelectorFromConnectionStatus(
         BluetoothConnectionStatus::Connected,
@@ -465,8 +461,9 @@ fn resume_joy(r: &Arc<Radio>) -> Result<()> {
     for i in 0..devices.Size()? {
         let info = devices.GetAt(i)?;
         let slot = match info.Name()?.to_string().as_str() {
-            "Joy-Con 2 (L)" => 0,
-            "Joy-Con 2 (R)" => 1,
+            "Joy-Con 2 (L)" if !pro => 0,
+            "Joy-Con 2 (R)" if !pro => 1,
+            "Nintendo Switch 2 Pro Controller" if pro => 2,
             _ => continue,
         };
         if r.stop.load(Acquire) {
@@ -527,9 +524,7 @@ fn scan(r: Arc<Radio>, pro: bool) -> Result<()> {
     }))?;
     watcher.Start()?;
     r.error.store(0, Release);
-    if !pro {
-        let _ = resume_joy(&r);
-    }
+    let _ = resume_connected(&r, pro);
     while !r.stop.load(Acquire) {
         thread::sleep(Duration::from_millis(200));
         if watcher.Status()? == BluetoothLEAdvertisementWatcherStatus::Aborted {

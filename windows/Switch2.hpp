@@ -21,12 +21,24 @@ struct SwitchRadio {
     struct Edge { double time; uint32_t taps,rails,shoulders; };
     std::deque<Edge> queue[2];
     int lastMask=0;
+    unsigned proMillivolts=0;
+    bool proLow=false;
+    // The Pro has a single BLE link but drives both grips.
+    static int gripMask(int links) { return links==4 ? 3 : links; }
+    void proPower(const uint8_t* bytes) {
+        // Report 0x05 offset 0x1f. Advisory only, never suppress motor output.
+        unsigned mv=bytes[31] | (unsigned(bytes[32])<<8);
+        if(mv<1800 || mv>5000)return;
+        proMillivolts=mv;
+        if(mv<3200)proLow=true;
+        if(mv>=3300)proLow=false;
+    }
     ~SwitchRadio() { stop(); }
     void stop() {
         if (radio)
             hd_stop(radio);
         radio = nullptr;
-        lastMask=0;
+        lastMask=0;proMillivolts=0;proLow=false;
         for(auto &q:queue) q.clear();
         for(auto &bits:shoulders) bits=0;
         for (auto &l : lane)
@@ -87,6 +99,7 @@ struct SwitchRadio {
             c.taps=c.joyLeft | c.joyRight;
         }
         lastMask=mask;
+        if(mask!=4){proMillivolts=0;proLow=false;}
         for (int i = 0; i < 3; i++) {
             if (mask <= 0 || !(mask & (1 << i))) {
                 if(i<2) queue[i].clear();
@@ -97,6 +110,7 @@ struct SwitchRadio {
             uint8_t bytes[62];
             // hd_read returns age in milliseconds plus one, zero for empty.
             while (int age=hd_read(radio,i,bytes)) {
+                if(i==undertone::Pro)proPower(bytes);
                 double at=now-.001*(age-1);
                 if(at-lane[i].last>.28) shoulders[i]=0;
                 lane[i].read(bytes,sizeof bytes,i,at,sensitivity);

@@ -568,7 +568,7 @@ struct App {
     lastLink.clear();
     if (!uiSmoke && on && direct()) {
       ble.start(pad == 1);
-      if(pad==2 && ble.radio)startPump();
+      if(ble.radio)startPump();
     }
     keys = held = 0;
     joyCount=presses=0;
@@ -579,7 +579,7 @@ struct App {
     stopPump();
     reset();
     ble.start(profile.pad==1);
-    if(profile.pad==2 && ble.radio)startPump();
+    if(ble.radio)startPump();
     linkOnly=!on;
   }
   void disconnect(){
@@ -821,7 +821,14 @@ struct App {
     msg << L"," << (engine ? int(std::round(engine->field.spread*100)) : 0)
         << L"," << (engine && engine->field.closing() ? int(std::round(engine->field.lastSpeed*100)) : -1)
         << L"," << (engine?engine->tempo():0);
-    if (profile.pad==2 && ble.radio) {
+    if (profile.pad==1 && ble.radio) {
+      msg << L"," << (links==4 ? 4 : 0)
+          << L"," << hd_count(ble.radio,2,0) << L"," << hd_count(ble.radio,2,1)
+          << L"," << (links==4 ? ble.proMillivolts : 0)
+          << L"," << (links==4 && ble.proLow)
+          << L"," << hd_count(ble.radio,2,2) << L"," << hd_count(ble.radio,2,3)
+          << L"," << workerHz;
+    } else if (profile.pad==2 && ble.radio) {
       int mask=hd_mask(ble.radio);
       msg << L"," << std::max(mask,0);
       for (int i=0;i<2;i++)
@@ -907,7 +914,7 @@ struct App {
     }
   }
   int gripMask() const {
-    if(ble.radio)return hd_mask(ble.radio);
+    if(ble.radio)return SwitchRadio::gripMask(hd_mask(ble.radio));
     if(!game.pad)return 0;
     if(!game.peer && game.single())return Controller::kind(game.pad)==0x2006?1:2;
     return 3;
@@ -1078,7 +1085,7 @@ struct App {
                            (track.stream || (mixing && !engine->externalMeter)) ? out.data() + i * 2 : nullptr, len,
                            level, controls, false, profile.pad!=0);
       // One BLE write per pump. Retain attacks from earlier audio blocks.
-      if (profile.pad==2) {
+      if (direct()) {
         strongest.left=std::max(strongest.left,pulse.left);
         strongest.right=std::max(strongest.right,pulse.right);
         strongest.impact=std::max(strongest.impact,pulse.impact);
@@ -1093,7 +1100,7 @@ struct App {
       game.consume();
       i += len;
     }
-    if(profile.pad==2) {
+    if(direct()) {
       pulse.left=strongest.left; pulse.right=strongest.right;
       pulse.impact=strongest.impact; pulse.accent=strongest.accent;
       pulse.weight=strongest.weight; pulse.glide=strongest.glide;

@@ -7,8 +7,8 @@
 13 RCDATA "Pro.png"
 14 RCDATA "Joy.png"
 1 VERSIONINFO
-FILEVERSION 0,12,0,40
-PRODUCTVERSION 0,12,0,40
+FILEVERSION 0,12,0,41
+PRODUCTVERSION 0,12,0,41
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -19,7 +19,7 @@ BEGIN
       VALUE "FileDescription", "HaptiDeck"
       VALUE "ProductName", "HaptiDeck"
       VALUE "ProductVersion", "0.12.0"
-      VALUE "FileVersion", "0.12.0.40"
+      VALUE "FileVersion", "0.12.0.41"
     END
   END
   BLOCK "VarFileInfo"

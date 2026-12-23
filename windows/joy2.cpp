@@ -153,6 +153,29 @@ static void timbre() {
     puts("PASS: both hands, kick vs rim tone, 68/52 ms tails and distinct key accents");
 }
 int main(){
+    {
+        SwitchRadio pro;
+        live=4;
+        pro.start(true);
+        CHECK(pro.gripMask(live)==3 && pro.gripMask(1)==1 && pro.gripMask(2)==2);
+        Report report{};
+        for(int mv:{2520,3220,3340}){
+            report[31]=uint8_t(mv);report[32]=uint8_t(mv>>8);
+            input[Pro].push_back(report);
+            pro.poll(1.);
+            CHECK(pro.proMillivolts==unsigned(mv) && pro.proLow==(mv<3300));
+        }
+        Pulse p{};p.left=p.weight=.7f;
+        pro.send(p);
+        CHECK(sent[Pro][1]==0x50 && sent[Pro][17]==0x10);
+        p.right=p.left;p.left=0;
+        pro.send(p);
+        CHECK(sent[Pro][1]==0x10 && sent[Pro][17]==0x50);
+        live=0;pro.poll(2.);
+        CHECK(!pro.proMillivolts && !pro.proLow);
+        live=3;
+        puts("PASS: Switch 2 Pro battery, left and right grip packets and disconnect");
+    }
     burst();sourceMeter();timbre();
     const int logical[2][8]={{6,4,5,7,9,8,8,10},{0,3,1,2,9,8,9,11}};
     for(int side:{0,1})for(int b=0;b<8;b++){

@@ -194,6 +194,17 @@ public:
               select('pad',i); click('fine'); click('back');
               checkCaps(0,['Y','B','A','X']);
               checkCaps(8,['L','R','ZL','ZR']);
+              if(i===1){
+                receive('mode|0');
+                const proFrame='frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,125,64,';
+                receive(proFrame+'2520,1,0,0,66|Switch 2 Pro');
+                if(!get('.issue').textContent.includes('Low controller battery'))throw Error();
+                click('settings');
+                if(!get('#joyStats').textContent.includes('2.52 V') || !get('#joyStats').textContent.includes('Motor writes 64'))throw Error();
+                click('back');
+                receive(proFrame+'3500,0,0,0,66|Switch 2 Pro');
+                if(get('.issue').textContent)throw Error();
+              }
               if(i===2){
                 checkCaps(19,['L','R']);
                 checkCaps(26,['SL','SR','SL','SR']);
