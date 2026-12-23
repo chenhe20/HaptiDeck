@@ -21,7 +21,7 @@ if($LASTEXITCODE){throw 'VST configure failed'}
 if($LASTEXITCODE){throw 'VST compile failed'}
 $bundle="$b\HaptiDeck.vst3"
 New-Item -Type Directory "$bundle\Contents\Resources" -Force | Out-Null
-& "$b\bin\moduleinfotool.exe" -create -version 0.12.0.39 -path $bundle -output "$bundle\Contents\Resources\moduleinfo.json"
+& "$b\bin\moduleinfotool.exe" -create -version 0.12.0.43 -path $bundle -output "$bundle\Contents\Resources\moduleinfo.json"
 if($LASTEXITCODE){throw 'VST moduleinfo generation failed'}
 & "$b\bin\validator.exe" $bundle *> "$b\validator.txt"
 if($LASTEXITCODE -or !(Select-String -Path "$b\validator.txt" -Pattern 'Result: \d+ tests passed, 0 tests failed')){
@@ -42,4 +42,4 @@ try {
 } finally {$env:PYTHONPATH=$previous}
 Copy-Item "$vst\LICENSE.txt" "$b\Steinberg-LICENSE.txt" -Force
 Copy-Item LICENSE,windows\vst3\README.md $b -Force
-Compress-Archive -LiteralPath $bundle,"$b\Steinberg-LICENSE.txt","$b\LICENSE","$b\README.md" -DestinationPath ..\HaptiDeck-VST3-39-Windows-x64.zip -Force
+Compress-Archive -LiteralPath $bundle,"$b\Steinberg-LICENSE.txt","$b\LICENSE","$b\README.md" -DestinationPath ..\HaptiDeck-VST3-43-Windows-x64.zip -Force

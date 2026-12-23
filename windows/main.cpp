@@ -8,7 +8,7 @@
 #include "AudioFile.hpp"
 #include "Monitor.hpp"
 #include "vst3/Bridge.hpp"
-#include "OutputWatch.hpp"
+#include "MixFollow.hpp"
 #include "Sony.hpp"
 #include "PadInput.hpp"
 #include "Panel.hpp"
@@ -23,6 +23,8 @@
 #include <string>
 #include <windowsx.h>
 using namespace undertone;
+extern "C" unsigned hd_classic_state(bool refresh);
+extern "C" void hd_classic_pair(unsigned side);
 
 struct Controller {
   Sony sony;
@@ -292,19 +294,23 @@ struct Controller {
     auto sensor=input;
     auto stamp=GetTickCount64();
     if (sensor) {
+      unsigned valid=0;
       Uint8 bytes[128];
       for (int i=0;i<128;++i) {
         int n=SDL_hid_read_timeout(sensor,bytes,sizeof bytes,0);
         if (n<0) {SDL_hid_close(input);input=nullptr;raw={};break;}
         if (!n) break;
-        raw.read(bytes,n,stamp);
+        if(raw.read(bytes,n,stamp))++valid;
       }
+      if(sony.hid)sony.observeInput(SDL_GetTicks(),valid);
     }
     // A single source owns the edge for this frame, so SDL cannot double-fire
     // a button that the native reader already saw on a previous tick.
     bool native=raw.last && stamp-raw.last<120;
     if (native) c.held=raw.held;
-    c.taps |= (native ? raw.edges : sdlTaps) | (c.held & ~previous);
+    if(native){
+      if(!c.taps)c.taps=raw.strikes.take(stamp);
+    }else c.taps|=sdlTaps | (c.held & ~previous);
     if (!kind(pad)) {
       auto now=GetTickCount64();
       auto sticks=c.held & 0xc000;
@@ -341,8 +347,7 @@ struct Controller {
     c.ry = -axis(3);
     c.lt = axis(4);
     c.rt = axis(5);
-    raw.edges=0;
-    raw.merge(c,stamp);
+    raw.merge(c,stamp,false);
     pendingL=std::max(pendingL,c.lt);
     pendingR=std::max(pendingR,c.rt);
     c.lt=pendingL; c.rt=pendingR;
@@ -352,7 +357,7 @@ struct Controller {
       SDL_GetGamepadTouchpadFinger(pad, 0, 0, &down, &x, &y, &p);
     if (!native && (down || finger)) {
       raw.touch(down?0:-1,x,y,stamp);
-      raw.merge(c,stamp);
+      raw.merge(c,stamp,false);
     }
     finger = down;
   }
@@ -473,7 +478,10 @@ struct App {
   bool resumeAfterJam=true;
   int lastMode=-1;
   bool linkOnly=false;
-  std::wstring lastLink;
+  deck::MixFollow rack;
+  std::wstring lastLink,lastMix;
+  bool classicGuide=false;
+  Uint64 classicRefresh=0;
   Uint64 congestionSince=0,mixSeen=0;
   bool direct()const{return profile.pad==1 || profile.pad==2;}
   Track track;
@@ -494,7 +502,30 @@ struct App {
   uint32_t keys = 0, held = 0, contact = 0;
   std::array<uint32_t,6> recentJoy{};
   size_t joyCount=0;
-  uint32_t presses=0;
+  PadInput::Strikes localStrikes;
+  // Keep a same-batch flick or a trigger pulse until at least one normal
+  // 10 ms render callback can sample it. Never delay a direction reversal.
+  struct AxisPulse {
+    Uint64 until=0;
+    float last=0;
+    void sample(float& x,Uint64 now){
+      if(x!=0){
+        if(last==0 || last*x<0)until=now+12;
+        last=x;
+      }else if(now<until)x=last;
+      else last=0;
+    }
+  };
+  std::array<AxisPulse,6> axes{};
+  void remember(uint32_t event){
+    if(!event)return;
+    if(joyCount==recentJoy.size()) {
+      std::move(recentJoy.begin()+1,recentJoy.end(),recentJoy.begin());
+      --joyCount;
+    }
+    recentJoy[joyCount++]=event;
+    keys=recentJoy[0];
+  }
   void setLanguage(int i) {
     language = i;
     english = i == 2 ||
@@ -507,15 +538,12 @@ struct App {
   HANDLE finish=nullptr;
   bool resetAudio=false,workerCapture=false;
   Uint64 lastMeter=0;
-  int workerHz=0;
-  unsigned rateTicks=0;
-  Uint64 rateTime=0;
   void stopPump(){
     if(!finish)return;
     SetEvent(finish);
     if(pump.joinable())pump.join();
     CloseHandle(finish);finish=nullptr;
-    workerCapture=false;workerHz=0;rateTime=0;
+    workerCapture=false;
   }
   ~App(){stopPump();}
   void startPump(){
@@ -543,12 +571,6 @@ struct App {
             sink.source=monitor.source;
             tick(input,sink,watch);
             workerCapture=input.rate!=0;
-            auto now=GetTickCount64();
-            if(!rateTime){rateTime=now;rateTicks=0;}
-            ++rateTicks;
-            if(now-rateTime>=1000) {
-              workerHz=int(1000*rateTicks/(now-rateTime));rateTicks=0;rateTime=now;
-            }
           }
           if(clock){CancelWaitableTimer(clock);CloseHandle(clock);}
         }
@@ -571,7 +593,7 @@ struct App {
       if(ble.radio)startPump();
     }
     keys = held = 0;
-    joyCount=presses=0;
+    joyCount=0;localStrikes.discard();
   }
   void search() {
     if(uiSmoke || !direct())return;
@@ -588,7 +610,7 @@ struct App {
     linkOnly=false;
     waitForGrip=testJoy=0;
     game.c={};keys=held=0;
-    joyCount=presses=0;
+    joyCount=0;localStrikes.discard();
     congestionSince=0;
   }
   void configure(const std::wstring &text, bool persist) {
@@ -642,7 +664,7 @@ struct App {
       panel->sendArt(s[4]-L'0');
     } else if (s == L"ready") {
       ready = true;
-      lastLink.clear();
+      lastLink.clear();lastMix.clear();
       panel->send(L"init|" + config + (on ? L"|1" : L"|0"));
       if (!uiSmoke) panel->send(L"buses|"+monitor.list());
     } else if (s.rfind(L"bus ",0)==0) {
@@ -674,6 +696,7 @@ struct App {
       speakerLevel=std::clamp(_wtoi(s.c_str()+13),0,100);
     } else if (s.rfind(L"cfg ", 0) == 0) {
       configure(s.substr(4), !uiSmoke);
+#ifdef HAPTIDECK_QA
       if (uiSmoke && !checking) {
         checking = true;
         panel->check();
@@ -682,6 +705,7 @@ struct App {
       bool pass = s == L"passed" && !on && english && profile.pad == 4 &&
                   profile.v[8] == 6 && profile.v[7];
       PostQuitMessage(pass ? 0 : 21);
+#endif
     } else if (s.rfind(L"height ", 0) == 0) {
       height = std::clamp(_wtoi(s.c_str() + 7), 165, 650);
       fit();
@@ -698,14 +722,22 @@ struct App {
         toggle();
       if (direct() && !ble.radio)search();
       linkOnly=false;
+    } else if (s==L"classicOn" || s==L"classicOff") {
+      classicGuide=s==L"classicOn";
+      classicRefresh=0;
+      if(!classicGuide && !uiSmoke)hd_classic_pair(0);
+    } else if (s==L"pairLeft" || s==L"pairRight" || s==L"cancelPair") {
+      if(classicGuide && profile.pad==4 && !uiSmoke)
+        hd_classic_pair(s==L"cancelPair"?0:s==L"pairLeft"?1:2);
     } else if (s==L"pair") {
       search();
     } else if (s==L"unpair" && !on) {
       disconnect();
-    } else if(s==L"retryMix" && on && !track.stream && monitor.source.empty()) {
-      // Reopen only HaptiDeck's control channel and capture client.
-      // Never switch the current output or change the rack configuration.
-      reset();mixSeen=GetTickCount64();
+    } else if(s==L"enableMix" && !uiSmoke) {
+      rack.request(english);
+    } else if(s==L"retryMix" && !uiSmoke) {
+      rack.retry();
+      if(on && !track.stream && monitor.source.empty()){reset();mixSeen=GetTickCount64();}
     } else if (s==L"endJam" && track.solo) {
       track.close();
       if(on && !resumeAfterJam)toggle();
@@ -786,17 +818,24 @@ struct App {
     std::wostringstream stateMsg;
     stateMsg<<L"link|"<<links<<L","<<busy<<L","<<slow<<L","<<linkOnly<<L","<<(ble.radio!=nullptr)
             <<L","<<(testJoy || waitForGrip?1:(testLights||waitForLights)?2:0)<<L","<<offline;
+    if(classicGuide && !uiSmoke){
+      const auto status=hd_classic_state(clock>=classicRefresh);
+      if(clock>=classicRefresh)classicRefresh=clock+1400;
+      stateMsg<<L","<<(status&15)<<L","<<((status>>4)&15)<<L","<<(status>>8);
+    }
+    auto mix=rack.message();
+    if(!mix.empty() && mix!=lastMix){lastMix=mix;panel->send(mix);}
     if(stateMsg.str()!=lastLink){lastLink=stateMsg.str();panel->send(lastLink);}
     if (!game.sony.hid) speaker=false;
     if (connected && (track.stream || capture.rate) && !game.failed && !ble.radio && !profile.pad) {
-      if (vst.live(GetTickCount64())) label=L"DualSense · HaptiDeck VST3";
+      if (vst.live(GetTickCount64())) label=english ? L"DualSense · System mix" : L"DualSense · 系统混音";
       else if (liveEffect()) label=english ? L"DualSense · System mix" : L"DualSense · 系统混音";
       else if (track.solo) label=english ? L"DualSense · Play a button" : L"DualSense · 按键试音";
       else if (track.stream || !monitor.source.empty()) label=english ? L"DualSense · Live mix" : L"DualSense · 原声混音";
       else label=english ? L"DualSense · System haptics" : L"DualSense · 系统触感";
     }
-    if (connected && game.sony.fallback)
-      label=english ? L"DualSense · Bluetooth fallback" : L"DualSense · 蓝牙兼容震动";
+    if(connected && game.sony.congested.load())
+      label=english ? L"DualSense · Weak Bluetooth signal" : L"DualSense · 蓝牙连接不稳";
     if (!monitor.source.empty() && !rate)
       label=english ? L"Check DJ bus and output" : L"检查独立音源与默认输出";
     int mode=(liveEffect()?129:vst.live(GetTickCount64())?257:0) | (track.solo?64:0) | (!monitor.source.empty() ? 33 : track.stream ? 1 : 0) | (game.sony.hid ? 2 : 0) |
@@ -821,34 +860,17 @@ struct App {
     msg << L"," << (engine ? int(std::round(engine->field.spread*100)) : 0)
         << L"," << (engine && engine->field.closing() ? int(std::round(engine->field.lastSpeed*100)) : -1)
         << L"," << (engine?engine->tempo():0);
-    if (profile.pad==1 && ble.radio) {
-      msg << L"," << (links==4 ? 4 : 0)
-          << L"," << hd_count(ble.radio,2,0) << L"," << hd_count(ble.radio,2,1)
-          << L"," << (links==4 ? ble.proMillivolts : 0)
-          << L"," << (links==4 && ble.proLow)
-          << L"," << hd_count(ble.radio,2,2) << L"," << hd_count(ble.radio,2,3)
-          << L"," << workerHz;
-    } else if (profile.pad==2 && ble.radio) {
+    unsigned notice=0;
+    if(profile.pad==1 && ble.radio)notice=ble.proLow;
+    if(profile.pad==2 && ble.radio){
       int mask=hd_mask(ble.radio);
-      msg << L"," << std::max(mask,0);
-      for (int i=0;i<2;i++)
-        msg << L"," << hd_count(ble.radio,i,0) << L"," << hd_count(ble.radio,i,1);
-      msg << L"," << presses;
-      unsigned missing=0,errors=0,retries=0;
       double t=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-      for(int i=0;i<2;i++) {
-        errors+=hd_count(ble.radio,i,2);retries+=hd_count(ble.radio,i,3);
-        if(mask>0 && (mask&(1<<i)) && hd_count(ble.radio,i,0)>45 &&
-            t-ble.lane[i].poseTime>1.25) missing|=1<<i;
-      }
-      auto* page=liveEffect()?endpointFX.p:vst.live(GetTickCount64())?vst.tx.p:nullptr;
-      msg << L",-2," << workerHz << L"," << errors << L"," << retries << L"," << missing
-          << L"," << (engine && engine->externalMeter)
-          << L"," << (page?deck::Channel::read(page->delivered):0)
-          << L"," << (page?deck::Channel::read(page->dropped):0);
-      for (size_t i=1;i<joyCount;i++) msg << L"," << recentJoy[i];
-      joyCount=0;
+      for(int i=0;i<2;i++)if(mask>0 && (mask&(1<<i)) && hd_count(ble.radio,i,0)>45 &&
+          t-ble.lane[i].poseTime>1.25)notice|=1<<i;
     }
+    msg<<L","<<notice;
+    for(size_t i=1;i<joyCount;i++)msg<<L","<<recentJoy[i];
+    joyCount=0;
     panel->send(msg.str() + L"|" + (on ? label : L""));
     keys = 0;
   }
@@ -866,6 +888,7 @@ struct App {
       muted.v[Profile::Volume]=0;
       endpointFX.send(Controls{},muted,140);
     }
+    axes={};localStrikes.discard();game.raw.strikes.discard();
     vst.close();
     endpointFX.close();liveUntil=0;
     if(finish)resetAudio=true;
@@ -939,7 +962,38 @@ struct App {
   void tick(Loopback& capture,Monitor& monitor,deck::OutputWatch& outputWatch) {
     auto now = GetTickCount64();
     const double sampleTime=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (!ble.radio && !direct()) game.poll();
+    // Publish DualSense gestures before waiting for a capture packet.
+    // Retain a separate set of edges for local haptics and the scope.
+    const bool fast=on && game.input && !profile.pad && !track.stream &&
+                    monitor.source.empty() && !liveEffect() && rack.canSend();
+    if(fast){
+      auto pending=game.c;
+      pending.lt=game.pendingL;pending.rt=game.pendingR;
+      game.consume();
+      game.poll();
+      vst.poll(now);
+      if(vst.live(now)){
+        auto fresh=game.c;
+        fresh.held&=~0xc000u;
+        auto at=SDL_GetTicks();
+        size_t axis=0;
+        for(float* value:{&fresh.lx,&fresh.ly,&fresh.rx,&fresh.ry,&fresh.lt,&fresh.rt})
+          axes[axis++].sample(*value,at);
+        // A continuous touch is state. Only queue a new scratch once per render block.
+        if(!fresh.taps && pending.drag!=0)fresh.drag=0;
+        auto bpm=engine?engine->tempo():0;
+        vst.tx.send(fresh,profile,bpm?bpm:140);
+      }
+      if(game.input){
+        auto& sample=game.c;
+        localStrikes.push(sample.taps,now);
+        if(std::abs(pending.drag)>std::abs(sample.drag))sample.drag=pending.drag;
+        sample.hitL=std::max(sample.hitL,pending.hitL);
+        sample.hitR=std::max(sample.hitR,pending.hitR);
+        sample.lt=game.pendingL=std::max(sample.lt,pending.lt);
+        sample.rt=game.pendingR=std::max(sample.rt,pending.rt);
+      }
+    }else if (!ble.radio && !direct()){localStrikes.discard();game.poll();}
     if(waitForGrip){
       if(gripMask()>0){testJoy=now;waitForGrip=0;}
       else if(now>=waitForGrip){
@@ -949,7 +1003,7 @@ struct App {
     }
     if (!on) {
       if (ble.radio) ble.poll(sampleTime,1.f,{},true); // Drain without replaying paused presses.
-      game.consume(); game.raw.ui=held=keys=contact=0;
+      game.consume();game.raw.strikes.discard();localStrikes.discard();game.raw.ui=held=keys=contact=0;
       if(testJoy){
         Pulse grip{};
         testGrips(now,grip);
@@ -975,7 +1029,13 @@ struct App {
       // merging successive taps or counting an unconsumed tap twice.
       if (!joyCount && !c.taps) keys |= c.joyEvents();
     }
-    else keys |= (c.events() & ~(1u<<21)) | (pressed & ~held) | game.raw.ui;
+    else if(!profile.pad && game.input){
+      // Held buttons have their own state. Display each strike just once
+      // even if two identical strokes arrive before a single WebView frame.
+      auto taps=c.taps | ((pressed & ~held)&0xc00u) | game.raw.ui;
+      if(fast || !c.taps || !joyCount)remember(taps);
+      if(!joyCount)keys|=c.events()&0x180000u;
+    }else keys |= (c.events() & ~(1u<<21)) | (pressed & ~held) | game.raw.ui;
     game.raw.ui=0;
     held=pressed;
     in.clear();
@@ -1018,32 +1078,25 @@ struct App {
       engine=std::make_unique<Player>(rate);
     }
     if (!engine) return;
+    auto audioNow=SDL_GetTicks();
     if (in.empty()) {
-      if (now - last < (track.stream ? 45 : 14))
+      if (audioNow - last < (track.stream ? 45 : 14))
         return;
       if (track.stream) {
         send();
         return;
       }
-      in.resize(int(std::min<Uint64>(20,now-last)*rate/1000) * 2, 0.f);
+      in.resize(int(std::min<Uint64>(20,audioNow-last)*rate/1000) * 2, 0.f);
     }
-    last = now;
+    last = audioNow;
     engine->profile = profile;
     engine->solo=track.solo;
     bool full=!monitor.source.empty();
     bool mixing=!track.stream && rate>=16000 && rate<=192000;
     engine->speaker=game.sony.hid && speaker;
     engine->waveform=game.sony.hid && !speaker && !basic;
-    if (profile.pad==2 && c.taps) {
-      const uint32_t event=c.joyEvents();
-      for(auto m=event & ~((1u<<19)|(1u<<20));m;m&=m-1) ++presses;
-      if(joyCount==recentJoy.size()) {
-        std::move(recentJoy.begin()+1,recentJoy.end(),recentJoy.begin());
-        --joyCount;
-      }
-      recentJoy[joyCount++]=event;
-      keys=recentJoy[0];
-    }
+    if(profile.pad==2 && c.taps)remember(c.joyEvents());
+    if(fast)c.taps=localStrikes.take(now);
     auto controls=c;
     if (!profile.pad) controls.held&=~0xc000u;
     // Never replay loopback. A live native system effect takes precedence
@@ -1056,9 +1109,9 @@ struct App {
         endpointFX.send(controls,profile,bpm?bpm:140);
       }
     }
-    if(!track.stream && !full && !liveEffect()){
+    if(!track.stream && !full && !liveEffect() && rack.canSend()){
       vst.poll(now);
-      if(vst.live(now)){
+      if(!fast && vst.live(now)){
         int bpm=engine->tempo();
         vst.tx.send(controls,profile,bpm?bpm:140);
       }
@@ -1156,6 +1209,7 @@ struct App {
         PostQuitMessage(22);
         return 0;
       }
+      rack.poll();
       if(ble.radio) {
         SDL_PumpEvents();
         SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
@@ -1248,6 +1302,7 @@ struct App {
       }
       return 0;
     case WM_CLOSE:
+      if(classicGuide && !uiSmoke)hd_classic_pair(0);
       if (tray.hWnd)
         ShowWindow(window, SW_HIDE);
       else
@@ -1268,26 +1323,9 @@ struct App {
   }
   // Only the interactive installer creates this opt-in marker. Never
   // request elevation or change an endpoint during normal application launch.
-  static void resumeRack() {
-    wchar_t path[32768];
-    auto n=GetModuleFileNameW(nullptr,path,32768);
-    if (!n || n>=32768) return;
-    std::wstring root(path,n);
-    root.resize(root.find_last_of(L'\\')+1);
-    if (GetFileAttributesW((root+L"PRI.enabled").c_str())==INVALID_FILE_ATTRIBUTES) return;
-    auto helper=root+L"HaptiDeckPRI.exe";
-    auto command=L"\""+helper+L"\" --start";
-    STARTUPINFOW si{sizeof(si)};
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(helper.c_str(),command.data(),nullptr,nullptr,FALSE,
-                       CREATE_NO_WINDOW,nullptr,root.c_str(),&si,&pi)) {
-      CloseHandle(pi.hThread);
-      CloseHandle(pi.hProcess);
-    }
-  }
   int run(HINSTANCE instance, bool smoke, bool checkUI) {
     uiSmoke = checkUI;
-    if (!smoke && !checkUI) resumeRack();
+    if (!smoke && !checkUI) rack.start();
     WNDCLASSW cls{};
     cls.hInstance = instance;
     cls.lpszClassName = L"HaptiDeck";
@@ -1311,6 +1349,7 @@ struct App {
                        CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
                        nullptr, nullptr, instance, this))
       return 3;
+#ifdef HAPTIDECK_QA
     if (smoke) {
       deck::OutputEvents notice;
       notice.OnDefaultDeviceChanged(eCapture,eConsole,L"microphone");
@@ -1430,6 +1469,7 @@ struct App {
         return 14;
       return 0;
     }
+#endif
     wchar_t stored[1024] = {};
     DWORD bytes = sizeof(stored);
     setLanguage(0);
@@ -1452,10 +1492,28 @@ struct App {
     show();
     SetTimer(window, 1, uiSmoke ? 30000 : 12, nullptr);
     MSG m{};
-    while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+    // WM_TIMER is normally rounded to a 15.6 ms Windows timer tick.
+    // Use a local clock only while a DualSense is driving system audio.
+    HANDLE clock=uiSmoke?nullptr:CreateWaitableTimerExW(nullptr,nullptr,2,TIMER_ALL_ACCESS);
+    bool armed=false;
+    for(;;){
+      bool fast=clock && !finish && on && game.input && !profile.pad &&
+                !track.stream && monitor.source.empty() && rack.canSend();
+      if(fast && !armed){
+        LARGE_INTEGER start{};start.QuadPart=-40000;
+        armed=SetWaitableTimer(clock,&start,4,nullptr,nullptr,FALSE)!=0;
+      }else if(!fast && armed){CancelWaitableTimer(clock);armed=false;}
+      if(armed){
+        auto result=MsgWaitForMultipleObjectsEx(1,&clock,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+        if(result==WAIT_OBJECT_0)tick();
+        if(result==WAIT_FAILED){CloseHandle(clock);clock=nullptr;armed=false;continue;}
+        if(!PeekMessageW(&m,nullptr,0,0,PM_REMOVE))continue;
+        if(m.message==WM_QUIT)break;
+      }else if(GetMessageW(&m,nullptr,0,0)<=0)break;
       TranslateMessage(&m);
       DispatchMessageW(&m);
     }
+    if(clock)CloseHandle(clock);
     if (uiSmoke) {
       DestroyWindow(window);
       return int(m.wParam);
@@ -1477,8 +1535,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
   int result = 1;
   if (SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
     App app;
+#ifdef HAPTIDECK_QA
     result = app.run(instance, wcscmp(args, L"--smoke") == 0,
                      wcscmp(args, L"--ui-smoke") == 0);
+#else
+    result = app.run(instance,false,false);
+#endif
   }
   SDL_Quit();
   CoUninitialize();

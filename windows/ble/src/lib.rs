@@ -1,5 +1,6 @@
 // WinRT owns the GATT connection. The UI thread only exchanges bounded reports
 // and the latest motor frame. No pairing, device IDs on disk or flash writes.
+mod classic;
 use std::{
     collections::VecDeque,
     sync::{

@@ -701,9 +701,6 @@
       .desktop .issue:empty {display:none}
       .desktop .issue button {white-space:nowrap}
       .desktop .guide {line-height:1.55}
-      .desktop .diagnostics {font-size:12px;line-height:1.8;color:#c2c6d4;font-variant-numeric:tabular-nums}
-      .desktop .diagnostics summary {cursor:pointer;color:var(--dim);font-size:13px;padding:3px 0}
-      .desktop .diagnostics summary:focus-visible {outline:1px solid var(--ice)}
       .desktop .subtle {font-size:12px;color:var(--dim);text-align:center}
       .desktop .gear svg {width:17px;height:17px}
     </style>
@@ -735,7 +732,7 @@
       });
       // [connected sides, connecting sides, congested sides, search only,
       //  radio running, active test, mix offline]. Native state owns this.
-      let link=[0,0,0,0,0,0,0], guidePad=0, showDiagnostics=false;
+      let link=[0,0,0,0,0,0,0], guidePad=0;
       let mode = 0, speakerLevel = 30, buses = [], bus = 0;
       let pad = 0,
         lang = 0,
@@ -1058,17 +1055,32 @@
           "</footer>";
         return html;
       }
+      let mixState=null,mixDevice="";
+      function mixAction() {
+        if(mixState===-1)return t("正在连接…","Connecting…");
+        if(mixState===25)return button("enableMix",t("启用混音","Enable mix"),"test");
+        if(mixState===0 && !link[6])return mode&256?t("已连接","Connected"):t("已启用","Enabled");
+        return button("retryMix",t("重试混音","Retry mix"),"test");
+      }
       function warning() {
         if (!on) return "";
         let message="",action="";
         if (link[2]) message=t("震动传输拥堵，正在恢复","Restoring vibration");
-        else if(pad===1 && connected && frame[25])
+        else if(pad===1 && connected && frame[21])
           message=t("手柄电量低，震动可能暂停，请充电","Low controller battery · Charge if vibration stops");
-        else if(link[6]) {
+        else if(!local && !(mode&481) && mixState!==null && mixState!==0) {
+          message=mixState===25?t("此设备仅有触感","Haptics only on this output"):
+            mixState===-1?t("系统混音","System mix"):
+            mixState===12?t("输出或音效不可用","Output or effects unavailable"):
+            mixState===13?t("已保留已有音效配置","Existing effects preserved"):
+            mixState===24?t("未检测到混音信号","No mix signal"):
+            t("未能启用混音","Could not enable mix");
+          action=mixAction();
+        } else if(link[6] && !local && !(mode&481)) {
           message=t("原声 · 混音未连接","Original audio · Mix offline");
           action=button("retryMix",t("重试混音","Retry mix"),"test");
-        } else if (pad===2 && cfg[6] && frame[27]===-2 && frame[31])
-          message=(["","L","R","L + R"][frame[31]])+t(" · 体感无信号"," · No motion data");
+        } else if (pad===2 && cfg[6] && frame[21])
+          message=(["","L","R","L + R"][frame[21]])+t(" · 体感无信号"," · No motion data");
         return '<div class="issue" role="status">'+message+action+'</div>';
       }
       function fine() {
@@ -1133,7 +1145,7 @@
               '<span class="muted">' + ((mode & 16) ? t("兼容模式", "Fallback") : t("自动", "Auto")) + "</span>",
           );
         if (!android) {
-          rows+=row(label(t("测试","Test"),t("分别测试左右握把，测试中可按停止。","Test the left and right grips in sequence.")),
+          rows+=row(label(t("手柄预览","Preview"),t("依次感受左右握把的震动，或预览灯条颜色。","Feel the left and right grips in sequence or preview the light bar.")),
             '<div class="right">'+button("testJoy",link[5]===1?t("停止","Stop"):t("握把","Grips"),"test")+
             (!pad?button("lights",link[5]===2?t("停止","Stop"):t("灯条","Lights"),"test"):"")+"</div>");
           rows+=row(t("演奏","Play"),'<div class="right">'+
@@ -1149,11 +1161,18 @@
         );
         if (android && local)
           rows += row(t("正在演奏","Playing"),button("system", t("返回系统声音","Use system audio"), "test"));
+        if (!android && mixState!==null && !(mode&128)) {
+          const device=document.createElement("span");
+          device.textContent=mixDevice;
+          rows+=row(label(t("系统混音","System mix"),
+            [mixDevice,t("切换耳机或音箱时，自动跟随已启用的设备。新设备首次使用需确认。","Follows enabled outputs automatically. Confirm once for each new device.")].filter(Boolean).join(" · ")),mixAction());
+          if(mixDevice)rows+='<div class="muted" style="font-size:12px;overflow-wrap:anywhere">'+device.innerHTML+'</div>';
+        }
         if (!android) rows += row(
           label(
             source,
             (mode & 32) ? t("独立音源正在送往默认输出。点击系统声音退出独立混音。","A separate bus feeds your default output. Select System to return.") :
-            (mode&256) ? t("VST3 插件已连接，只处理宿主传入的音频。","VST3 connected. Only audio sent by the host is processed.") :
+            (mode&256) ? t("已连接混音。关闭 DJ 互动可停止音效。","Mix connected. Turn DJ Mix off to stop effects.") :
             (mode&128) ? t("系统音效已连接。关闭 DJ 互动可停止混音。","System effect connected. Turn DJ Mix off to bypass.") :
             !android ? t("系统声音只驱动触感和灯光，不回放。打开 MP3、FLAC 或 WAV 直接处理原曲。",
               "System sound drives haptics and lighting only. Open MP3, FLAC or WAV for a live remix.") :
@@ -1170,8 +1189,6 @@
               "Only use an existing silent bus. The complete mix goes to the default output. Avoid audible devices.")),
             pick("bus",[t("关闭","Off"),...buses],bus,t("独立音源","Source bus")));
         }
-        if (!android && (pad===1 || pad===2))
-          rows+='<details class="diagnostics" '+(showDiagnostics?"open":"")+'><summary>'+t("连接诊断","Connection details")+'</summary><div id="joyStats"></div></details>';
         if (android && pad !== 1 && pad !== 2)
           rows += row(
             label(
@@ -1212,7 +1229,48 @@
         );
       }
       const currentPad=()=>pad;
+      // Classic pairing lives in Windows. Only mark a side connected once
+      // the corresponding SDL gamepad is open, even after PairAsync succeeds.
+      function classicLink(selected) {
+        const sides=selected && connected ? link[0] & 3 : 0;
+        const op=link[9]||0, target=op>>4, phase=op&15;
+        const labels=[t("检查中","Checking"),t("未配对","Not paired"),t("输入未就绪","No input"),t("待唤醒","Asleep"),t("正在载入","Opening")];
+        const status=side=>link[side+6]||0;
+        const waiting=phase===1 || phase===2;
+        const missing=[1,2].filter(side=>!(sides&side));
+        const sideLabel=side=>{
+          const ready=!!(sides&side);
+          const text=ready?t("已连接","Connected"):target===side && waiting?
+            (phase===1?t("搜索中","Searching"):t("配对中","Pairing")):labels[status(side)];
+          return '<span class="'+(ready?"accent":"")+'">'+(ready?'✓ ':'')+(side===1?t("左","L"):t("右","R"))+' · '+text+'</span>';
+        };
+        let html='<div class="lanes" aria-live="polite">'+sideLabel(1)+sideLabel(2)+'</div>';
+        let note="";
+        if (missing.includes(target)) {
+          if(phase===1)note=t("长按对应手柄内侧 SYNC 键，直到四个灯轮流闪烁。","Hold the inner SYNC button until the LEDs cycle.");
+          if(phase===2)note=t("请等待 Windows 完成配对。","Waiting for Windows to finish pairing.");
+          if(phase===3)note=t("未找到手柄。请检查电量，再长按 SYNC 重试。","No controller found. Check the battery and hold SYNC to retry.");
+          if(phase===4)note=t("配对未完成。请在 Windows 蓝牙设置中重试。","Pairing incomplete. Retry in Windows Bluetooth settings.");
+          if(phase===5)note=t("蓝牙验证失败。请重新长按 SYNC 后重试。","Authentication failed. Hold SYNC again and retry.");
+          if(phase===6)note=t("发现多个同侧手柄，请在蓝牙设置里选择。","Multiple matching controllers. Select one in Bluetooth settings.");
+          if(phase===7)note=t("配对成功，正在等待手柄输入。","Paired. Waiting for controller input.");
+        }
+        if(!note && missing.some(side=>status(side)===2))
+          note=t("已配对，但 Windows 尚未启用手柄输入。若持续无响应，请仅重新配对未就绪的一侧。","Paired without gamepad input. If this persists, pair only the affected side again in Windows.");
+        if(!note && missing.some(side=>status(side)===3))
+          note=t("短按待唤醒手柄上的任意面键重新连接。","Press a face button to wake the paired controller.");
+        if(note)html+='<div class="subtle" role="status">'+note+'</div>';
+        if(phase===1)return html+button("cancelPair",t("取消搜索","Cancel search"),"primary");
+        if(phase===2)return html;
+        const pairButtons=missing.filter(side=>status(side)===1).map(side=>
+          button(side===1?"pairLeft":"pairRight",side===1?t("配对左手柄","Pair left"):t("配对右手柄","Pair right"),"primary"));
+        if(pairButtons.length && phase!==7)html+='<div class="link-actions">'+pairButtons.join("")+'</div>';
+        if(sides)html+=button("doneLink",t("完成","Done"),pairButtons.length?"accent":"primary");
+        if(missing.length)html+=button("openBluetooth",t("打开蓝牙设置","Bluetooth settings"),pairButtons.length || sides?"accent":"primary");
+        return html;
+      }
       function desktopLink(model) {
+        if(model===4)return classicLink(model===pad);
         const chosen=model===pad, direct=model===1 || model===2;
         const active=chosen && (direct?link[4]:on), linked=chosen && connected;
         const sides=chosen && link[0]>0?link[0]:0;
@@ -1225,7 +1283,7 @@
           return '<span class="'+(ok?"accent":"")+'">'+check+title+label+'</span>';
         };
         const state=bluetooth?t("蓝牙不可用，请检查蓝牙开关","Check Bluetooth settings"):
-          model===2 || model===4?side(t("左 · ","L · "),1)+side(t("右 · ","R · "),2):
+          model===2?side(t("左 · ","L · "),1)+side(t("右 · ","R · "),2):
           linked?side("",7):active && direct?t("正在搜索手柄","Searching for controller"):t("未连接","Offline");
         let id="pairHere",title=t("一键连接","Connect");
         if(linked){id=link[3]?"start":"doneLink";title=link[3]?t("开启音乐触感","Enable haptics"):t("完成","Done");}
@@ -1235,8 +1293,7 @@
         return '<div class="lanes" aria-live="polite">'+state+'</div>'+
           (chosen && link[2]?'<div class="subtle">'+t("震动恢复中，按键仍可使用","Restoring vibration · Buttons active")+"</div>":"")+
           button(id,title,"primary")+
-          (chosen && link[3] && linked ? button("unpair",t("断开连接","Disconnect"),"accent"):"")+
-          (linked && model===4 && sides!==3 ? button("bluetooth",t("配对另一只","Pair other side"),"accent"):"");
+          (chosen && link[3] && linked ? button("unpair",t("断开连接","Disconnect"),"accent"):"");
       }
       function connect() {
         const pad=android?currentPad():guidePad;
@@ -1253,8 +1310,8 @@
           ),
           t("长按顶部 SYNC 键，在系统蓝牙中配对。", "Hold the top SYNC button, then pair in Bluetooth."),
           t(
-            "长按内侧 SYNC 键，在系统蓝牙中分别配对左右手柄。",
-            "Hold SYNC on each rail, then pair each side in Bluetooth.",
+            android?"长按内侧 SYNC 键，在系统蓝牙中分别配对左右手柄。":"初代 Joy-Con 需分开配对。长按内侧 SYNC 至灯光滚动，再点对应的配对按钮。若是磁吸款，请选 Joy-Con 2。",
+            android?"Hold SYNC on each rail, then pair each side in Bluetooth.":"Hold SYNC until the LEDs cycle, then pair each side separately. For magnetic controllers select Joy-Con 2.",
           ),
         ];
         return (
@@ -1339,8 +1396,6 @@
         helpText = [];
         english = lang === 2 || (!lang && !navigator.language.startsWith("zh"));
         document.documentElement.lang = english ? "en" : "zh-Hans";
-        const oldDetails=panel.querySelector(".diagnostics");
-        if(oldDetails)showDiagnostics=oldDetails.open;
         panel.innerHTML = { main, settings, fine, connect }[screen]();
         if (!android) {
           const lock=(id,disabled)=>{for(const b of panel.querySelectorAll('[data-do="'+id+'"]'))b.disabled=!!disabled;};
@@ -1354,11 +1409,19 @@
       }
       function go(page) {
         if (page==="connect")guidePad=pad;
+        if(!android && (page==="connect" || screen==="connect"))
+          post(page==="connect" && guidePad===4?"classicOn":"classicOff");
         screen = page;
         scrollTo(0, 0);
         render();
       }
       function command(id) {
+        if(!android && ["pairLeft","pairRight","cancelPair"].includes(id)){
+          if(guidePad!==4)return;
+          if(pad!==4)choose("pad",4);
+          post(id);
+          return;
+        }
         if(!android && (id==="pairHere" || id==="openBluetooth")){
           const changing=guidePad!==pad;
           if(changing)choose("pad",guidePad);
@@ -1433,7 +1496,7 @@
           go("main");
           return;
         }
-        if(key==="guide"){guidePad=i;render();return;}
+        if(key==="guide"){guidePad=i;post(i===4?"classicOn":"classicOff");render();return;}
         if (key === "pad") {
           if (!android)link=[0,0,0,0,0,0,0];
           pad = i;
@@ -1614,30 +1677,6 @@
       function update() {
         const bleError = document.getElementById("bleError");
         if (bleError) bleError.textContent = status;
-        const stats=document.getElementById("joyStats");
-        if (stats && pad===1) {
-          const lines=[];
-          if(frame[21]===4){
-            if(frame[24])lines.push(t("电池电压 ","Battery ")+(frame[24]/1000).toFixed(2)+" V");
-            lines.push(t("输入 ","Input ")+frame[22]+t(" · 震动发包 "," · Motor writes ")+frame[23]);
-            lines.push(frame[28]+" Hz"+t(" · 写入错误 "," · Write errors ")+frame[26]+t(" · 重试 "," · Retry ")+frame[27]);
-          } else lines.push(t("等待手柄连接","Waiting for controller"));
-          stats.textContent=lines.join("\n");
-          stats.style.whiteSpace="pre-line";
-        } else if (stats) {
-          const lines=[];
-          for(let i=0;i<2;i++) if(frame[21] & (1<<i))
-            lines.push((i?"R":"L")+t(" · 输入 "," · Input ")+frame[22+2*i]+t(" · 震动发包 "," · Motor writes ")+frame[23+2*i]);
-          if (frame.length>26) lines.push(t("按键次数 ","Button presses ")+frame[26]);
-          if (frame[27]===-2) {
-            const sources=frame[32] ? t("混音前分析","Pre-FX") : local ? t("本地","Local") : t("系统采集","Capture");
-            lines.push(sources+" · "+frame[28]+" Hz"+t(" · 写入错误 "," · Write errors ")+frame[29]+t(" · 重试 "," · Retry ")+frame[30]);
-            if (frame[31] && cfg[6]) lines.push((["","L","R","L + R"][frame[31]])+t(" · 体感无信号"," · No motion data"));
-            if (frame[34]) lines.push(t("插件队列溢出 ","Plugin overflow ")+frame[34]);
-          }
-          stats.textContent=lines.join("\n");
-          stats.style.whiteSpace="pre-line";
-        }
         const state = document.getElementById("status");
         if (state)
           state.textContent =
@@ -1765,6 +1804,12 @@
           return;
         }
         if (!ready) return;
+        if(kind==="mix" && !android){
+          mixState=data===""?null:Number(data);
+          mixDevice=text;
+          render();
+          return;
+        }
         if(kind==="link" && !android){
           link=data.split(",").map(Number);
           render();
@@ -1787,10 +1832,10 @@
           return;
         }
         if (kind === "frame") {
-          const motion=frame[31], lowPower=frame[25];
+          const notice=frame[21];
           const before=frame.slice(13,18).join();
           frame = data.split(",").map(Number);
-          const redraw = (!android && screen==="main" && ((pad===2 && motion!==frame[31]) || (pad===1 && lowPower!==frame[25]))) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
+          const redraw = (!android && screen==="main" && ((pad===2 || pad===1) && notice!==frame[21])) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
           on = !!frame[0];
           local = !!frame[1];
           connected = !!frame[2];
@@ -1799,7 +1844,7 @@
             trace.copyWithin(0, 1);
             trace[87] = Math.max(0, frame[3]);
             keys(frame[8]);
-            if (!android && pad===2) for(let i=frame[27]===-2?35:27;i<frame.length;i++) keys(frame[i]);
+            if (!android && (pad===0 || pad===2)) for(let i=22;i<frame.length;i++) keys(frame[i]);
           } else if (redraw) {
             trace.fill(0);
             historyKeys = [];

@@ -6,8 +6,30 @@
 // button state; a press and release may both arrive between two audio blocks.
 struct PadInput {
   enum : uint32_t { Swipe=1u<<21, Contact=1u<<22, Up=1u<<23, Down=1u<<24, LeftSwipe=1u<<25 };
-  uint32_t held=0, edges=0, ui=0;
+  // Distinct reports preserve distinct strikes. A chord in one report
+  // remains simultaneous. Never block HID or replay a suspended device.
+  struct Strikes {
+    struct Strike { uint64_t at; uint32_t mask; };
+    std::array<Strike,64> items{};
+    unsigned head=0,tail=0;
+    void push(uint32_t mask,uint64_t now){
+      if(!mask)return;
+      if(head-tail==items.size())++tail;
+      items[head++%items.size()]={now,mask};
+    }
+    uint32_t take(uint64_t now){
+      while(tail!=head){
+        auto item=items[tail++%items.size()];
+        if(now-item.at<=160)return item.mask;
+      }
+      return 0;
+    }
+    void discard(){tail=head;}
+  } strikes;
+  uint32_t held=0, ui=0;
   float lx=0,ly=0,rx=0,ry=0;
+  // A short flick and its return to centre can arrive in one HID batch.
+  std::array<float,4> excursion{};
   float lt=0,rt=0,peakL=0,peakR=0,drag=0;
   uint64_t last=0, lastSwipe=0;
   float x=0,y=0;
@@ -35,18 +57,22 @@ struct PadInput {
     if (!data || n<42) return false;
     int offset=data[0]==0x31 && n>=78 ? 2 : data[0]==1 && n>=64 ? 1 : 0;
     if (!offset) return false;
-    if (last && now-last>=120) *this={};
+    // Missing reports must not turn a held key into a new strike.
+    if(last && now-last>=120){finger=-1;dir=0;drag=0;}
     const auto* p=data+offset;
     auto axis=[](int byte) {
       float a=(byte-127.5f)/127.5f;
       return std::copysign(std::max(0.f,std::abs(a)-.12f)/.88f,a);
     };
     lx=axis(p[0]); ly=-axis(p[1]); rx=axis(p[2]); ry=-axis(p[3]);
+    std::array<float,4> stick{lx,ly,rx,ry};
+    for(size_t i=0;i<4;++i)
+      if(std::abs(stick[i])>std::abs(excursion[i]))excursion[i]=stick[i];
     static constexpr uint32_t hat[]={1,3,2,6,4,12,8,9};
     unsigned d=p[7]&15;
     uint32_t mask=(p[7]>>4) | ((d<8?hat[d]:0)<<4) |
                   ((p[8]&0xf3u)<<8) | ((p[9]&7u)<<16);
-    edges|=mask&~held;
+    strikes.push(mask&~held,now);
     held=mask;
     lt=p[4]/255.f;rt=p[5]/255.f;
     peakL=std::max(lt,peakL); peakR=std::max(rt,peakR);
@@ -58,14 +84,15 @@ struct PadInput {
     last=now;
     return true;
   }
-  void merge(undertone::Controls &c, uint64_t now) {
+  void merge(undertone::Controls &c, uint64_t now,bool takePress=true) {
     if (last && now-last<120) {
       c.held=held;
-      c.lx=lx; c.ly=ly; c.rx=rx; c.ry=ry;
+      auto axis=[&](float final,int i){return final==0 && std::abs(excursion[i])>.42f?excursion[i]:final;};
+      c.lx=axis(lx,0); c.ly=axis(ly,1); c.rx=axis(rx,2); c.ry=axis(ry,3);
       c.lt=std::max(lt,peakL); c.rt=std::max(rt,peakR);
     }
-    c.taps|=edges;
+    if(takePress && !c.taps)c.taps=strikes.take(now);
     if (std::abs(drag)>std::abs(c.drag)) c.drag=drag;
-    edges=0; peakL=peakR=drag=0;
+    excursion={};peakL=peakR=drag=0;
   }
 };

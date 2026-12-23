@@ -44,12 +44,44 @@ int enable(const Device& d,const wstring& expected){
   if(!existing && !running() && matching(settings,d.id,plugin))DeleteFileW(settings.c_str());
   return result;
 }
+#include "Follow.inc"
+// The installer may update an existing rack while another output is selected.
+// Validate the old rack before stopping it, and the new target before any change.
+int prepare(const Device& d,const wstring& expected){
+  auto active=d.id;
+  if(fs::exists(marker)){
+    if(d.id.empty() || !same(d.id,expected) || !key(render(d.id)) || d.disabled)return 12;
+    auto v=bindings();
+    if(v.empty() || !matching(settings,v.front().id,plugin))return 13;
+    if(!valid() || !protectedOff() || attached(d.id)!=backup(d.id))return 14;
+    active=v.front().id;
+  }else if(auto error=eligible(d,expected))return error;
+  if(running() && (!matching(settings,active,plugin) || !loaded() || !stop()))return 16;
+  return 0;
+}
 int release(){
   bool own=false,generated=false;auto id=tracked(own,&generated);
   if(id.empty())return 0;
+  auto devices=bindings();
+  if(devices.empty())return 13;
   if(loaded() && (!matching(settings,id,plugin) || !stop()))return 16;
-  if(own && backup(id)){
-    if(!valid() || !attached(id) || !run(tool,toolHash,L"detach "+id,true) || backup(id))return 23;
+  if(!generated && !running() && matching(settings,id,plugin)){
+    for(auto& row:devices)if(row.original && row.id!=id){
+      auto original=endpointInfo(row.id);
+      if(original.id.empty())original={row.id,row.id};
+      auto before=contents(settings);
+      if(!replaceExact(settings,before,retarget(before,original)))return 18;
+    }
+  }
+  wstring detach;
+  for(auto& device:devices){
+    if(!device.owned || !backup(device.id))continue;
+    if(!attached(device.id))return 23;
+    detach+=L" "+device.id;
+  }
+  if(!detach.empty()){
+    if(!valid() || !run(tool,toolHash,L"detach"+detach,true))return 23;
+    for(auto& d:devices)if(d.owned && backup(d.id))return 23;
   }
   // Keep the previous generated settings recoverable. Never move a
   // rack that was already installed or was extended by its user.

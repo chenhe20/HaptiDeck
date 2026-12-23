@@ -60,9 +60,15 @@ if ($LASTEXITCODE) {throw 'BLE compilation failed'}
 $ble=".build\rust\x86_64-pc-windows-msvc\release\haptideck_ble.lib"
 rc.exe /nologo /i windows /i portable\ui /i Resources\Pairing /fo .build\app.res windows\app.rc
 if ($LASTEXITCODE){throw 'rc'}
-cl.exe /nologo /std:c++17 /utf-8 /O2 /MT /EHsc /D_CRT_SECURE_NO_WARNINGS /I"$t\opus-1.5.2\include" /I"$sdl\include" /I"$wv\include" /Fo.build\ windows\main.cpp Sources\Engine.cpp Sources\Speaker.cpp /Fe.build\windows\HaptiDeck.exe /link /SUBSYSTEM:WINDOWS "$t\opus\opus.lib" .build\app.res $ble "$wv\x64\WebView2Loader.dll.lib" "$sdl\lib\x64\SDL3.lib" runtimeobject.lib synchronization.lib kernel32.lib ntdll.lib ws2_32.lib bcrypt.lib userenv.lib advapi32.lib ole32.lib uuid.lib gdi32.lib user32.lib shell32.lib comdlg32.lib ksuser.lib crypt32.lib oleaut32.lib propsys.lib mmdevapi.lib
-if ($LASTEXITCODE){throw 'cl'}
+$targets=@('.build\windows\HaptiDeck.exe','.build\qa\HaptiDeck.exe')
+New-Item -ItemType Directory -Force .build\qa | Out-Null
+foreach($target in $targets) {
+  $qa=if($target -like '*\qa\*'){'/DHAPTIDECK_QA'}else{'/UHAPTIDECK_QA'}
+  cl.exe /nologo $qa /std:c++17 /utf-8 /O2 /MT /EHsc /D_CRT_SECURE_NO_WARNINGS /I"$t\opus-1.5.2\include" /I"$sdl\include" /I"$wv\include" /Fo.build\ windows\main.cpp Sources\Engine.cpp Sources\Speaker.cpp "/Fe$target" /link /SUBSYSTEM:WINDOWS "$t\opus\opus.lib" .build\app.res $ble "$wv\x64\WebView2Loader.dll.lib" "$sdl\lib\x64\SDL3.lib" bthprops.lib runtimeobject.lib synchronization.lib kernel32.lib ntdll.lib ws2_32.lib bcrypt.lib userenv.lib advapi32.lib ole32.lib uuid.lib gdi32.lib user32.lib shell32.lib comdlg32.lib ksuser.lib crypt32.lib oleaut32.lib propsys.lib mmdevapi.lib
+  if ($LASTEXITCODE){throw 'cl'}
+}
 Copy-Item "$sdl\lib\x64\SDL3.dll","$wv\x64\WebView2Loader.dll",media\Beat.wav .build/windows -Force
+Copy-Item "$sdl\lib\x64\SDL3.dll","$wv\x64\WebView2Loader.dll",media\Beat.wav .build/qa -Force
 
 Copy-Item "$sdl\LICENSE.txt" .build/windows/SDL-LICENSE.txt
 Copy-Item "$t\webview\LICENSE.txt" .build/windows/WebView2-LICENSE.txt

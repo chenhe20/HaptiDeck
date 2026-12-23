@@ -9,6 +9,7 @@ namespace undertone {
 struct Stage {
     using Color = std::array<double,3>;
     enum Phase { Silent, Warm, Groove, Build, Gap, Drop } phase = Silent;
+    double lastInput=-10;
     double last=-1, lastHit=-10, lastDrop=-10, lastSound=-10, lastBass=-10, start=-1;
     double old=0, rolling=0, fast=0, pulse=0, build=0, recentAir=0, averageAir=0;
     double returnWindow=-1;
@@ -81,7 +82,12 @@ struct Stage {
         };
         p.r=channel(0); p.g=channel(1); p.b=channel(2);
         p.hit=p.force=p.rest=0;
-        if (force<=0 || input<=.0003) { trigger={}; return; }
+        // One missing WASAPI packet must not drop both trigger walls.
+        // Explicit disable, real silence and controller release still win.
+        if (force<=0 || (input<=.0003 && (!trigger.left || now-lastInput>.100))) {
+            trigger={}; return;
+        }
+        if(input>.0003)lastInput=now;
         p.rest=std::max(1,int(std::round(force*4.2)));
         trigger.body=std::max(bass,trigger.body*.86);
         int target=std::min(7,p.rest+int(std::round(trigger.body*force*4.6)));

@@ -182,5 +182,26 @@ static void pacing(){
 int main(){
   if(!SDL_Init(0))return 1;
   continuity();transport();kickStrength();pacing();
+  Sony::InputHealth health;
+  assert(!health.update(100,1) && !health.update(110,2));
+  assert(health.update(220,0) && health.update(610,8));
+  for(int i=1;i<=50;i++)health.update(610+10*i,1);
+  assert(!health.slow);
+  Sony radio;radio.writeFn=capture;
+  Sony::Batch b{};
+  b.ready=true;b.frames[0].left=.4f;
+  b.mode.triggers=true;b.p.force=4;b.p.rest=2;b.p.low=56;
+  radio.congested=true;
+  assert(radio.output(b,200) && radio.fallback);
+  assert(packets.back().bytes[13]==0x21 && packets.back().bytes[24]==0x21);
+  radio.congested=false;
+  auto at=packets.size();
+  assert(radio.output(b,4300) && !radio.fallback);
+  for(;at<packets.size();++at)
+    if(packets[at].bytes.size()==78)assert(packets[at].bytes[13]==0x21 && packets[at].bytes[24]==0x21);
+  b.mode.triggers=false;
+  assert(radio.output(b,4321));
+  assert(packets[packets.size()-2].bytes[24]==5);
+  puts("PASS: input congestion, trigger continuity and explicit release");
   SDL_Quit();
 }

@@ -22,6 +22,8 @@ int main(int argc,char** argv){
   PadInput pad;
   std::vector<float> audio(2*(hz/100)),expected(audio.size());
   LONG before=0;
+  // Raw press/release pairs batched by Windows before a single poll.
+  constexpr unsigned dual[]={2,2,2,2,2,1,3,8,4,4};
   constexpr unsigned burst[]={4,4,4,4,4,2,2,256,512,2048};
   for(int j=0;j<2000;++j){
     if(getchar()!='+')return 4;
@@ -29,6 +31,24 @@ int main(int argc,char** argv){
     if(!plugin.live(GetTickCount64()))return 5;
     auto c=hdtest::report(pad,j);
     auto profile=hdtest::settings(j/80);
+    if(j==1880){
+      before=deck::Channel::read(plugin.tx.p->delivered);
+      PadInput batch;
+      uint8_t packet[78]={0x31};
+      packet[2]=packet[3]=packet[4]=packet[5]=packet[34]=packet[38]=128;
+      for(auto key:dual){
+        packet[9]=uint8_t(8|(key<<4));batch.read(packet,78,100);
+        packet[9]=8;batch.read(packet,78,100);
+      }
+      for(auto key:dual){
+        undertone::Controls strike{};
+        batch.merge(strike,101);
+        if(strike.taps!=key || strike.held)return 10;
+        plugin.tx.send(strike,profile,140);
+      }
+    }
+    if(j==1890 && (deck::Channel::read(plugin.tx.p->delivered)!=before+10 ||
+                   deck::Channel::read(plugin.tx.p->dropped)))return 11;
     if(j>1920) {
       std::array<float,13> meters{};
       if(!plugin.tx.meters(meters))return 7;
@@ -43,7 +63,9 @@ int main(int argc,char** argv){
         plugin.tx.send(c,profile,140);
       }
     }
-    if(j>=1980 && j<1990) {
+    if(j>=1880 && j<1890){
+      c.taps=dual[j-1880];
+    }else if(j>=1980 && j<1990) {
       c.taps=burst[j-1980];
     } else {
       if(j==1990 && (deck::Channel::read(plugin.tx.p->delivered)!=before+10 ||

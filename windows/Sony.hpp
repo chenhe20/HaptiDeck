@@ -16,6 +16,28 @@ struct Sony {
   SDL_hid_device* hid=nullptr;
   std::atomic<bool> fallback{false};
   std::atomic<bool> failed{false};
+  // Some Windows radios acknowledge writes while inbound reports stall.
+  // Measure actual input progress as well as the duration of HID writes.
+  struct InputHealth {
+    Uint64 began=0,last=0;
+    unsigned count=0;
+    bool slow=false;
+    bool update(Uint64 now,unsigned reports) {
+      if(!began)began=last=now;
+      if(now-last>=95)slow=true;
+      if(reports){last=now;count+=reports;}
+      if(now-began>=500){
+        if(count<16)slow=true;
+        else if(count>=42 && now-last<45)slow=false;
+        count=0;began=now;
+      }
+      return slow;
+    }
+  } inputHealth;
+  std::atomic<bool> congested{false};
+  void observeInput(Uint64 now,unsigned reports){
+    congested=inputHealth.update(now,reports);
+  }
   struct Settings {
     bool lights=false,triggers=false,speaker=false,basic=false;
     float volume=0;
@@ -200,12 +222,18 @@ struct Sony {
   bool output(const Batch& b,Uint64 now){
     auto& p=b.p;
     auto m=b.mode;
-    if(fallback && now>=retry){fallback=false;initial=true;debt=0;}
+    const bool slow=congested.load();
+    if(slow){
+      if(!fallback)degrade(now);
+      retry=now+4000;
+    }else if(fallback && now>=retry){fallback=false;initial=true;debt=0;}
     if(fallback)m.speaker=false;
     bool useMotors=m.basic || m.speaker || fallback;
     if(simple && !useMotors && (previous.low || previous.high)){
       // Cancel the compatibility motors before changing the output mode.
-      if(!control({},Settings{},true))return false;
+      auto wall=p;
+      wall.low=wall.high=0;
+      if(!control(wall,m))return false;
     }
     if(simple!=useMotors || routed!=m.speaker){
       stopStream();simple=useMotors;initial=true;
@@ -222,9 +250,15 @@ struct Sony {
     bool color=m.lights && (p.r!=previous.r || p.g!=previous.g || p.b!=previous.b);
     bool changed=color || (simple && (p.low!=previous.low || p.high!=previous.high));
     auto elapsed=now-lastControl;
-    if(initial || p.cue || edge || trigger || m.lights!=previousLight ||
-       (changed && elapsed>=(m.speaker?85u:simple?19u:38u)) ||
-       elapsed>=(simple && active?80u:1250u)){
+    // Keep the trigger wall through waveform transitions. Under congestion
+    // combine routine RGB and motor updates, never delay an explicit release.
+    const bool releaseWall=(!m.triggers || !p.force) && previous.force;
+    const bool urgent=trigger && (releaseWall || !previous.force || p.hit!=previous.hit);
+    auto interval=slow?100u:m.speaker?85u:simple?19u:61u;
+    if(initial || releaseWall || m.lights!=previousLight ||
+       ((!slow || elapsed>=42) && (p.cue || edge || urgent)) ||
+       ((changed || trigger) && elapsed>=interval) ||
+       elapsed>=(simple && active?std::max(interval,80u):m.triggers && p.force?250u:1250u)){
       if(!control(p,m))return false;
       initial=false;lastControl=now;
     }
@@ -298,7 +332,7 @@ struct Sony {
     hid=nullptr;stopping=reset=false;queue={};seq=0;
     debt=errors=0;routed=simple=false;initial=true;
     lastControl=lastSound=lastAudio=reclaim=retry=0;
-    fallback=false;failed=false;
+    fallback=false;failed=false;congested=false;inputHealth={};
   }
   ~Sony(){close();}
   void open(SDL_Gamepad* pad){

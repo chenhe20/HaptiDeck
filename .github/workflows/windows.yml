@@ -22,7 +22,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           .\.build\parity.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Set-Location .build/windows
+          Set-Location .build/qa
           $env:SDL_AUDIO_DRIVER='dummy'
           $p = Start-Process .\HaptiDeck.exe -ArgumentList '--smoke' -PassThru -Wait
           if ($p.ExitCode) { exit $p.ExitCode }
@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: |
-          Set-Location .build/windows
+          Set-Location .build/qa
           $env:SDL_AUDIO_DRIVER='dummy'
           $p = Start-Process .\HaptiDeck.exe -ArgumentList '--ui-smoke' -PassThru -Wait
           exit $p.ExitCode

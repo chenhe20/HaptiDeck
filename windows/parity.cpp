@@ -24,6 +24,14 @@ void checkReports() {
       axis.read(bytes,n,12);
       axis.merge(c,13);
       assert(!c.lx && !c.ly && !c.rx && !c.ry);
+      p[1]=0;p[3]=255;
+      axis.read(bytes,n,13);
+      p[1]=p[3]=128;
+      axis.read(bytes,n,14);
+      axis.merge(c,15);
+      assert(c.ly>.99 && c.ry<-.99);
+      axis.merge(c,16);
+      assert(!c.ly && !c.ry);
     }
     for (int bit=0;bit<19;++bit) {
       PadInput pad;
@@ -44,6 +52,28 @@ void checkReports() {
       input={};pad.merge(input,5);
       assert(!input.taps && !input.held && !input.lt && !input.rt);
     }
+    PadInput burst;
+    for(int j=0;j<12;j++){
+      p[7]=(j==6?0x38:0x28);
+      assert(burst.read(bytes,n,10));
+      p[7]=8;
+      assert(burst.read(bytes,n,10));
+    }
+    for(int j=0;j<12;j++){
+      Controls press;
+      burst.merge(press,11+10*j);
+      assert(press.taps==(j==6?3u:2u));
+    }
+    assert(!burst.strikes.take(132));
+    p[7]=0x48;
+    burst.read(bytes,n,200);
+    assert(burst.strikes.take(200)==4);
+    burst.read(bytes,n,500);
+    assert(!burst.strikes.take(500));
+    p[7]=8;
+    burst.read(bytes,n,501);
+    burst.strikes.push(8,510);
+    assert(!burst.strikes.take(701));
     PadInput pad;
     p[32]=0; p[33]=60;
     assert(pad.read(bytes,n,1) && (pad.ui & PadInput::Contact));
@@ -108,6 +138,10 @@ int main() {
   auto effect=v.effects(true,true);
   assert(effect[1]==4 && effect[10]==0x26 && effect[21]==0x21 && effect[45]==v.g);
   v.attack=0;
+  stage.update(v,.09,0,0,0,.8,.45);
+  assert(v.force && v.rest && v.effects(true,true)[21]==0x21);
+  stage.update(v,.16,0,0,0,.8,.45);
+  assert(!v.force && !v.rest && !v.hit);
   stage.update(v,.84,.2,0,.01,.8,.45);
   assert(stage.phase==Stage::Gap && !v.hit);
   v.attack=.9f;
@@ -144,6 +178,40 @@ int main() {
     if(!changed || !feedback) { printf("key %d failed, changed=%d feedback=%d\n",key,changed,feedback);return 4; }
   }
   puts("19 buttons and triggers, neutral bypass and mixed samples passed");
+  // Check the audible fundamental and reaction, not just a changed buffer.
+  for(int gesture=0;gesture<3;++gesture){
+    Player fx;
+    fx.renderBpm=140;
+    fx.profile.v[Profile::Volume]=32;
+    fx.profile.v[Profile::DJ]=1;
+    float a[960],b[960];
+    double input=0,output=0;
+    int crossings=0,first=-1;
+    float prev=0;
+    for(int j=0;j<100;++j){
+      Controls pad;
+      if(j>=30){
+        if(gesture==0)pad.held=16;
+        if(gesture==1)pad.ly=1;
+        if(gesture==2)pad.ry=1;
+      }
+      for(int i=0;i<480;++i)a[2*i]=a[2*i+1]=.20f*std::sin(6.283185307*392*(i+480*j)/48000);
+      fx.tick(a,b,480,0,pad);
+      for(int i=0;i<480;++i){
+        float x=a[2*i],y=b[2*i];
+        if(j>=30 && first<0 && std::abs(y-x)>.002f)first=(j-30)*480+i;
+        if(j>=50){
+          crossings+=prev<0 && y>=0;
+          input+=x*x;output+=y*y;
+        }
+        prev=y;
+      }
+    }
+    printf("Gesture %d: %d Hz, RMS %.3f, onset %.2f ms within DSP\n",gesture,crossings*2,sqrt(output/input),first/48.);
+    assert(first>=0 && first<480);
+    if(gesture==2)assert(output<.12*input);
+    else assert(crossings*2>=760 && crossings*2<=810);
+  }
   Player room;
   room.speaker=true;
   float src[1920],dst[1920];

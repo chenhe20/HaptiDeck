@@ -10,7 +10,7 @@ HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC�
 
 ### Windows 与 Android
 
-在底部选型号，点「连接」查看 SYNC 位置。初代 Switch Pro 和 Joy-Con 在系统蓝牙中配对。二代在 Windows 和 Android v0.12.0 发布包中选择「一键连接」。
+在底部选型号，点「连接」查看 SYNC 位置。初代 Switch Pro 在系统蓝牙中配对。Windows 预览版 42 的初代 Joy-Con 可从连接页分别发起左右配对。长按导轨内侧 SYNC，直到指示灯滚动，再点「配对左手柄」或「配对右手柄」。系统蓝牙设置也可用于配对。显示「待唤醒」时短按面键。若持续显示「输入未就绪」，请在系统蓝牙设置中只重新配对有问题的一侧。二代在 Windows 和 Android v0.12.0 发布包中选择「一键连接」。
 
 **Android 源码测试版**选 Joy-Con 2 或 Switch 2 Pro，点「开始连接」。长按 SYNC 约 3 秒，Joy-Con 2 左右分别操作。面板收到每侧第一帧输入后显示「已连接」。若只唤醒了手柄，继续长按 SYNC 进入配对。单纯连接无需音频授权。
 

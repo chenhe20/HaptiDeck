@@ -33,6 +33,19 @@ struct Monitor {
     devices->GetDefaultAudioEndpoint(eRender,eConsole,&device);
     return device;
   }
+  static std::wstring friendlyName(IMMDevice* device) {
+    Ptr<IPropertyStore> props;
+    if(!device || FAILED(device->OpenPropertyStore(STGM_READ,&props)))return {};
+    std::wstring name;
+    static const PROPERTYKEY friendly={{0xa45c254e,0xdf1c,0x4efd,{0x80,0x20,0x67,0xd1,0x46,0xa8,0x50,0xe0}},14};
+    PROPVARIANT v{};
+    if (SUCCEEDED(props->GetValue(friendly,&v)) && v.vt==VT_LPWSTR && v.pwszVal) {
+      name=v.pwszVal;
+      for (auto &c:name) if (c==L'|' || c<32) c=' ';
+    }
+    PropVariantClear(&v);
+    return name;
+  }
   std::wstring list() {
     std::wstring names;
     auto target=output();
@@ -43,20 +56,14 @@ struct Monitor {
     endpoints->GetCount(&count);
     for(UINT i=0;i<count;i++) {
       Ptr<IMMDevice> device;
-      Ptr<IPropertyStore> props;
-      if (FAILED(endpoints->Item(i,&device)) ||
-          FAILED(device->OpenPropertyStore(STGM_READ,&props))) continue;
+      if (FAILED(endpoints->Item(i,&device))) continue;
       auto key=id(device.Get());
       if (key.empty() || key==id(target.Get())) continue;
-      static const PROPERTYKEY friendly={{0xa45c254e,0xdf1c,0x4efd,{0x80,0x20,0x67,0xd1,0x46,0xa8,0x50,0xe0}},14};
-      PROPVARIANT v{};
-      if (SUCCEEDED(props->GetValue(friendly,&v)) && v.vt==VT_LPWSTR && v.pwszVal) {
-        std::wstring name(v.pwszVal);
-        for (auto &c:name) if (c==L'|' || c<32) c=' ';
+      auto name=friendlyName(device.Get());
+      if(!name.empty()){
         names+=(sources.empty() ? L"" : L"\n")+name;
         sources.push_back(key);
       }
-      PropVariantClear(&v);
     }
     return names;
   }

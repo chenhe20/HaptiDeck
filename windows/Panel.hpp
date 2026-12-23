@@ -139,6 +139,7 @@ public:
     CoTaskMemFree(source);
     return S_OK;
   }
+#ifdef HAPTIDECK_QA
   // Exercise the actual embedded resource and native bridge in --ui-smoke.
   void check() {
     view->ExecuteScript(LR"JS(
@@ -163,6 +164,24 @@ public:
             });
             if (!get('.scope') || get('[data-do="master"]')) throw Error();
             if(get('[data-do="solo"]')) throw Error();
+            receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0|DualSense');
+        )JS" LR"JS(
+            receive('mix|25|Speakers <img id=unsafe>');
+            if(!get('[data-do="enableMix"]')) throw Error();
+            click('settings');
+            if(get('#unsafe') || !get('[data-do="enableMix"]')) throw Error();
+            click('back');
+            receive('mix|-1|Speakers');
+            if(get('[data-do="enableMix"]')) throw Error();
+            receive('mix|24|Speakers');
+            if(!get('[data-do="retryMix"]')) throw Error();
+            receive('mix|0|Speakers');
+            receive('mode|257');
+            if(get('[data-do="enableMix"],[data-do="retryMix"]')) throw Error();
+            receive('mode|0');
+            receive('mix|');
+            receive('frame|1,0,1,280,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,-1,140,0,2,2,2,2|DualSense');
+            if(get('#trace').querySelectorAll('.key').length<5)throw Error();
             click('settings');
             if(!get('[data-do="solo"]') || !get('[data-do="file"]') || !get('[data-do="testJoy"]')) throw Error();
             click('back');
@@ -195,14 +214,15 @@ public:
               checkCaps(0,['Y','B','A','X']);
               checkCaps(8,['L','R','ZL','ZR']);
               if(i===1){
+        )JS" LR"JS(
                 receive('mode|0');
-                const proFrame='frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,125,64,';
-                receive(proFrame+'2520,1,0,0,66|Switch 2 Pro');
+                const proFrame='frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,';
+                receive(proFrame+'1|Switch 2 Pro');
                 if(!get('.issue').textContent.includes('Low controller battery'))throw Error();
                 click('settings');
-                if(!get('#joyStats').textContent.includes('2.52 V') || !get('#joyStats').textContent.includes('Motor writes 64'))throw Error();
+                if(get('#joyStats, .diagnostics'))throw Error();
                 click('back');
-                receive(proFrame+'3500,0,0,0,66|Switch 2 Pro');
+                receive(proFrame+'0|Switch 2 Pro');
                 if(get('.issue').textContent)throw Error();
               }
               if(i===2){
@@ -231,13 +251,10 @@ public:
                 if(!get('[data-do="start"]') || !get('[data-do="unpair"]')) throw Error();
                 click('back'); click('settings');
                 receive('link|3,3,0,0,1,0,0');
-                if(get('#joyStats').closest('details').open) throw Error();
-                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,140,3,105,72,122,80,19,-2,66,0,0,0,1,19,0|Joy-Con 2');
-                if(!get('[data-do="testJoy"]') || !get('#joyStats').textContent.includes('122')) throw Error();
-                if(!get('#joyStats').textContent.includes('Button presses 19') || !get('#joyStats').textContent.includes('Pre-FX')) throw Error();
+                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,140,0|Joy-Con 2');
                 click('back');
                 receive('mode|65');
-                receive('frame|1,1,1,280,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,-1,140,2,0,0,100,70,5,-2,66,0,0,0,1,5,0,4,4,4,4|Joy-Con 2');
+                receive('frame|1,1,1,280,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,-1,140,0,4,4,4,4|Joy-Con 2');
                 if([...get('#trace').querySelectorAll('.key')].filter(el=>el.textContent==='A').length<5) throw Error();
                 for (const [bit,name] of [[26,"SL"],[27,"SR"],[28,"SL"],[29,"SR"],[14,"L3"],[15,"R3"]]){
                   receive('frame|1,1,1,280,0,0,0,0,'+(1<<bit)+',0,0,0,0|Joy-Con 2');
@@ -254,8 +271,22 @@ public:
                 if(get('[data-select="c8"]')) throw Error();
                 click('c7');
               }
-              click('connect'); click('back');
+              click('connect');
+              if(i===4){
+                receive('link|1,0,0,0,0,0,0,4,1,0');
+                if(!get('[data-do="pairRight"]') || get('[data-do="pairLeft"]') || !get('.lanes').textContent.includes("R · Not paired"))throw Error();
+                receive('link|1,0,0,0,0,0,0,4,1,33');
+                if(!get('[data-do="cancelPair"]'))throw Error();
+                receive('link|1,0,0,0,0,0,0,4,2,0');
+                if(!get('.lanes').textContent.includes("R · No input") || get('[data-do="pairRight"]'))throw Error();
+                receive('link|1,0,0,0,0,0,0,4,3,0');
+                if(!get('.lanes').textContent.includes("R · Asleep"))throw Error();
+                receive('link|3,0,0,0,0,0,0,4,4,0');
+                if(get('.lanes').querySelectorAll('.accent').length!==2 || !get('[data-do="doneLink"]'))throw Error();
+              }
+              click('back');
             }
+        )JS" LR"JS(
             if(document.body.scrollWidth > innerWidth + 1) throw Error();
             send('passed');
           }catch(e){send('failed')}
@@ -263,6 +294,7 @@ public:
         )JS",
                         nullptr);
   }
+#endif
   void resize() {
     if (controller && parent) {
       RECT bounds;

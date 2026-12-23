@@ -65,12 +65,42 @@ void test(){
   bool own=false,generated=false;
   assert(tracked(own,&generated)==id && own && generated);
   assert(enable(endpoint,id)==0 && installs==2 && attaches==3);
+  assert(follow(endpoint)==0);
+  auto other=Device{L"{3EA2F1A0-48E1-43FC-923D-F8B79A45A5FC}",L"Headphones & Monitor"};
+  const auto original=endpoint;
+  const auto previous=contents(settings);
+  endpoint=other;bound=false;
+  assert(follow(other)==NeedsConsent && attaches==3 && playing && contents(settings)==previous);
+  assert(follow(other,id)==12);
+  assert(prepare(other,id)==12 && playing);
+  assert(prepare(other,other.id)==0 && !playing);
+  playing=true;
+  monitor=false;
+  assert(follow(other,other.id)==24 && !bound && playing && contents(settings)==previous);
+  assert(bindings().size()==1 && tracked(own)==id);
+  monitor=true;
+  assert(follow(other,other.id)==0 && bound && playing && matching(settings,other.id,plugin));
+  assert(bindings().size()==2 && tracked(own)==other.id && own);
+  const int total=attaches;
+  endpoint=original;
+  assert(follow(endpoint)==0 && matching(settings,id,plugin) && attaches==total);
+  endpoint=other;
+  assert(follow(other)==0 && matching(settings,other.id,plugin) && attaches==total);
+  endpoint=original;
+  assert(follow(endpoint)==0 && bindings()[0].original && contents(settings)==previous);
+  // Continue the original single-device fixture.
+  fs::remove(marker);
+  assert(createOnly(marker,utf8(id)+" 1 1\n"));
+  detaches=1;
   assert(release()==0 && !playing && !bound && !fs::exists(marker) && detaches==2);
   // Existing user-owned attachment and settings must survive uninstall.
   bound=true;
   assert(createOnly(settings,preset(endpoint,plugin)));
   assert(enable(endpoint,id)==0);
+  endpoint=other;
+  assert(follow(other,other.id)==0 && !bindings().front().owned);
   assert(release()==0 && bound && detaches==2 && matching(settings,id,plugin));
+  endpoint=original;
   fs::remove(settings);
   auto custom=preset(endpoint,plugin);
   custom.insert(custom.find("</PRISystemRack>"),"<Plugin enabled=\"1\" file=\"other\"/>");
@@ -78,7 +108,7 @@ void test(){
   fs::remove(settings);
   ofstream(plugin,ios::binary|ios::app)<<"tampered";
   assert(enable(endpoint,id)==15);
-  puts("PRI: fresh machine, device change, Unicode, consent denied, rollback, repeat, existing rack, tamper checks passed");
+  puts("PRI: follow, upgrade, uninstall, fresh machine, device change, Unicode, consent denied, rollback, repeat, existing rack, tamper checks passed");
 }
 }
 int main(){

@@ -42,7 +42,7 @@ def check(hz):
     for _ in range(20):
         restored = process(dry)
     assert np.array_equal(dry, restored)
-    print(f"{hz} Hz: 2000 reference blocks, 25 effects, 10 queued taps, dry meters and disconnect bypass OK")
+    print(f"{hz} Hz: 2000 reference blocks, 25 effects, 10 DualSense HID strikes + 10 queued taps, dry meters and disconnect bypass OK")
 
 if __name__ == "__main__":
     for rate in (44100, 48000, 96000):

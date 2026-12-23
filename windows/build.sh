@@ -38,7 +38,12 @@ cargo test --manifest-path windows/ble/Cargo.toml --locked --release --target x8
 cargo build --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
 ble="$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libhaptideck_ble.a"
 flags=(-O2 -std=c++17 -static -s -Wall)
-"$CXX" "${flags[@]}" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" -I"$opus/include" windows/main.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lmmdevapi -loleaut32 -lpropsys -lruntimeobject -lsynchronization -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -lcrypt32 -o .build/windows/HaptiDeck.exe
+build_panel() {
+  "$CXX" "${flags[@]}" "$1" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" -I"$opus/include" windows/main.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lbthprops -lmmdevapi -loleaut32 -lpropsys -lruntimeobject -lsynchronization -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -lcrypt32 -o "$2/HaptiDeck.exe"
+}
+mkdir -p .build/qa
+build_panel -UHAPTIDECK_QA .build/windows
+build_panel -DHAPTIDECK_QA .build/qa
 "$CXX" "${flags[@]}" portable/check.cpp Sources/Engine.cpp -o .build/check.exe
 "$CXX" "${flags[@]}" -DUT_TEST -I"$opus/include" windows/parity.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a -o .build/parity.exe
 "$CXX" "${flags[@]}" windows/joy2.cpp Sources/Engine.cpp -ladvapi32 -o .build/joy2.exe
@@ -47,3 +52,4 @@ cp "$base/LICENSE.txt" .build/windows/SDL-LICENSE.txt
 cp Resources/Pairing/Credits.txt .build/windows/Pairing-Credits.txt
 cp LICENSE WaveBird-LICENSE.txt third_party/windows-rs.txt .build/windows/
 cp third_party/dr_libs/LICENSE .build/windows/dr_libs-LICENSE.txt
+cp .build/windows/SDL3.dll .build/windows/WebView2Loader.dll media/Beat.wav .build/qa/

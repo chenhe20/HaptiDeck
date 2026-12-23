@@ -18,6 +18,7 @@
 #include <bcrypt.h>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -49,12 +50,13 @@ wstring canonical(const wstring& s){
      || !StringFromGUID2(g,buf,40) || !same(buf,s))return {};
   return buf;
 }
-Device current(){
+Device endpointInfo(const wstring& id={}){
   ComPtr<IMMDeviceEnumerator> enumerator;
   ComPtr<IMMDevice> endpoint;
   ComPtr<IPropertyStore> props;
   if(FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&enumerator))) ||
-     FAILED(enumerator->GetDefaultAudioEndpoint(eRender,eConsole,&endpoint)) ||
+     FAILED(id.empty()?enumerator->GetDefaultAudioEndpoint(eRender,eConsole,&endpoint):
+                       enumerator->GetDevice((L"{0.0.0.00000000}."+id).c_str(),&endpoint)) ||
      FAILED(endpoint->OpenPropertyStore(STGM_READ,&props)))return {};
   auto str=[&](const PROPERTYKEY& key){
     PROPVARIANT v{}; wstring r;
@@ -70,6 +72,7 @@ Device current(){
   PropVariantClear(&v);
   return d;
 }
+Device current(){return endpointInfo();}
 bool key(const wstring& path){
   HKEY k{};
   if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,path.c_str(),0,KEY_READ,&k)!=ERROR_SUCCESS)return false;
@@ -331,6 +334,21 @@ int command(int argc,wchar_t** argv){
   plugin=root/pluginRel;marker=root/L"PRI.enabled";
   wstring op=argv[1];
   if(op==L"--plan")return plan(current());
+  if(op==L"--follow")return follow(current());
+  if(op==L"--request" && argc==3){
+    const auto d=current();
+    if(d.id.empty() || d.disabled)return 12;
+    bool en=wstring(argv[2])==L"en";
+    wstring message=(en?L"Enable system mixing for ":L"为以下设备启用系统混音？\n")+d.name+
+      (en?L"?\n\nWindows will ask for administrator approval. PRI backs up and replaces the effects on this device, and audio may pause briefly. HaptiDeck will follow this output automatically next time.\n\n":
+          L"\n\n首次启用可能需要管理员确认。PRI 将备份并替换此设备的音效，声音可能短暂停顿。下次切回这台设备时，HaptiDeck 会自动跟随。\n\n");
+    if(!fs::exists(host) || !protectedOff())
+      message+=en?L"Installing unsigned PRI lowers Windows audio protection for the entire computer. This persists after uninstall and can affect protected content.\n":
+                  L"安装未签名的 PRI 会降低整台电脑的 Windows 音频保护，可能影响受保护内容。卸载后该设置仍会保留。\n";
+    message+=en?L"Continue?":L"是否继续？";
+    if(MessageBoxW(nullptr,message.c_str(),L"HaptiDeck",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2|MB_SETFOREGROUND)!=IDYES)return NeedsConsent;
+    return follow(current(),d.id);
+  }
   if(op==L"--check"){
     auto d=current();
     if(auto e=eligible(d,d.id))return e;
@@ -350,11 +368,13 @@ int command(int argc,wchar_t** argv){
     plugin=fs::path(argv[3])/pluginRel;
     marker=fs::path(argv[3])/L"PRI.enabled";
     auto d=current();
-    if(auto e=eligible(d,argv[2]))return e;
-    if(running() && (!matching(settings,d.id,plugin) || !loaded() || !stop()))return 16;
+    if(auto e=prepare(d,argv[2]))return e;
     return 0;
   }
-  if(op==L"--enable" && argc==3)return enable(current(),argv[2]);
+  if(op==L"--enable" && argc==3){
+    if(!canonical(argv[2]).empty() && fs::exists(marker))return follow(current(),canonical(argv[2]));
+    return enable(current(),argv[2]);
+  }
   if(op==L"--start"){
     bool own=false;auto id=tracked(own);
     if(id.empty() || !attached(id) || !valid() || !protectedOff() ||
@@ -369,8 +389,13 @@ int command(int argc,wchar_t** argv){
 #ifndef PRI_TEST
 int wmain(int argc,wchar_t** argv){
   if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 10;
+  HANDLE gate=CreateMutexW(nullptr,FALSE,L"Local\\HaptiDeck.PRI.Configure");
+  if(!gate)return 11;
+  auto wait=WaitForSingleObject(gate,0);
+  if(wait!=WAIT_OBJECT_0 && wait!=WAIT_ABANDONED){CloseHandle(gate);CoUninitialize();return 26;}
   int result=10;
   try{result=command(argc,argv);}catch(int n){result=n;}catch(...){result=11;}
+  ReleaseMutex(gate);CloseHandle(gate);
   CoUninitialize();
   printf("HaptiDeck PRI: %d\n",result);return result;
 }
