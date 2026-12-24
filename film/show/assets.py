@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import numpy as np,os
 # Derive the end card from the public download link in the project README.
-repository=re.search(r'https://(github[.]com/[^/]+/[^/]+)/releases/tag/',Path('README.md').read_text())[1]
+repository=re.search(r'https://(github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/',Path('README.md').read_text())[1]
 brand=Image.open('film/brand/Mark.png').convert('RGBA')
 os.chdir('.build/show')
 def store(name,img):
@@ -64,6 +64,8 @@ d.polygon(arrow,ink)
 d.line(arrow+[arrow[0]],'#12122C',9,joint='curve')
 center(1080,2850,'R2',63,'white','HelveticaNeue.ttc')
 center(1080,3200,'R',76,'white','HelveticaNeue.ttc')
+center(720,3420,'ZL',58,'white','HelveticaNeue.ttc')
+center(1440,3420,'ZR',58,'white','HelveticaNeue.ttc')
 store('labels',labels)
 data=np.fromfile('controls.bin','<f4').reshape(1200,12)
 aud=np.fromfile('output.f32','<f4').reshape(-1,2)
@@ -72,16 +74,20 @@ assert np.isfinite(aud).all() and np.max(abs(aud))<=1
 # render.swift and the sound mix so playback and feedback start together.
 lead=18
 np.array([lead],'<i4').tofile('lead.bin')
-t=np.arange(lead*800)/48000
-u=t/t[-1]
-rise=np.sin(np.pi*u/2)**3
-air=np.random.default_rng(12).normal(size=len(t))
-air=np.convolve(air,np.hanning(23)/7,'same')
-whoosh=(.09*air+.058*np.sin(2*np.pi*(97*t+680*t*t)))*rise
-dt=np.maximum(t-(lead-2)/60,0.)
-click=.24*np.sin(2*np.pi*1430*dt)*np.exp(-dt*210)
-intro=(whoosh+click)*np.minimum(1,(t[-1]-t)*200)
-np.vstack([np.column_stack([intro,intro]),aud[:-len(t)]]).astype('<f4').tofile('film.f32')
+if os.getenv('PULSE')=='1':
+    intro=np.fromfile('intro.f32','<f4').reshape(lead*800,2)
+    np.concatenate((intro,aud[:-len(intro)])).astype('<f4').tofile('film.f32')
+else:
+    t=np.arange(lead*800)/48000
+    u=t/t[-1]
+    rise=np.sin(np.pi*u/2)**3
+    air=np.random.default_rng(12).normal(size=len(t))
+    air=np.convolve(air,np.hanning(23)/7,'same')
+    whoosh=(.09*air+.058*np.sin(2*np.pi*(97*t+680*t*t)))*rise
+    dt=np.maximum(t-(lead-2)/60,0.)
+    click=.24*np.sin(2*np.pi*1430*dt)*np.exp(-dt*210)
+    intro=(whoosh+click)*np.minimum(1,(t[-1]-t)*200)
+    np.vstack([np.column_stack([intro,intro]),aud[:-len(t)]]).astype('<f4').tofile('film.f32')
 wave=np.zeros((1200,128),'f')
 peaks=np.zeros(2);age=np.zeros(2)+50
 for j,row in enumerate(data):
@@ -174,4 +180,16 @@ if os.getenv('FIELD')=='1':
         end=min(568,i+42)
         wave[i:end,120]=np.arange(end-i)
         wave[i:end,121]=field[i,1]
+if os.getenv('PULSE')=='1':
+    # The two projected trigger positions follow the rig through the reveal.
+    zone=slice(568,924)
+    wave[zone,86:90]=np.fromfile('../kine/Switch-Pro.targets','<f4').reshape(-1,4)[94:450]
+    cue=np.fromfile('shoulders.bin','<f4').reshape(1200,2)
+    wave[zone,90:92]=cue[zone]
+    wave[zone,92]=1
+    assert cue[758,0]>.65 and cue[758,1]==0 and cue[829].min()>.7
+    for lane in range(2):
+        impacts=np.flatnonzero(np.diff(cue[:,lane],prepend=0)>.1)
+        for frame in impacts:
+            wave[frame:frame+24,93+lane]=np.arange(1,25)
 wave.tofile('animation.bin')

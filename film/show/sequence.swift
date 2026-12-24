@@ -32,6 +32,8 @@ private var demoPage=0
         let rush=ProcessInfo.processInfo.environment["RUSH"]=="1"
         let fieldEdit=punch && ProcessInfo.processInfo.environment["FIELD"]=="1"
         var fieldTrack=[Float]()
+        let pulse=ProcessInfo.processInfo.environment["PULSE"]=="1"
+        var shoulders=UTShoulders(),shoulderTrack=[Float](),field=JoyField()
         let kit=JoyDrums()
         var drumPlay=Options.initial(for:.joy).play
         drumPlay.volume=punch ? 0.72:groove ? 0.56:0.94
@@ -82,7 +84,11 @@ private var demoPage=0
             raw.live=true;raw.held=key;raw.scratch=touch;raw.ry = -filter;raw.right=Double(pitch);raw.room=room >= 0.01 ? room:0
             // R3 is a brief echo tap. Keep the L3 tilt gesture separate.
             if rush && key==PadKey.r3.mask {raw.taps=key}
-            edges.read(key,0,raw.right,Double(f)/60)
+            if pulse && pad == .classic {
+                raw.left=(key & 1024) != 0 ? 1:0
+                raw.right=(key & 2048) != 0 ? 1:0
+            }
+            edges.read(key,raw.left,raw.right,Double(f)/60)
             raw.events=edges.drain()
             if short {
                 // Pass button edges through the same drum bus as live input so
@@ -96,6 +102,7 @@ private var demoPage=0
             raw.joyHits=drumInput.joyHits
             pressLog.update(raw,raw,PlayOptions(dj:true,keys:true,motion:pad.isJoy),remix:true,now:Double(f)/60,nintendo:pad != .sony)
             r.history=pressLog
+            let previousKey=previous
             src.withUnsafeBufferPointer {ip in
                 dst.withUnsafeMutableBufferPointer {op in
                     for chunk in 0..<4 {
@@ -122,19 +129,25 @@ private var demoPage=0
                                 }
                             }
                             var grip=Grip(h)
-                            let hit=kit.render(drumInput,play:drumPlay,now:now,grip:&grip,intensity:0.9)
+                            if pulse {
+                                // The master supplies all percussion. Use motion data only
+                                // for the controller display and stereo processing.
+                                _=field.update(drumInput,drumPlay,now,&grip,0.9)
+                            } else {
+                                let hit=kit.render(drumInput,play:drumPlay,now:now,grip:&grip,intensity:0.9)
+                                drumCut=hit.cut
+                                utRemixVoice(mix,hit.notes,Int32(hit.notes.count))
+                            }
                             if fieldEdit {
-                                let state=kit.field
+                                let state=pulse ? field:kit.field
                                 utJoyField(mix,state.spread,state.landing,state.active ? 1:0)
                                 if state.landing>=0 {landing=state.landing;print("Return",f,state.landing)}
                             }
                             drumInput.joyHits=[];drumInput.events=[]
-                            drumCut=hit.cut
-                            utRemixVoice(mix,hit.notes,Int32(hit.notes.count))
                             voiceClock+=960
                         }
                         utDeck(mix,touch,room,0)
-                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,raw.lx,raw.ly,0,-filter,0,pitch,level,152)
+                        utRemixControl(mix,drumCut | (key & ~previous & ~PadKey.l3.mask),key & ~PadKey.l3.mask,raw.lx,raw.ly,0,-filter,Float(raw.left),Float(raw.right),level,152)
                         previous=key
                         let i=f*1600+chunk*400
                         let p=op.baseAddress!+i
@@ -151,7 +164,14 @@ private var demoPage=0
                 }
             }
             precondition(utRead(bus,&h,50,0)==50)
-            let g=Grip(h)
+            var g=Grip(h)
+            if pulse {
+                let down=UInt8((key>>10)&3),edges=UInt8(((key & ~previousKey)>>10)&3)
+                let z=utNintendoShoulders(&shoulders,Double(f)/60,pad == .classic ? 3:0,down,edges,0.86,g.bass,g.attack,152)
+                shoulderTrack += [z.left,z.right]
+                g.left=max(g.left,z.left);g.right=max(g.right,z.right)
+                g.impact=max(g.impact,z.impact)
+            }
             r.left=g.left;r.right=g.right
             r.scope.read(bus);r.scope.wet=utRemixWet(mix);r.scope.cutoff=utRemixCutoff(mix)
             r.status=pad == .sony ? "DualSense":pad == .joy ? "Joy-Con L + R":"Switch Pro"
@@ -160,12 +180,14 @@ private var demoPage=0
             r.performance=fx ? "搓碟":down ? "循环":filter>0 ? "低通":"混音中"
             if short {r.gesture=pad == .joy ? kit.label:"";r.performance=r.status}
             if fieldEdit {
-                let state=kit.field
+                let state=pulse ? field:kit.field
                 r.leftReady=separated;r.rightReady=separated
                 r.fieldCue=separated ? state.cue:.ready
                 r.spread=Int((state.spread*100).rounded())
                 r.returnSpeed=Int(state.lastSpeed*100)
-                if separated {r.gesture=kit.display}
+                if separated {
+                    r.gesture=pulse ? (state.cue == .wide ? "声场 \(r.spread)%":""):kit.display
+                }
                 fieldTrack += [state.spread,landing]
             }
             if change {
@@ -203,6 +225,7 @@ private var demoPage=0
         if fieldEdit {
             try fieldTrack.withUnsafeBytes{try Data($0).write(to:file("field.bin"))}
         }
+        if pulse {try shoulderTrack.withUnsafeBytes{try Data($0).write(to:file("shoulders.bin"))}}
         try actions.withUnsafeBytes {try Data($0).write(to:file("actions.bin"))}
         try controls.withUnsafeBytes {try Data($0).write(to:file("controls.bin"))}
         try dst.withUnsafeBytes {try Data($0).write(to:file("output.f32"))}

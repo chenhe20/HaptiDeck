@@ -1,4 +1,6 @@
-# HaptiDeck 宣传片
+# HaptiDeck · 0.11.1 宣传片
+
+[新版 20 秒演示与制作记录](../encore/README.md)
 
 [4K 60 fps 成片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4) · [无声版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K-Silent.mp4) · [三个 Blender 场景](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-Blender.zip)
 

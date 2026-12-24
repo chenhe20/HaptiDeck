@@ -1,4 +1,6 @@
-# Undertone · 20 秒产品片
+# Undertone · 初版短片
+
+[新版 20 秒演示与制作记录](encore/README.md)
 
 [成片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.9.0/Undertone.mp4) · [可编辑 Blender 工程](https://github.com/chenhe20/HaptiDeck/releases/download/v0.9.0/Undertone.blend)
 

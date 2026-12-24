@@ -110,6 +110,17 @@ else:
     for name in ['Key Y','Bevel.002','Y']:O[name].parent=ycap
     stickHome=stick.location.copy()
     roots=[root,shoulder,stick,bend,ycap]
+    squeeze=os.getenv("PULSE")=="1"
+    if squeeze:
+        triggers=[O["ZL"],O["ZR"]]
+        roots.extend(triggers)
+        triggerHome=[q.location.copy() for q in triggers]
+        force=np.fromfile('.build/show/shoulders.bin','<f4').reshape(1200,2)
+        # Follow the two app motor envelopes with a short damped mass response.
+        dt=np.arange(20)/60
+        spring=np.sin(2*pi*13*dt)*np.exp(-dt*14)
+        impulse=np.maximum(0,np.diff(force,axis=0,prepend=0))
+        stroke=np.stack([np.convolve(arm,spring)[:1200] for arm in impulse.T],axis=1)
     part('USB-C bezel',(0,1.835,-.048),(.428,.049,.178),'Chamfer',root,.024)
     part('USB-C port',(0,1.858,-.048),(.375,.018,.129),'Keyway',root,.009)
     part('USB-C tongue',(0,1.867,-.048),(.284,.014,.022),'Graphite keycaps',root,.005)
@@ -289,6 +300,17 @@ for f in range(start,stop):
         bend.rotation_euler=(-.81*y,.81*x,0)
         root.rotation_euler.z+=.079*x
         root.rotation_euler.x-=.105*y
+        if squeeze:
+            for j,q in enumerate(triggers):
+                depth=travel(10+j)
+                q.location=triggerHome[j]+Vector((0,-.085*depth,.045*depth))
+                q.rotation_euler.x=-.115*depth
+            a,b=stroke[f]
+            reveal=ramp((f-739)/19)*(1-ramp((f-839)/23))
+            root.rotation_euler.x+=.56*reveal+.045*(a+b)
+            root.rotation_euler.y+=.062*(a-b)
+            root.location.y+=.10*(a+b)
+            root.location.z+=.23*reveal
     for q in roots:
         for prop in ('rotation_euler','location'):q.keyframe_insert(data_path=prop,frame=f)
     B.context.view_layer.update()
@@ -309,6 +331,8 @@ for f in range(start,stop):
         focus=project(bend,(0,0,.347)) if encore and alternate and bend_start<=f<858 else project(shoulder,(0,.189,.118))
         if key==1:focus=project(ycap,(1.03,.758,.665))
         points+=[focus,project(stick,(0,0,.347))]
+        if squeeze:
+            targets.append(sum([project(q,(0,.215,-.36)) for q in triggers],[]))
     line=np.array(points).flatten().tolist()
     markers.append(line+[0]*(8-len(line)))
 np.array(matrices,dtype='<f4').tofile(P/(K+'.pose'))

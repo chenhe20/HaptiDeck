@@ -127,6 +127,10 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     float player=1-smoothstep(dismiss,dismiss+10,f);
     float beat=max(f,0.f)*152/3600;
     uint pressed=uint(s[80]);
+    // Projected Switch Pro triggers, with independent app motor envelopes.
+    bool squeeze=!dual && !joy && s[92]>.5 && f>=746 && f<858;
+    float charge=squeeze ? saturate((f-782.)/43.2)*(1.-smoothstep(829.f,842.f,f)):0.;
+    float rebound=squeeze ? glow(f-831.,5.3):0.;
     float pitch=s[81],room=s[82];
     float3 lamp=float3(s[83],s[84],s[85]);
     float power=max(lamp.x,max(lamp.y,lamp.z));
@@ -201,6 +205,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
     z.y+=.21*pitch+.29*jump+.09*kick*sin(z.x*3+phase);
     z*=float2(1-.125*kick+.11*room,1-.105*kick-.13*pitch);
     z-=bend*float2(.54,.41);
+    z*=1.+.29*charge-.34*rebound;
     z*=float2(1-.31*opening,1+.18*opening);
     float rho=length(z);
     float angle=atan2(z.y,z.x);
@@ -401,7 +406,44 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
             c+=flash*start*(1-age)*(.62*glow(band,44)+.95*glow(band,9)+.64*glow(band+56,5));
             c*=.66+.34*start;
         }
+        float strike=0;
+        if(squeeze){
+            // Pull the wavefronts in as the hands squeeze. Release both at
+            // the same instant, expanding from the filmed grips independently.
+            float clock=left?s[93]:s[94];
+            strike=(clock>0 ? exp(-.15*(clock-1)):0.)+rebound*.45;
+            c+=accent*glow(dist-395.+105.*charge,33.)*charge*.6;
+            if(clock>0){
+                float t=clock-1;
+                float u=dist-164.-t*(f>=829 ? 39.:25.);
+                float ridges=glow(u,6.)+.57*glow(u+42.,4.)+.30*glow(u+84.,3.);
+                c+=accent*strike*(1.55*ridges+.48*glow(u,41.)+.54*glow(dist,360.));
+                if(f>=829)c+=accent*1.56*dust(haptic,t,left ? 17:29);
+            }
+        }
         c=padShade(local,pads,geom,c,opacity);
+        if(squeeze){
+            float2 uv=local/float2(2048,1440);
+            float inside=pads.sample(blurSample,uv,level(0)).a;
+            float rim=1.-pads.sample(blurSample,uv,level(5.4)).a;
+            c+=inside*glow(dist,385.)*accent*((1.89*rim+.12)*strike+.59*rim*charge);
+            // These anchors move with the actual ZL and ZR meshes.
+            float2 anchor=left ? float2(s[86],s[87]):float2(s[88],s[89]);
+            float sideSign=left ? -1.:1.;
+            float2 offset=float2(sideSign*144.,-146.);
+            float2 delta=local-anchor;
+            float2 tag=delta-offset;
+            float on=(pressed & (left ? 1024u:2048u))!=0 ? 1.:0.;
+            float show=smoothstep(746.f,756.f,f)*(1.-smoothstep(829.f,840.f,f));
+            float3 led=mix(float3(.74,.78,.96),accent,on);
+            float leash=length(delta-offset*clamp(dot(delta,offset)/dot(offset,offset),0.f,1.f));
+            c=mix(c,led,show*max(aa(leash-2.6),aa(length(delta)-12.)));
+            c+=show*led*on*(.77*glow(length(delta),49.)+.62*arc(length(delta),32.+strike*24.,4.));
+            float badge=rect(tag,float2(79.,48.),24.);
+            c=mix(c,led,show*aa(badge));
+            c=mix(c,ink,show*aa(badge+4.)*(1.-.44*on));
+            if(badge<0)c=over(c,type.sample(px,tag+float2(left ? 720.:1440.,3420.)),show);
+        }
         if(edit && dual){
             float2 uv=local/float2(2048,1440);
             float silhouette=pads.sample(blurSample,uv,level(0)).a;
@@ -564,7 +606,7 @@ kernel void film(texture2d<float> pads [[texture(0)]],texture2d<float> geom [[te
                 float2 v=pt-float2(72,layout.w);
                 if(all(v>=0.f) && all(v<float2(1248,380))){
                     float4 scope=meter.sample(px,v);
-                    if(punch && pressed!=0 && v.y>132 && v.y<330){
+                    if(punch && !squeeze && pressed!=0 && v.y>132 && v.y<330){
                         // Read head follows each repeated slice. Echoes trail it at decreasing gain.
                         float u=(v.x-48)/1152;
                         float beam=0;

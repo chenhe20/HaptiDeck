@@ -1,4 +1,40 @@
-# HaptiDeck · Encore
+# HaptiDeck · Pulse
+
+**20 秒 · 60 fps**　[4K 横版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.13.0/HaptiDeck-Pulse-4K.mp4) · [竖屏版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.13.0/HaptiDeck-Pulse-9x16.mp4)
+
+| 时间 | 画面与操作 |
+| --- | --- |
+| 0–5.03 秒 | 点播放，DualSense 灯条与两侧握把响应低音。触摸板搓碟、扳机升调、三连切片。 |
+| 5.03–9.77 秒 | 左右 Joy-Con 依次挥动。两次向外翻腕，分别慢收和快收。 |
+| 9.77–12.93 秒 | Switch Pro 肩键循环，左摇杆滑音。 |
+| 12.93–15.70 秒 | ZL 左侧短震，加入 ZR 双侧蓄力，松开回弹。 |
+| 15.70–20 秒 | 装入握把的 Joy-Con 接续滤波，切回 DualSense 和平台标识。 |
+
+演示基于 Mac 源码版。影片用编排的输入驱动应用混音器和 SwiftUI 波形。双侧光环读取同一套握把触感算法，机身位移和粒子为放大的动画效果。配乐由 Sound 生成，DJ 操作只处理这条音轨。[模型署名与许可](../show/README.md#模型与参考)
+
+<details>
+<summary>重建 Pulse</summary>
+
+准备 [DualSense 场景](../show/README.md#在-mac-上重建) 和一段可使用的 20 秒音频。播放器在 0.30 秒开始播放，动作按 152 BPM 编排。音频文件自带开场，影片从第 18 帧起处理音乐。以下命令从仓库根目录执行。
+
+```sh
+mkdir -p .build/show
+blender -b .build/ds/Undertone-DualSense.blend --python-exit-code 1 -P film/show/dual.py
+for model in joy pro; do
+  GRIP=1 RIG_ONLY=1 blender -b --factory-startup --python-exit-code 1 -P film/show/nintendo.py -- "$model"
+done
+bash film/encore/pulse.sh prepare input.wav
+bash film/encore/pulse.sh rig
+bash film/encore/pulse.sh preview
+PORTRAIT=1 bash film/encore/pulse.sh preview
+bash film/encore/pulse.sh render
+```
+
+成片在 `.build/pulse/`。横版 3840 × 2160，竖版 1080 × 1920。两版共用同一条 48 kHz 立体声音轨。
+
+</details>
+
+## Encore · 15 秒
 
 15 秒，60 fps。保留 [20 秒版](../show/README.md) 和默认构建入口。新剪辑单独写入 `.build/encore/`。
 

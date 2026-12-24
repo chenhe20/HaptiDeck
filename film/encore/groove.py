@@ -38,7 +38,21 @@ else:
 # Lift into the drop and leave one full bar untouched before the filter.
 s[568:995,8:10]=0
 s[568:995,9]=((7/12 if punch else .50)*np.sin(np.pi*progress(30.5,32))**2)[568:995]
-s[858:990,5]=np.fromfile(Path('.build/show/original.bin'),'<f4').reshape(1200,16)[858:990,5]
+pulse=os.getenv("PULSE")=="1"
+if pulse:
+    # Keep the player's click intact. Body time zero is the first downbeat.
+    master=np.fromfile(score.with_name("master.f32"),"<f4").reshape(-1,2)
+    assert len(master)==960000 and np.isfinite(master).all()
+    lead=18*800
+    master[:lead].tofile(score.with_name("intro.f32"))
+    np.pad(master[lead:],((0,lead),(0,0))).tofile(score.with_name("input.f32"))
+    s[995:]=0
+    for i,hand in [(996,2),(1020,0),(1043,1)]:
+        for side in ([0,1] if hand==2 else [hand]):
+            s[i,14+side]=1
+    s[:,5]=.93*np.sin(np.pi*progress(36,41.8))**2
+else:
+    s[858:990,5]=np.fromfile(Path('.build/show/original.bin'),'<f4').reshape(1200,16)[858:990,5]
 if punch and os.getenv('GRIP')=='1':
     # Hand the same right-stick sweep to the mounted pair on beat 39.
     s[at(39):995,0]=1
@@ -86,4 +100,9 @@ if os.getenv('VARIETY')=='1':
     s[at(33):858,8:10]=0
     s[bars(33,33.78),1]=1
     s[bars(34.2,35.1),1]=32768
+if pulse:
+    # Squeeze left, add right, hold both for two beats, then let go together.
+    s[at(32):858,1]=0
+    s[bars(32,35),1]=1024
+    s[bars(33,35),1]=3072
 s.tofile(score)
