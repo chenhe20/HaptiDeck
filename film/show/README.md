@@ -2,8 +2,6 @@
 
 [新版 20 秒演示与制作记录](../encore/README.md)
 
-[4K 60 fps 成片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K.mp4) · [无声版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-4K-Silent.mp4) · [三个 Blender 场景](https://github.com/chenhe20/HaptiDeck/releases/download/v0.11.1/HaptiDeck-Blender.zip)
-
 | 时间 | 手柄动作 | 声音与画面 |
 | --- | --- | --- |
 | 0–0.30 秒 | 打开播放器 | 播放器与 DualSense 同屏，光标移到播放键 |
@@ -57,7 +55,6 @@ bash film/show/movie.sh
 ```
 
 默认输出位于 .build/show/HaptiDeck-4K.mp4。带帧号运行只导出预览图。UI 纹理按当前系统字体和尺寸生成，面板尺寸变化后须同步调整 assets.py 和 vortex.metal。
-
 
 横版为 3840 × 2160。运行 `PORTRAIT=1 bash film/show/movie.sh` 导出竖屏版，手柄、频谱和面板分别排版。两种比例都会另存无声版。
 

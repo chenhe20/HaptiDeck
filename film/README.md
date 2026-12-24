@@ -2,8 +2,6 @@
 
 [新版 20 秒演示与制作记录](encore/README.md)
 
-[成片](https://github.com/chenhe20/HaptiDeck/releases/download/v0.9.0/Undertone.mp4) · [可编辑 Blender 工程](https://github.com/chenhe20/HaptiDeck/releases/download/v0.9.0/Undertone.blend)
-
 参考 [OpenAI Voyager 的 GPT-Ada 影片](https://openai.com/index/voyager/) 中浅色网格、工程线稿与机械特写的切换。手柄为原创概念模型，内部线圈示意触感原理。没有使用参考片的画面、模型或音轨。
 
 | 帧序号，从 0 起 | 画面 |

@@ -1,6 +1,6 @@
 # HaptiDeck · Pulse
 
-**20 秒 · 60 fps**　[4K 横版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.13.0/HaptiDeck-Pulse-4K.mp4) · [竖屏版](https://github.com/chenhe20/HaptiDeck/releases/download/v0.13.0/HaptiDeck-Pulse-9x16.mp4)
+![HaptiDeck 演示](../../docs/haptideck.webp)
 
 | 时间 | 画面与操作 |
 | --- | --- |
@@ -10,7 +10,7 @@
 | 12.93–15.70 秒 | ZL 左侧短震，加入 ZR 双侧蓄力，松开回弹。 |
 | 15.70–20 秒 | 装入握把的 Joy-Con 接续滤波，切回 DualSense 和平台标识。 |
 
-演示基于 Mac 源码版。影片用编排的输入驱动应用混音器和 SwiftUI 波形。双侧光环读取同一套握把触感算法，机身位移和粒子为放大的动画效果。配乐由 Sound 生成，DJ 操作只处理这条音轨。[模型署名与许可](../show/README.md#模型与参考)
+演示基于 macOS 版。影片用编排的输入驱动应用混音器和 SwiftUI 波形。双侧光环读取同一套握把触感算法，机身位移和粒子为放大的动画效果。配乐由 Sound 生成，DJ 操作只处理这条音轨。[模型署名与许可](../show/README.md#模型与参考)
 
 <details>
 <summary>重建 Pulse</summary>

@@ -1,35 +1,25 @@
-# Android 完整混音
+# Android 音频与蓝牙
 
-## 手机端 Shizuku 模式
+普通模式直接使用播放器开放的音效和频谱。部分播放器会限制采集或均衡器。想先试试整首歌变调和循环，可以在 HaptiDeck 里打开本地 WAV。
 
-Android 13 及以上主用户可尝试。HaptiDeck 默认使用普通模式。完整混音依赖系统音频路由接口，兼容性取决于系统和厂商。
+## 选配 Shizuku
 
-在「设置 → 完整混音」打开开关。按提示安装并[启动 Shizuku](https://shizuku.rikka.app/zh-hans/guide/setup/)，授权 HaptiDeck。此版本使用调试模式，要求服务身份为 shell。无线调试首次配对在 Shizuku 中完成，手机重启后通常需要重新启动它。
+Android 13 及以上的主用户可在设置里分别开启两项功能。两项默认关闭，支持情况取决于手机系统。
 
-选择音频范围「全部应用」，再点「允许系统声音」。Android 显示录制或投屏弹窗，HaptiDeck 只处理音频。出现「混音中」后，左摇杆下推降调，L1 和 R1 分别控制半拍和四分之一拍循环。关闭「完整混音」恢复普通模式。关闭总开关或点通知里的停止可结束会话。若要撤销调试授权，在 Shizuku 的已授权应用列表中关闭 HaptiDeck。撤权会停止应用进程，重新打开即可使用普通模式。
+| 开关 | 什么时候用 |
+| --- | --- |
+| 完整混音 | 让手柄直接改变其他应用的媒体和游戏声音。选「全部应用」，允许本次系统声音访问，等面板显示「混音中」。 |
+| 蓝牙增强 | 初代 Switch Pro 或 Joy-Con 只有按键、没有震动，或想用 DualSense 的灯条和扳机。先在系统蓝牙配对，再选对应手柄并允许「附近设备」。 |
 
-**权限范围**　Shizuku 授予的调试能力超出音频范围，只向可信应用授权。HaptiDeck 只在本次系统声音授权有效时使用 [UserService](https://github.com/RikkaApps/Shizuku-API#userservice) 注册媒体和游戏路由，排除应用自身的回放。通话和通知用途不在规则内。音频通过本机管道送入应用，服务不写入音频文件。进程退出、管道失效或超时会释放路由。Shizuku 和独立服务中断时会尝试回到普通模式。
+[安装并启动 Shizuku](https://shizuku.rikka.app/zh-hans/guide/setup/)，回到 HaptiDeck，开启所需功能并确认授权。Shizuku 提供的系统权限超出音频和蓝牙范围，请只授权可信应用。手机重启后可能需要重新启动 Shizuku。
 
-**蓝牙增强**　选中初代 Switch Pro、初代 Joy-Con 或 DualSense 时，设置里会出现独立开关。它与完整混音共用 Shizuku 授权，另需「附近设备」。仅向系统已连接、且与所选型号匹配的手柄发送触感和灯光指令。启动蓝牙增强无需开启完整混音或系统声音授权。
+系统可能提示录制或共享屏幕。HaptiDeck 只在本机处理播放音频，采集过程中不保存声音或画面。关闭「完整混音」即可恢复普通播放。可在 Shizuku 的已授权应用中撤销权限。
 
-Android 15 模拟器已验证授权、取消、独占路由、虚拟 DualSense 输入和异常退出。无线配对和三星实机听感尚未验证。使用 debug APK 在独立模拟器中开启完整混音，保持允许使用的稳定测试信号播放，选中 DualSense 并保持主面板在前台。运行 `bash Tests/livemix.sh emulator-5554` 可核对路由、摇杆、L1、R1 和混音前后的采样变化。将 emulator-5554 替换为实际模拟器序列号。
+## Android audio and Bluetooth
 
-## 电脑端调试助手
+For full mixing without extra software, open a local WAV in HaptiDeck. Effects on other players depend on the audio access they provide.
 
-旧版电脑启动的路由曾在 Galaxy S24 Ultra 上验证。以下流程独立于 Shizuku 模式。
+On Android 13 or later, the primary user can [start Shizuku](https://shizuku.rikka.app/guide/setup/) and grant HaptiDeck access. This grants privileges beyond audio and Bluetooth. Enable only the features you need. Shizuku may need to be restarted after a reboot.
 
-安装配套的 HaptiDeck.apk。Mac 通过 Android SDK 的 adb 连接已授权的手机，双击同目录的 LiveMix.command。保持终端开启，在两分钟内打开 HaptiDeck，将音频范围设为「全部应用」，保持「完整混音」关闭，连接手柄并开启「系统采集」。已经授过权且服务仍在运行时，可直接启动助手。
-
-- 面板显示「混音」且终端出现 `audio pipe active` 后，左杆下推会整体降调，松开回原曲。若一侧显示「长按 SYNC」，请继续长按该侧 SYNC 进入配对。
-- 在手机 HaptiDeck 设置中关闭总开关，或从通知停止服务。助手只服务一次，下次完整混音需重新运行。调试完成后可关闭手机无线调试。
-- 普通模式通过播放器音效会话或可选的系统采集工作。内置节拍和 WAV 始终支持完整混音。
-
-## 权限与边界
-
-仅在自己的开发设备使用。脚本确认配套 APK 后，以已有的 ADB shell 调试权限临时注册音频路由。它会影响整台手机的媒体与游戏声音，可能短暂打断播放或增加延迟。使用期间请避开敏感音频。常规应用没有这项路由权限。助手依赖系统接口，系统升级可能导致失效。
-
-APK 在用户批准的系统音频会话中才接受管道。助手重定向媒体和游戏，排除 HaptiDeck 自身。音频在手机上经只写管道进入混音引擎，未保存音频或传给电脑。没有视频流。进程结束时系统释放动态路由。音频长时间停滞时助手退出。若意外断线，请关闭总开关后重新启动助手。
-
-## 从源码构建
-
-先在 android 目录运行 `./gradlew assembleDebug`，回仓库根目录运行 `bash android/route/build.sh`。生成的 .build/LiveMix 包含 APK、助手和启动脚本。使用 JDK 21、Android SDK 36 和 Build Tools 36.0.0。运行 `LiveMix.command --check` 仅检查已安装的 APK 和服务状态。
+- **Full mix** processes media and game audio. Select all apps and allow system audio access for the session. Audio stays on the device.
+- **Enhanced Bluetooth** adds vibration for original Switch Pro and Joy-Con controllers, plus lights and trigger effects for DualSense. Pair in Android settings first and allow Nearby devices.

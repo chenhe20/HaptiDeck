@@ -12,14 +12,14 @@
 | [windows-rs](https://github.com/microsoft/windows-rs) | WinRT 蓝牙接口 | [MIT，Microsoft](third_party/windows-rs.txt) |
 | [Shizuku API / Provider 13.1.5](https://github.com/RikkaApps/Shizuku-API) | Android 可选完整混音与蓝牙增强 | [MIT，RikkaW](android/src/main/resources/META-INF/Shizuku-API-LICENSE.txt) |
 | [Gradle Wrapper](https://github.com/gradle/gradle/tree/v9.1.0) | Android 构建脚本与封装器 | [Apache 2.0](third_party/Apache-2.0.txt) |
-| [PS5 Controller，Taohid Animation](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6) | 影片与 macOS 配对图。SafaElmali 预处理，HaptiDeck 调整比例、材质、绑定、灯光与动画。见[来源与改动](film/dualsense/SOURCES.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [PS5 Controller，Taohid Animation](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6) | 首页动图、影片与配对图。SafaElmali 预处理，HaptiDeck 调整比例、材质、绑定、灯光与动画。见[来源与改动](film/dualsense/SOURCES.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 Nintendo 手柄为独立建模。参考照片与调研链接见[制作记录](film/show/README.md)。产品名称和标识归各自权利人所有。HaptiDeck 是独立项目。
 
 ## Windows VST3
 
-[Steinberg VST 3 SDK 3.8.1](https://github.com/steinbergmedia/vst3sdk/tree/v3.8.1_build_84) is used under the MIT license. The Windows bundle includes Steinberg-LICENSE.txt. The separate Pedalboard test host and NumPy are development tools and are not distributed.
+[Steinberg VST 3 SDK 3.8.1](https://github.com/steinbergmedia/vst3sdk/tree/v3.8.1_build_84) is used under the MIT license. The Windows bundle includes Steinberg-LICENSE.txt.
 
 ## PRI System Rack 1.0.1 (optional Windows installer component)
 
-The offline installer includes the unmodified [official installer](https://github.com/pritezza/PRISystemRack/releases/tag/v1.0.1) as a separate program. The PRI folder includes AGPL-3.0.txt, the PRI source tree and JUCE 8.0.16-security source archive. See [source and rebuild instructions](windows/pri/README.md).
+Only custom builds made with `-WithPRI` include the unmodified [official installer](https://github.com/pritezza/PRISystemRack/releases/tag/v1.0.1) as a separate program. The PRI folder includes AGPL-3.0.txt, the PRI source tree and JUCE 8.0.16-security source archive. See [source and rebuild instructions](windows/pri/README.md).
