@@ -28,14 +28,19 @@ fi
 echo "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1  $opus.tar.gz" | { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
 tar xzf "$opus.tar.gz" -C .build/tools
 root="$PWD"
-if [[ "${OS:-}" == Windows_NT ]]; then root="$(pwd -W)"; fi
+if [[ "${OS:-}" == Windows_NT ]]; then root="$(cygpath -m "$PWD")"; fi
 cmake -S "$opus" "-DCMAKE_C_FLAGS=-ffile-prefix-map=$root=." -B .build/opus -G Ninja -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
 cmake --build .build/opus --parallel 4
 cp "$opus/COPYING" .build/windows/Opus-LICENSE.txt
 CXX="${CXX:-g++}"
 "${WINDRES:-windres}" -I windows -I portable/ui -I Resources/Pairing windows/app.rc -O coff -o .build/app.res
 export CARGO_TARGET_DIR="$PWD/.build/rust"
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build-user --remap-path-prefix=$PWD=/workspace"
+# rustc receives native Windows paths from Cargo, not the shell's /c/... aliases.
+if [[ "${OS:-}" == Windows_NT ]]; then
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$(cygpath -w "$HOME")=build-user --remap-path-prefix=$(cygpath -w "$PWD")=workspace"
+else
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=build-user --remap-path-prefix=$PWD=workspace"
+fi
 # The Windows runner executes these tests. Cross builds can only type-check them.
 if [[ "${OS:-}" == Windows_NT ]]; then
   cargo test --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
