@@ -21,6 +21,12 @@ func checkPerformance(_ check:(Bool,String)->Void) throws {
     check(log.hint=="军鼓","solo instrument names follow live mapping")
     sample.events=[];log.update(sample,sample,enabled,remix:false,now:12)
     check(log.hint.isEmpty && log.strokes.count==6,"release expires label, leaves six events")
+    var pair=PlayHistory(),chord=PadInput(events:[KeyStroke(index:11,time:0)],held:3072,live:true)
+    pair.update(chord,chord,enabled,remix:true,now:0,nintendo:true)
+    check(pair.hint=="双侧蓄力","a simultaneous ZL/ZR press labels the grip response")
+    chord.held=2048;chord.events=[]
+    pair.update(chord,chord,enabled,remix:true,now:0.1,nintendo:true)
+    check(pair.hint=="升调","single ZR restores pitch control after a chord")
     var gestures=PlayHistory(),move=PadInput(live:true)
     func show(_ t:Double) {gestures.update(move,move,enabled,remix:true,now:t)}
     move.lx=0.8;show(0);move.ly=0.82;show(0.01);show(0.3)

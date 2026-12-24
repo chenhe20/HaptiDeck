@@ -1958,7 +1958,8 @@
               : (flags & 1) ? id===14 : !deckHint;
             if (related && (flags & (32|1024))) last.hint=deckHint;
             const live = related || Date.now()-lastKey >= 1100 ? fieldHint : "";
-            strong.textContent = live || (on ? last.hint : audioHint) || audioHint;
+            const squeeze = on && pad && cfg[4] && cfg[0] && (frame[33]&3072)===3072 && (id===10 || id===11);
+            strong.textContent = squeeze ? t("双侧蓄力","Dual charge") : live || (on ? last.hint : audioHint) || audioHint;
           } else {
             strong.textContent = fieldHint || historyKeys[historyKeys.length - 1].hint;
             if (!(mode&64) && (frame[14] || frame[15])) strong.textContent=(frame[14]?t("混响 ","Room "):t("回声 ","Echo "))+(frame[14]||frame[15])+"%";

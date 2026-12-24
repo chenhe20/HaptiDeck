@@ -383,6 +383,8 @@ const { chromium } = require("playwright-core"),
             await p.evaluate(([b,l,r])=>receive("frame|1,0,1,0,0,0,0,0,"+b+",0,"+l+",0,"+r+",1,1,0,0,0,0,-1,2,0,0,-1,1,1,1|"),[buttons,ly,ry]);
             assert.match(await p.locator("#trace strong").innerText(),label);
           }
+          await p.evaluate(()=>receive("frame|1,0,1,0,0,0,0,0,3072,0,0,0,0,1,3,0,0,0,0,-1,2,0,0,-1,1,1,1,0,0,0,0,0,0,3072|"));
+          assert.match(await p.locator("#trace strong").innerText(), /双侧蓄力|Dual charge/);
           await p.evaluate(()=>{lastKey=Date.now()-1500;});
           for(const [state,pattern] of [["8,4,66,80,0",/蓄力 66%|Build 66%/],["32,0,0,0,0",/落拍|Drop/],
               ["2,6,0,75,0",/1\/6 · 75%/],["260,0,0,0,-72",/抽高音 72%|Treble cut 72%/],["1024,0,0,0,0",/复原|Reset/]]) {

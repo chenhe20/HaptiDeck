@@ -96,7 +96,7 @@ enum DeckLanguage:String,CaseIterable {
         "升五度":"Up a fifth","升八度":"Octave up","降八度":"Octave down","降四度":"Down a fourth",
         "倾斜回声":"Tilt echo","倾斜混响":"Tilt reverb","长回声":"Long echo","短回声":"Short echo",
         "搓碟 ▶":"Scratch ▶","搓碟 ◀":"Scratch ◀","慢放":"Slow","拍手":"Clap","刹车":"Brake","静音":"Silent",
-        "留白":"Break","蓄力":"Build","律动":"Groove","重拍回归":"Drop","铺陈":"Intro","上升音":"Riser","下坠":"Drop",
+        "留白":"Break","蓄力":"Build","双侧蓄力":"Dual charge","律动":"Groove","重拍回归":"Drop","铺陈":"Intro","上升音":"Riser","下坠":"Drop",
         "底鼓":"Kick","贝斯":"Bass","合成音":"Synth","闷击":"Mute","闭镲":"Closed hat","边击":"Rim","回拉":"Pull",
         "军鼓":"Snare","打碟":"Scratch","吊镲":"Crash","金属铃":"Bell","倒带":"Rewind","爬升":"Rise",
         "上滑音":"Bend up","下滑音":"Bend down","连鼓":"Roll","连镲":"Hats","叠拍手":"Claps",

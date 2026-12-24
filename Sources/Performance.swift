@@ -140,7 +140,8 @@ struct PlayHistory {
         var text=gestureHint
         if let i=key?.lane,presenting {
             if i==10 || i==11 {
-                if options.keys {text=remix ? (i==10 ? "降调":"升调"):(i==10 ? "贝斯":"合成音")}
+                if nintendo && (raw.observed & 3072) == 3072 {text="双侧蓄力"}
+                else if options.keys {text=remix ? (i==10 ? "降调":"升调"):(i==10 ? "贝斯":"合成音")}
             } else if options.dj {
                 if remix {
                     if i==14 || i==15 {
