@@ -8,18 +8,40 @@
 
 ![点播放后握把跟着鼓点震动，滑动触摸板搓碟，翻转 Joy-Con 展开声场，按住 ZL 和 ZR 蓄力](docs/haptideck.webp)
 
-| 平台 | 播放与混音 |
+点「连接」，选手柄，按图配对。首次连接时，DualSense 按住创建键和 PS 键，Switch 手柄长按 SYNC。双持 Joy-Con 时两只分别配对。
+
+## 各平台实现原理
+
+三端共用 C++ 音频引擎，根据低音强弱、鼓点起落和左右声道差异，分别控制两侧握把的震动。
+
+| 平台 | 音频处理 |
 | --- | --- |
-| **macOS**<br>14.4+ · Apple 芯片 | 允许系统音频录制后，照常放歌。DJ 效果会作用于默认立体声输出，包括通知和通话。 |
-| **Windows**<br>10/11 · x64 | 手柄跟随系统声音震动。要混音，打开 MP3、FLAC 或 WAV，或使用 [VST3 插件](windows/vst3/README.md)。 |
-| **Android**<br>10+ · 64 位 | 兼容的播放器支持跟拍、扫频和切分。打开本地 WAV 可完整混音。其他应用的完整混音需 [Shizuku](android/route/README.md)。 |
+| **macOS**<br>14.4+ · Apple 芯片 | 允许系统音频录制后，Core Audio Tap 读取默认立体声输出。开启 DJ 后只播放混音，通知和通话也会受影响。 |
+| **Windows**<br>10/11 · x64 | WASAPI 回环读取系统声音，驱动手柄震动。完整混音可用本地 MP3、FLAC、WAV 或 [VST3 插件](windows/vst3/README.md)。 |
+| **Android**<br>10+ · 64 位 | 读取播放器频谱跟拍，通过兼容的均衡器扫频、切分。本地 WAV 可直接混音。跨应用完整混音需 Android 13+ 主用户通过 [Shizuku](android/route/README.md) 授权音频路由。 |
 
-## 接上手柄
+## 手柄按键表
 
-点「连接」，选型号，按图配对。放歌后，波形上方会显示刚按的键和对应效果。
+开启「DJ 互动」（Joy-Con 上为「DJ」）。以下操作适用于完整混音。波形上方会显示按键和效果。
 
-- **DualSense**　左右滑动触摸板搓碟，按下刹车。灯条和扳机反馈取决于连接方式。
-- **Switch Pro / Switch 2 Pro**　混音时按住 R 循环四分之一拍，推左摇杆变调，松手回到原曲。
-- **Joy-Con / Joy-Con 2**　双腕向外翻，声场拉开。慢慢收回留一段回声，快速收回落一个重拍。
+| DualSense | Nintendo | 效果 |
+| --- | --- | --- |
+| 左摇杆 ↕ | 左摇杆 ↕ | 上推升调，下拉降调 |
+| 左摇杆 ↔ | 左摇杆 ↔ | 左推减速至倒放，右推加速 |
+| 右摇杆 ↕ | 右摇杆 ↕ | 上推削弱低音，下拉削弱高音 |
+| 右摇杆 ↔ | 右摇杆 ↔ | 左推短回声，右推长回声 |
+| □ / × / ○ / △ | Y / B / A / X | 搓碟、下坠、长回声、三连切片 |
+| L1 / R1 | L / R | 按住循环半拍或四分之一拍 |
+| L2 / R2 | ZL / ZR | 降调、升调 |
+| ↑ / → / ↓ / ← | ↑ / → / ↓ / ← | 升八度、升五度、降八度、降四度 |
+| 触摸板 | — | 滑动搓碟，按下刹车 |
 
-[Mac 使用说明](RUN.md) · [手柄按键表](docs/controls.md) · [Nintendo 配对](docs/nintendo.md) · [第三方许可与署名](THIRD_PARTY.md)
+- **DualSense**　开启「扳机乐器」可用 L2 / R2 变调。支持体感时，按住 L3 或 R3 左右倾斜，分别控制混响和回声。
+- **Switch Pro / Switch 2 Pro / Joy-Con / Joy-Con 2**　在 macOS 和 Android 上同时按住 ZL 和 ZR 蓄力，松开时两侧握把回弹。
+- **双 Joy-Con**　开启「体感」和「DJ」，双腕外翻展开声场。慢收留回声，快收落重拍。敲击可单独关闭。
+
+## 第三方许可与署名
+
+- **MIT**　WaveBird（Joshua Murphy）、windows-rs（Microsoft）、Shizuku API / Provider（RikkaW）、Steinberg VST 3 SDK。
+- **其他组件**　Opus（BSD）、SDL 3（zlib）、dr_mp3 / dr_flac（MIT-0）、Gradle Wrapper（Apache 2.0）。WebView2 的许可和声明随 Windows 安装包提供。
+- **手柄模型**　PS5 Controller 由 Taohid Animation 制作，SafaElmali 预处理，HaptiDeck 调整了模型、材质、灯光和动画（CC BY 4.0）。Nintendo 手柄由项目独立建模。

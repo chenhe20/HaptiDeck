@@ -2,7 +2,8 @@
 #include "Player.hpp"
 #include <cstring>
 
-// BLE 0x05 common input report. See docs/nintendo.md for layout and attribution.
+// BLE 0x05 common input report. See THIRD_PARTY.md for WaveBird attribution.
+// https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md
 // Lane indices and output slots are identical in the Android and WinRT adapters.
 namespace undertone {
 enum Lane { Left = 0, Right = 1, Pro = 2 };

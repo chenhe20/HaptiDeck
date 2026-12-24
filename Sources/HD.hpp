@@ -1,5 +1,6 @@
 // First-generation Nintendo HD Rumble. Four bytes per actuator, high and
-// low carriers superposed. See docs/nintendo.md for packet references.
+// low carriers superposed. Frequency and amplitude tables by dekuNukem:
+// https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/rumble_data_table.md
 #include "Engine.h"
 #include <algorithm>
 #include <cmath>
