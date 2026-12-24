@@ -433,7 +433,7 @@ struct Panel:View {
     @State private var fieldTip=false
     @State private var fieldTipShown=false
     private var fieldReady:Bool {
-        model.pad.isJoy && m.leftReady && m.rightReady && m.remixing && !m.testing &&
+        model.pad.isJoy && m.leftReady && m.rightReady && m.remixing && !m.testing && m.motionIssue.isEmpty &&
             model.options.play.motion && model.options.play.dj && model.options.play.volume>0
     }
     private func showGuide(){guidePad=model.pad;detail=3}
@@ -467,25 +467,28 @@ struct Panel:View {
         })
     }
     private func name(_ text:String,_ tip:String)->some View {
-        HStack(spacing:1) {
+        let issue = text=="体感" && model.pad.isJoy && model.options.play.motion ? m.motionIssue : ""
+        let help = issue.isEmpty ? ui(tip) : ui(issue)+" · "+ui("自动重试中")
+        let symbol = issue.isEmpty ? "questionmark.circle":"exclamationmark.circle"
+        return HStack(spacing:1) {
             Text(ui(text)).fixedSize()
             Button {
                 if pinned==text {dismissHelp()} else {hovered=nil;pinned=text}
             } label:{
-                Image(systemName:currentHelp==text ? "questionmark.circle.fill":"questionmark.circle")
-                    .font(.system(size:13)).foregroundStyle(currentHelp==text ? ice:Color.white.opacity(0.54))
+                Image(systemName:symbol+(currentHelp==text ? ".fill":""))
+                    .font(.system(size:13)).foregroundStyle(!issue.isEmpty ? lilac : currentHelp==text ? ice:Color.white.opacity(0.54))
                     .frame(width:22,height:26).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ui(text)+(DeckLanguage.selected.usesEnglish ? " help":"说明"))
-            .accessibilityHint(ui(tip))
+            .accessibilityHint(help)
             .background(HelpTracking {inside in
                 if inside {
                     if pinned != text {pinned=nil}
                     hovered=text
                 } else if hovered==text {hovered=nil}
             })
-            .anchorPreference(key:HelpAnchor.self,value:.bounds){[text:HelpAnchor.Hint(bounds:$0,text:ui(tip))]}
+            .anchorPreference(key:HelpAnchor.self,value:.bounds){[text:HelpAnchor.Hint(bounds:$0,text:help)]}
         }
     }
     private func slider(_ title:String,_ v:Binding<Double>,_ tip:String)->some View {
@@ -528,12 +531,12 @@ struct Panel:View {
                 }
             }
             Spacer(minLength:1)
-            if fieldReady && m.fieldCue == .close {
+            if !m.history.hint.isEmpty {
+                Text(ui(m.history.hint)).foregroundStyle(ice)
+            } else if fieldReady && m.fieldCue == .close {
                 Text(ui(m.returnSpeed>68 ? "快收 · 重拍":m.returnSpeed<32 ? "缓收 · 回声":"低音回归")).foregroundStyle(ice)
             } else if model.pad.isJoy && !m.gesture.isEmpty {
                 Text(ui(m.gesture)).foregroundStyle(ice)
-            } else if !m.history.hint.isEmpty {
-                Text(ui(m.history.hint)).foregroundStyle(ice)
             } else if fieldTip && fieldReady && keys.isEmpty {
                 Text(ui("双腕外翻展开声场")).foregroundStyle(ice)
             } else if m.scope.cutoff != 0 {

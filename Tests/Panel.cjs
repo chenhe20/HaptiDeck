@@ -63,6 +63,11 @@ const { chromium } = require("playwright-core"),
         await pick("pad", pad);
         await p.evaluate(() => receive("frame|1,0,0,0,0,0,0,0,0,0,0,0,0|"));
         await inspect(tag + "-waiting");
+        if (mobile && !pad) {
+          await p.evaluate(()=>receive("frame|1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,5|"));
+          assert.match(await p.locator(".scope").innerText(), /5%/);
+          await inspect(tag+"-low-battery");
+        }
         await p.evaluate(() => {
           for (let i = 0; i < 88; i++)
             receive(
@@ -132,6 +137,13 @@ const { chromium } = require("playwright-core"),
         }
         await click("settings");
         await inspect(tag + "-settings");
+        if (mobile) {
+          await click("scope");
+          assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)), "scope");
+          await p.evaluate(()=>receive("scope|2"));
+          assert.match(await p.locator('[data-do="scope"]').innerText(), /2/);
+          await p.evaluate(()=>receive("scope|0"));
+        }
         await click("master");
         if (mobile && !pad) {
           assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)), "start");
@@ -152,6 +164,20 @@ const { chromium } = require("playwright-core"),
             .evaluate((el) => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor),
         );
         await inspect(tag + "-connect");
+        if (mobile && pad === 0) {
+          await p.evaluate(()=>receive("frame|0,0,1,0,0,0,0,0,2,0,0,800,0,0,0,0,0,0,0,-1,0,0,0|DualSense"));
+          assert.strictEqual(await p.locator("#trace .key").count(), 2);
+          await inspect(tag+"-paired-paused");
+          await p.evaluate(()=>receive("frame|0,0,1,0,0,0,0,0,2,0,0,800,0,0,0,0,0,0,0,-1,0,0,0,5|DualSense"));
+          assert.match(await p.locator("#trace").innerText(), /5%/);
+          await p.evaluate(()=>receive("frame|1,0,1,330,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,2,0,0|DualSense"));
+          assert.match(await p.locator("#trace").innerText(), /节拍震动|Haptics/);
+          for(const [value,hint] of [[81,/空间 81%|Space 81%/],[-65,/回声鼓 65%|Dub 65%/]]) {
+            await p.evaluate(v=>receive("frame|1,0,1,0,0,0,0,0,16384,0,0,0,0,0,0,0,0,0,0,-1,2,0,0,-1,1,1,1,"+v+"|"),value);
+            assert.match(await p.locator("#trace strong").innerText(),hint);
+            await inspect(tag+"-tilt-"+value);
+          }
+        }
         if(mobile && (pad===1||pad===2)) {
           await click("pair");
           assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)),"pair");
@@ -161,10 +187,28 @@ const { chromium } = require("playwright-core"),
           await inspect(tag+"-scan");
           await p.evaluate(()=>receive("frame|0,0,1,0,0,0,0,0,0,0,0,0,0,1,7,0,0,0|"));
           await inspect(tag+"-linked");
+          await p.evaluate(()=>receive("frame|0,0,1,0,0,0,0,0,4,0,-900,0,0,1,7,0,0,0|"));
+          assert.strictEqual(await p.locator("#trace .key").count(), 2);
+          await inspect(tag+"-paused-input");
           assert.strictEqual(await p.locator('[data-do="source"]').count(), 0);
           await click("system");
           assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)), "system");
           assert(!(await p.locator("#choices").isVisible()));
+          await p.evaluate(()=>receive("frame|1,0,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,-1,1,0,0|"));
+          assert.match(await p.locator("#trace").innerText(), /未收到音乐|No audio|No music signal/);
+          assert(await p.locator(".tryBeat").isVisible());
+          await inspect(tag+"-no-signal");
+          await p.evaluate(()=>receive("frame|1,0,1,0,0,0,0,0,512,0,0,0,0,1,1,0,0,0,0,-1,1,0,0,-1,1|"));
+          assert.match(await p.locator("#trace").innerText(), /四分切分|¼ gate/);
+          for (const [buttons,ly,ry,label] of [[0,810,0,/向上扫频|Sweep up/],[0,0,-910,/低通|Low-pass/],
+              [1,0,0,/电话音|Telephone/],[16,0,0,/闭镲|Hi-hat/],[32,0,0,/军鼓|Snare/],
+              [64,0,0,/808/],[128,0,0,/边击|Rim/],[32768,0,0,/金属铃|Bell/],[4,0,0,/回声鼓|Dub hit/],[8,0,0,/三连切分|Triplets/],[1024,0,0,/低频突出|Bass/]]) {
+            await p.evaluate(([b,l,r])=>receive("frame|1,0,1,0,0,0,0,0,"+b+",0,"+l+",0,"+r+",1,1,0,0,0,0,-1,2,0,0,-1,1,1,1|"),[buttons,ly,ry]);
+            assert.match(await p.locator("#trace strong").innerText(),label);
+          }
+          await inspect(tag+"-session");
+          assert(!(await p.locator(".tryBeat").isVisible()));
+          if (pad === 2) assert.match(await p.locator('[data-do="connect"]').innerText(), /仅左手|Left only/);
           await click("connect");
           await click("unpair");
           assert.strictEqual(await p.evaluate(()=>traceLog.at(-1)),"unpair");

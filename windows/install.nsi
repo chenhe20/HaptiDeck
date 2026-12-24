@@ -5,16 +5,16 @@ Unicode True
 !include "WinVer.nsh"
 !include "FileFunc.nsh"
 Name "HaptiDeck"
-OutFile "..\..\HaptiDeck-0.12.0.47-Windows-x64-Setup.exe"
+OutFile "..\..\HaptiDeck-0.13.0.48-Windows-x64-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\HaptiDeck"
 Icon "app.ico"
 UninstallIcon "app.ico"
 SetCompressor /FINAL zlib
-VIProductVersion "0.12.0.47"
+VIProductVersion "0.13.0.48"
 VIAddVersionKey "ProductName" "HaptiDeck"
 VIAddVersionKey "FileDescription" "HaptiDeck Windows x64 Setup"
-VIAddVersionKey "FileVersion" "0.12.0.47"
+VIAddVersionKey "FileVersion" "0.13.0.48"
 VIAddVersionKey "LegalCopyright" "HaptiDeck contributors"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HaptiDeck"
 !define WVKEY "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -141,7 +141,7 @@ Section
     CreateShortcut "$DESKTOP\HaptiDeck.lnk" "$INSTDIR\HaptiDeck.exe"
     CreateShortcut "$SMPROGRAMS\HaptiDeck.lnk" "$INSTDIR\HaptiDeck.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "HaptiDeck"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.12.0.47"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.13.0.48"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\HaptiDeck.exe"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

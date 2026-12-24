@@ -4,4 +4,9 @@
         <item name="android:windowBackground">#18191F</item>
         <item name="android:colorBackground">#18191F</item>
     </style>
+    <style name="AudioScopeTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#A5C5FF</item>
+        <item name="android:colorBackground">#20212A</item>
+        <item name="android:windowBackground">#20212A</item>
+    </style>
 </resources>

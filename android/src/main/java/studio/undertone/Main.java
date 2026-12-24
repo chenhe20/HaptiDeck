@@ -21,7 +21,7 @@ public class Main extends Activity {
   private final Handler ui = new Handler(Looper.getMainLooper());
   private boolean ready, pendingLocal, waiting, pairing;
   private Uri pendingSong;
-  private boolean startOnConnect, resumed;
+  private boolean startOnConnect, resumed, requestCapture;
   private int generation;
   private String config = "";
 
@@ -68,6 +68,7 @@ public class Main extends Activity {
     }, "HaptiDeck");
     configure(getPreferences(MODE_PRIVATE).getString("panel", ""), false);
     if (b != null) {
+      requestCapture = b.getBoolean("requestCapture");
       pendingLocal = b.getBoolean("local");
       pendingSong = b.getParcelable("song");
       waiting = b.getBoolean("waiting");
@@ -90,6 +91,7 @@ public class Main extends Activity {
   @Override
   protected void onSaveInstanceState(Bundle state) {
     super.onSaveInstanceState(state);
+    state.putBoolean("requestCapture", requestCapture);
     state.putBoolean("local", pendingLocal);
     state.putParcelable("song", pendingSong);
     state.putBoolean("waiting", waiting);
@@ -119,17 +121,16 @@ public class Main extends Activity {
     if (values[0] > 4 || values[1] > 2 || values[2] > 1)
       return;
     language = values[1];
-    if (selected != values[0] && running) {
-      stopService(new Intent(this, AudioService.class));
-      send("notice|" + (english() ? "Controller changed. Restart audio."
-                                  : "已切换手柄，请重新开启系统声音"));
-    }
     if (selected != values[0]) {
       startOnConnect = false;
+      resetPad();
       SwitchRadio.release();
-      route = "等待开启";
+      linked = false;
+      route = running ? "正在连接" : "等待开启";
+      selected = values[0];
+      lastLow = -1;
+      refreshPad();
     }
-    selected = values[0];
     mode = selected == 2 ? 1 : selected == 1 ? 2 : 0;
     phone = values[2] == 1;
     int i = 3 + selected * 21;
@@ -161,9 +162,16 @@ public class Main extends Activity {
       return;
     }
     switch (s) {
+    case "scope":
+      AudioScope.choose(this, () -> {
+        send("scope|" + AudioScope.read(this).size());
+        if (running && !local) restart(false, null);
+      });
+      return;
     case "ready":
       ready = true;
       send("init|" + config + "|" + (running ? 1 : 0));
+      send("scope|" + AudioScope.read(this).size());
       publish();
       return;
     case "pair":
@@ -175,8 +183,8 @@ public class Main extends Activity {
     case "unpair":
       startOnConnect = false;
       if (mode != 0) {
-        if (running) stopService(new Intent(this, AudioService.class));
         SwitchRadio.release();
+        linked = false;
         route = "等待开启";
       }
       return;
@@ -205,6 +213,12 @@ public class Main extends Activity {
                                  .addCategory(Intent.CATEGORY_OPENABLE)
                                  .setType("audio/*"),
                              8);
+      return;
+    case "capture":
+      if (!waiting) {
+        requestCapture = true;
+        restart(false, null);
+      }
       return;
     case "start":
     case "system":
@@ -295,7 +309,9 @@ public class Main extends Activity {
       if (mode != 0) {
         SwitchRadio.open(this, mode == 2);
         startOnConnect = !running;
-        route = "等待开启";
+        if (running)
+          startService(new Intent(this, AudioService.class).setAction(AudioService.PAIRED));
+        else route = "等待开启";
         publish();
       }
       return;
@@ -318,6 +334,13 @@ public class Main extends Activity {
       requestPermissions(permissions, 7);
       return;
     }
+    if (!requestCapture) {
+      waiting = false;
+      send("page|main");
+      startForegroundService(new Intent(this, AudioService.class));
+      return;
+    }
+    requestCapture = false;
     startActivityForResult(getSystemService(MediaProjectionManager.class)
                                .createScreenCaptureIntent(),
                            9);
@@ -345,14 +368,17 @@ public class Main extends Activity {
       authorize();
     else {
       waiting = false;
+      requestCapture = false;
       route = "需要系统音频权限";
     }
   }
   protected void onActivityResult(int request, int result, Intent data) {
     waiting = false;
     if (result != RESULT_OK || data == null) {
-      if (request == 9)
-        route = "系统音频授权已取消";
+      if (request == 9) {
+        send("notice|" + display("系统音频授权已取消"));
+        restart(false, null);
+      }
       return;
     }
     if (request == 8)
@@ -368,6 +394,9 @@ public class Main extends Activity {
       return;
     SwitchRadio radio = mode != 0 ? SwitchRadio.current() : null;
     int mask = radio == null ? 0 : radio.mask;
+    long now = SystemClock.elapsedRealtime();
+    if (selected == 0 && padPresent && now >= nextBattery) refreshBattery();
+    if (now >= batteryExpiry) lastLow = -1;
     // Consume the user's connection request once. A denial, reconnect or second
     // Joy-Con must never re-open the system consent dialog.
     if (startOnConnect && resumed && mask != 0 && !running && !waiting)
@@ -375,34 +404,52 @@ public class Main extends Activity {
     String label = radio == null || (!running && route != null &&
         (route.contains("权限") || route.contains("取消") || route.contains("失败") ||
          route.contains("无法") || route.contains("中断"))) ? route : radio.label();
-    if (routed && running && mask != 0) label += english() ? " · Live mix" : " · 混音";
+    if (radio == null && !running && padPresent && ("等待开启".equals(route) || "已停止".equals(route)))
+      label = english() ? "Connected" : "已连接";
+    if (routed && running) label += english() ? " · Live mix" : " · 混音";
     StringBuilder msg = new StringBuilder("frame|")
                             .append(running ? 1 : 0)
                             .append(',')
                             .append(local && running ? 1 : 0)
                             .append(',')
-                            .append(radio != null ? (mask != 0 ? 1 : 0) : (running && linked ? 1 : 0));
+                            .append(radio != null ? (mask != 0 ? 1 : 0) : (padPresent || running && linked ? 1 : 0));
     for (int v : meters)
       msg.append(',').append(v);
-    msg.append(',').append(events.getAndSet(0));
+    int buttons = (radio == null ? preview : radio.preview).poll(sticks);
+    int moved = (Math.max(Math.abs(sticks[0]), Math.abs(sticks[1])) > 420 ? 1 : 0) |
+                (Math.max(Math.abs(sticks[2]), Math.abs(sticks[3])) > 420 ? 2 : 0);
+    if (BuildConfig.DEBUG && (buttons != 0 || (moved & ~lastMoved) != 0))
+      android.util.Log.d("HaptiDeckInput", "pad=" + selected + " presses=" +
+          Integer.bitCount(buttons) + " sticks=" + moved);
+    lastMoved = moved;
+    msg.append(',').append(buttons | events.getAndSet(0));
     for (int v : sticks)
       msg.append(',').append(v);
     msg.append(',').append(radio != null ? 1 : 0).append(',').append(mask)
        .append(',').append(radio == null ? 0 : radio.connecting)
        .append(',').append(radio == null ? 0 : radio.failed)
        .append(',').append(radio == null ? 0 : radio.waking)
-       .append(',').append(spread).append(',').append(closingSpeed);
+       .append(',').append(spread).append(',').append(closingSpeed)
+       .append(',').append(visualizing ? 2 : noSignal ? 1 : 0)
+       .append(',').append(routed ? 1 : 0).append(',').append(callActive ? 1 : 0)
+       .append(',').append(selected == 0 ? lastLow : -1)
+       .append(',').append(filterReady ? 1 : 0)
+       .append(',').append(playerMode && running ? 1 : 0)
+       .append(',').append(hasSession ? 1 : 0).append(',').append(tilt);
     send(msg.append('|').append(label == null ? "" : display(label).replace('|', ' ')).toString());
   }
   final Runnable refresh = new Runnable() {
     public void run() {
       publish();
-      ui.postDelayed(this, running ? 33 : 220);
+      ui.postDelayed(this, running || padPresent || SwitchRadio.current() != null ? 33 : 220);
     }
   };
   protected void onResume() {
     super.onResume();
     resumed = true;
+    refreshPad();
+    SwitchRadio active = SwitchRadio.current();
+    if (active != null) active.preview.poll(sticks);
     SwitchRadio.foreground(true);
     getSystemService(android.hardware.input.InputManager.class)
         .registerInputDeviceListener(disconnect, ui);
@@ -411,66 +458,160 @@ public class Main extends Activity {
   protected void onPause() {
     resumed = false;
     ui.removeCallbacks(refresh);
-    held = 0;
-    axes = new float[6];
-    taps.set(0);
+    resetPad();
     getSystemService(android.hardware.input.InputManager.class)
         .unregisterInputDeviceListener(disconnect);
     SwitchRadio.foreground(false);
     super.onPause();
   }
+  private final PadPreview preview = new PadPreview();
+  private final int[] sticks = new int[4];
+  private boolean padPresent;
+  private int keys, hat, lastMoved;
+  private void resetPad() {
+    keys = hat = held = 0;
+    scratchUntil = 0;
+    lastTouch = 0;
+    axes = new float[6];
+    taps.set(0);
+    preview.clear(2);
+  }
+  private int padId = -1, lastLow = -1;
+  private long nextBattery, batteryExpiry;
+  private void refreshPad() {
+    int candidate = -1;
+    if (selected == 0 || selected >= 3) {
+      for (int id : InputDevice.getDeviceIds())
+        if (Output.accept(InputDevice.getDevice(id))) {
+          candidate = id;
+          break;
+        }
+    }
+    if (candidate != padId && candidate >= 0) lastLow = -1;
+    padId = candidate;
+    padPresent = padId >= 0;
+    if (selected == 0 && padPresent) refreshBattery();
+  }
+  private void refreshBattery() {
+    long time = SystemClock.elapsedRealtime();
+    nextBattery = time + 5000;
+    if (Build.VERSION.SDK_INT < 31) return;
+    try {
+      InputDevice pad = InputDevice.getDevice(padId);
+      if (pad == null) return;
+      android.hardware.BatteryState battery = pad.getBatteryState();
+      float charge = battery.getCapacity();
+      if (!battery.isPresent() || !(charge >= 0 && charge <= 1)) {
+        nextBattery = time + 1000;
+        return;
+      }
+      lastLow = charge <= .15f && battery.getStatus() == BatteryManager.BATTERY_STATUS_DISCHARGING
+          ? Math.round(charge * 100) : -1;
+      batteryExpiry = time + 120000;
+    } catch (RuntimeException ignored) {
+      // The OS may remove a low battery controller during this query.
+    }
+  }
   final android.hardware.input.InputManager.InputDeviceListener disconnect =
       new android.hardware.input.InputManager.InputDeviceListener() {
         public void onInputDeviceRemoved(int id) {
-          held = 0;
-          taps.set(0);
-          axes = new float[6];
+          if (id == padId || selected == 4) resetPad();
+          refreshPad();
         }
-        public void onInputDeviceAdded(int id) {}
-        public void onInputDeviceChanged(int id) {}
+        public void onInputDeviceAdded(int id) { refreshPad(); }
+        public void onInputDeviceChanged(int id) { refreshPad(); }
       };
-  public boolean dispatchKeyEvent(KeyEvent e) {
-    if (!running || !e.isFromSource(InputDevice.SOURCE_GAMEPAD) &&
-                        !e.isFromSource(InputDevice.SOURCE_DPAD))
-      return super.dispatchKeyEvent(e);
-    if (!Output.accept(e.getDevice()))
-      return super.dispatchKeyEvent(e);
-    int[] ids = {99,  96,  97,  100, 19,  22,  20,  21, 102,
-                 103, 104, 105, 109, 108, 106, 107, 110};
-    for (int i = 0; i < ids.length; i++)
-      if (ids[i] == e.getKeyCode()) {
-        int mask = 1 << i;
-        if (e.getAction() == KeyEvent.ACTION_DOWN) {
-          if (e.getRepeatCount() == 0)
-            taps.getAndUpdate(x -> x | mask);
-          held |= mask;
-        } else
-          held &= ~mask;
+
+  private void input() {
+    int down = keys | hat;
+    int press = down & ~held;
+    held = down;
+    if (running && press != 0) taps.getAndUpdate(x -> x | press);
+    preview.accept(2, down | (axes[4] > .25f ? 1024 : 0) |
+                       (axes[5] > .25f ? 2048 : 0), axes);
+  }
+  private static final int[] IDS = {99,96,97,100,19,22,20,21,102,103,104,105,
+                                     109,108,106,107,110};
+  @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    if (Output.accept(e.getDevice())) {
+      for (int i = 0; i < IDS.length; i++) {
+        if (IDS[i] != e.getKeyCode()) continue;
+        if (e.getAction() == KeyEvent.ACTION_DOWN) keys |= 1 << i;
+        else if (e.getAction() == KeyEvent.ACTION_UP) keys &= ~(1 << i);
+        input();
         return true;
       }
+    }
     return super.dispatchKeyEvent(e);
   }
-  float axis(MotionEvent e, int id) {
-    float x = e.getAxisValue(id);
+  private float axis(MotionEvent e, int id, int history) {
+    float x = history < 0 ? e.getAxisValue(id) : e.getHistoricalAxisValue(id, history);
     return Math.abs(x) < .12f ? 0 : x;
   }
-  public boolean onGenericMotionEvent(MotionEvent e) {
-    if (running && e.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-      InputDevice device = e.getDevice();
-      if (!Output.accept(device))
-        return super.onGenericMotionEvent(e);
-      int kind = device == null ? 0
-                                : Nintendo.kind(device.getVendorId(),
-                                                device.getProductId());
-      axes = Nintendo.axes(kind, axes, axis(e, 0), -axis(e, 1), axis(e, 11),
-                           -axis(e, 14), axis(e, 17), axis(e, 18));
-      if (kind == Nintendo.RIGHT)
-        return true;
-      float x = axis(e, 15), y = axis(e, 16);
-      held = (held & ~240) | (y < 0 ? 16 : 0) | (x > 0 ? 32 : 0) |
-             (y > 0 ? 64 : 0) | (x < 0 ? 128 : 0);
+  private long lastTouch;
+  private float previousX;
+  private boolean platter(MotionEvent e) {
+    if (selected != 0 || !(e.isFromSource(InputDevice.SOURCE_MOUSE) ||
+        e.isFromSource(InputDevice.SOURCE_TOUCHPAD) ||
+        e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE))) return false;
+    InputDevice device = e.getDevice();
+    if (device == null || device.isVirtual() || device.getVendorId() != 0x054c ||
+        (device.getProductId() != 0x0ce6 && device.getProductId() != 0x0df2)) return false;
+    int action = e.getActionMasked();
+    if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE ||
+        action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
+      if (action == MotionEvent.ACTION_BUTTON_PRESS) keys |= 1<<17;
+      else keys &= ~(1<<17);
+      input();
+      scratchUntil = 0;
+    }
+    if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP ||
+        action == MotionEvent.ACTION_HOVER_EXIT) {
+      lastTouch = 0;
+      scratchUntil = 0;
       return true;
     }
-    return super.onGenericMotionEvent(e);
+    if ((keys & (1<<17)) != 0) return true;
+    long time = e.getEventTime();
+    float dx = e.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
+    if (dx == 0 && e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) dx = e.getX();
+    if (dx == 0 && lastTouch != 0 && time-lastTouch < 90) dx = e.getX()-previousX;
+    previousX = e.getX();
+    lastTouch = time;
+    if ((action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) &&
+        Math.abs(dx) >= 1) {
+      scratch = Math.max(-1f,Math.min(1f,dx/(11*getResources().getDisplayMetrics().density)));
+      scratchUntil = android.os.SystemClock.elapsedRealtime()+70;
+    }
+    return true;
+  }
+  @Override public boolean dispatchTouchEvent(MotionEvent e) {
+    return platter(e) || super.dispatchTouchEvent(e);
+  }
+  @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+    if (platter(e)) return true;
+    InputDevice d = e.getDevice();
+    if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) ||
+        e.getActionMasked() != MotionEvent.ACTION_MOVE || !Output.accept(d))
+      return super.dispatchGenericMotionEvent(e);
+    int kind = Nintendo.kind(d.getVendorId(), d.getProductId());
+    boolean alt = d.getMotionRange(MotionEvent.AXIS_RX) != null &&
+                  d.getMotionRange(MotionEvent.AXIS_RY) != null &&
+                  (d.getMotionRange(MotionEvent.AXIS_Z) == null ||
+                   d.getMotionRange(MotionEvent.AXIS_RZ) == null);
+    for (int i = 0; i <= e.getHistorySize(); i++) {
+      int h = i < e.getHistorySize() ? i : -1;
+      axes = Nintendo.axes(kind, axes, axis(e, 0, h), -axis(e, 1, h),
+          axis(e, alt ? MotionEvent.AXIS_RX : MotionEvent.AXIS_Z, h),
+          -axis(e, alt ? MotionEvent.AXIS_RY : MotionEvent.AXIS_RZ, h),
+          Math.max(axis(e, MotionEvent.AXIS_LTRIGGER, h), axis(e, MotionEvent.AXIS_BRAKE, h)),
+          Math.max(axis(e, MotionEvent.AXIS_RTRIGGER, h), axis(e, MotionEvent.AXIS_GAS, h)));
+      if (kind != Nintendo.RIGHT) {
+        float x = axis(e, 15, h), y = axis(e, 16, h);
+        hat = (y < 0 ? 16 : 0) | (x > 0 ? 32 : 0) | (y > 0 ? 64 : 0) | (x < 0 ? 128 : 0);
+      }
+      input();
+    }
+    return true;
   }
 }

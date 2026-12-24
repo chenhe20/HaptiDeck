@@ -75,6 +75,55 @@ func checkNintendo(_ check:(Bool,String)->Void) {
     check(d.closed && !radio.connected,"negative enable acknowledgement rejects output")
     radio.close()
     checkJoyMotion(check)
+    checkMotionRecovery(check)
+}
+
+private func checkMotionRecovery(_ check:(Bool,String)->Void) {
+    let radio=NintendoRadio(queue:DispatchQueue(label:"recovery.fixture"))
+    let l=SwitchFixture(.left),r=SwitchFixture(.right)
+    radio.attach(l);radio.attach(r)
+    let empty=Grip([])
+    func send(_ t:Double,_ on:Bool=true){radio.send(empty,now:t,idle:true,motion:on)}
+    var zero=[UInt8](repeating:0,count:49)
+    zero[0]=0x30
+    var still=zero
+    still[42]=16 // 1 g on Z, no rotation
+    for t in [0.0,0.08,0.16] {send(t)}
+    for i in 1...20 {
+        let t=0.16+Double(i)*0.02
+        l.reader.receive(zero,side:.left,now:t)
+        r.reader.receive(still,side:.right,now:t)
+        send(t)
+    }
+    check(l.sent.count==3 && r.sent.count==3,"allow IMU startup without command spam")
+    send(0.67)
+    check(l.sent.count==4 && l.sent.last![10...11].elementsEqual([0x40,1]) &&
+          r.sent.count==3,"recover zero-filled IMU without disturbing stationary peer")
+    var button=zero;button[5]=2
+    l.reader.receive(button,side:.left,now:0.7)
+    check(radio.read(now:0.71).taps==PadKey.up.mask,"buttons work during IMU retry")
+    send(0.8)
+    check(l.sent.count==4,"retry has a cooldown")
+    for i in 1...65 {
+        let t=0.8+Double(i)*0.02
+        l.reader.receive(still,side:.left,now:t)
+        r.reader.receive(still,side:.right,now:t)
+        send(t)
+    }
+    check(l.sent.count==4 && r.sent.count==3 && radio.motionIssue(now:2.1).isEmpty &&
+          radio.motionReports(.left)==65 && radio.motionReports(.right)==85,
+          "gravity alone keeps both sensors healthy and updates counters")
+    l.error=kIOReturnError
+    send(2.62)
+    check(l.sent.count==5 && r.sent.count==4 && radio.connected,"mid-session stall retries both IMUs even in silence")
+    l.error=0
+    send(3.13)
+    check(l.sent.count==6 && l.sent.last![11]==1,"retry recovers a failed IMU write")
+    send(3.2,false)
+    let count=l.sent.count
+    send(20,false)
+    check(l.sent.count==count && l.sent.last![11]==0,"motion off cancels pending retries")
+    radio.close()
 }
 
 private func checkJoyMotion(_ check:(Bool,String)->Void) {

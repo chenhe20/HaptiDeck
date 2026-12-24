@@ -10,6 +10,14 @@
 - 手柄选择改为带图的底部列表。Joy-Con 2 分侧显示搜索、配对和输入状态。连接与音源授权分开，开启音源沿用已有蓝牙连接。
 - 系统声音模式支持叠加 DJ 音效和体感鼓，按键触发短震，波形上方显示效果名称。Nintendo 手柄可直接调演奏音量。
 
+## 0.13.0 · 桌面预览版 · Build 48
+
+- Windows x64 提供离线安装包，包含 WebView2、VST3 和可选 PRI System Rack。已授权输出可自动跟随。PRI 未签名，启用时降低整机音频保护并替换设备音效，卸载后保护设置仍保留。详见[安装与恢复](windows/pri/README.md)。
+- Windows 改进蓝牙 DualSense 连按处理、鼓点震感、灯条与扳机反馈，补齐触摸板手势图标，加入 MP3 和 FLAC 本地播放。
+- Windows 新增初代 Switch Pro 和 Joy-Con 应用内配对，改进 Joy-Con 2 双侧输入与反馈。初代 Joy-Con 双持蓝牙稳定性仍待验证。
+- macOS 修复初代 Joy-Con 单侧体感恢复，延长面板操作提示的可见时间。
+- 新增[英文说明](README.en.md)，补充两端系统音频处理原理和首次使用步骤。
+
 ## 0.12.0 · 预览版 · Build 25
 
 - Windows 与 Android 采用同一套离线面板，按 Mac 的布局显示波形、最近六次操作、分型号的连接图和底部设置。手柄参数分别保存。Windows 需要 WebView2 Runtime。

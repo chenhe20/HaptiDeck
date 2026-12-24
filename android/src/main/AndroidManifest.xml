@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
@@ -14,6 +15,12 @@
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
  <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+ <queries>
+  <intent>
+   <action android:name="android.intent.action.MAIN"/>
+   <category android:name="android.intent.category.LAUNCHER"/>
+  </intent>
+ </queries>
  <application android:label="HaptiDeck" android:theme="@style/HaptiDeckTheme" android:icon="@drawable/icon" android:allowBackup="false">
   <activity android:name=".Main" android:exported="true" android:launchMode="singleTop">
    <intent-filter>

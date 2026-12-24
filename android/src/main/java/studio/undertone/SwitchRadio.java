@@ -24,7 +24,7 @@ final class SwitchRadio implements AutoCloseable {
     }
     // Main-thread ownership. The audio worker borrows the same GATT links as
     // the connection screen. A stopped player does not require re-pairing.
-    private static SwitchRadio session;
+    private static volatile SwitchRadio session;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static boolean visible;
     private static final Runnable idle = () -> {
@@ -55,6 +55,7 @@ final class SwitchRadio implements AutoCloseable {
     final HandlerThread thread = new HandlerThread("HaptiDeck BLE");
     final Handler io;
     final Link[] links = new Link[3];
+    final PadPreview preview = new PadPreview();
     final ArrayDeque<byte[]> reports = new ArrayDeque<>();
     BluetoothLeScanner scanner;
     volatile int mask;
@@ -250,6 +251,7 @@ final class SwitchRadio implements AutoCloseable {
                 links[slot] = null;
                 connecting &= ~(1 << slot);
                 mask &= ~(1 << slot);
+                preview.clear(slot);
             }
             synchronized (reports) {
                 reports.removeIf(b -> b[0] == slot);
@@ -421,6 +423,7 @@ final class SwitchRadio implements AutoCloseable {
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic ch, byte[] data) {
             receive(ch, data);
         }
+        final float[] previewAxes = new float[4];
         void receive(BluetoothGattCharacteristic ch, byte[] data) {
             if (!valid() || !ch.getUuid().equals(INPUT) || step != 5 || data == null || data.length < 62)
                 return;
@@ -438,6 +441,7 @@ final class SwitchRadio implements AutoCloseable {
                 io.removeCallbacks(timeout);
                 io.postDelayed(watchdog, 500);
             }
+            preview.accept(slot, AudioService.buttons(data, slot, previewAxes), previewAxes);
             byte[] report = new byte[63];
             report[0] = (byte) slot;
             System.arraycopy(data, 0, report, 1, 62);

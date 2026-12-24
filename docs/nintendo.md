@@ -10,11 +10,11 @@ HaptiDeck 通过 CoreBluetooth 建立临时连接，退出后重新长按 SYNC�
 
 ### Windows 与 Android
 
-Windows 预览版 47 支持在 HaptiDeck 内配对初代手柄。点「连接」，选择 Switch Pro 或 Joy-Con，长按 Pro 顶部或 Joy-Con 内侧的 SYNC，等指示灯来回闪烁后点「一键连接」。双持时，两只都进入配对模式后只需点一次。Windows 如提示配对，请确认。已配对的手柄短按面键唤醒即可。
+Windows v0.13.0 预览版 支持在 HaptiDeck 内配对初代手柄。点「连接」，选择 Switch Pro 或 Joy-Con，长按 Pro 顶部或 Joy-Con 内侧的 SYNC，等指示灯来回闪烁后点「一键连接」。双持时，两只都进入配对模式后只需点一次。Windows 如提示配对，请确认。已配对的手柄可短按面键唤醒。初代 Joy-Con 在部分 Windows 蓝牙适配器上仍可能发现失败或短暂连接后断开。
 
 Joy-Con 只连上一只时，可直接使用，也可以点「连接左手柄」或「连接右手柄」补上另一只。两侧都显示「已连接」才表示双持输入已就绪。若切换过电脑，旧配对无法回连，可点对应的「重新配对」，确认后只移除指定手柄的旧配对。附近有多只同侧手柄时请只让目标手柄进入配对模式。
 
-二代在 Windows 和 Android v0.12.0 发布包中选择「一键连接」。
+二代在 Windows v0.13.0 和 Android v0.12.0 发布包中选择「一键连接」。
 
 **Android 源码测试版**选 Joy-Con 2 或 Switch 2 Pro，点「开始连接」。长按 SYNC 约 3 秒，Joy-Con 2 左右分别操作。面板收到每侧第一帧输入后显示「已连接」。若只唤醒了手柄，继续长按 SYNC 进入配对。单纯连接无需音频授权。
 
@@ -28,7 +28,7 @@ Joy-Con 只连上一只时，可直接使用，也可以点「连接左手柄」
 | Switch 2 Pro | 长按顶部 SYNC | 双侧震动，双摇杆、按键和甩腕重拍 |
 | 初代 Joy-Con / Switch Pro | Windows 使用 SDL，Android 使用系统驱动，Pro 另支持 USB OTG | 体感需要驱动开放陀螺仪，Android 需要 12 或更高版本。系统未开放震动时仍可演奏 |
 
-Android 源码测试版默认在原曲上叠加音效，使用 [LiveMix 调试助手](../android/route/README.md) 可改为独占混音。按 R 循环，按 Y 搓碟，拨左摇杆滑音。应用通过 [excludeUid](https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration.Builder#excludeUid(int)) 排除自身音频，避免回授。Windows 和 Android v0.12.0 发布包在系统采集时仅驱动触感。应用内完整混音可用 Windows 包内 Beat.wav、Android「演奏节拍」或本地 WAV。
+Android 源码测试版默认在原曲上叠加音效，使用 [LiveMix 调试助手](../android/route/README.md) 可改为独占混音。按 R 循环，按 Y 搓碟，拨左摇杆滑音。应用通过 [excludeUid](https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration.Builder#excludeUid(int)) 排除自身音频，避免回授。Windows v0.13.0 可通过 [PRI 系统混音](../windows/pri/README.md) 直接处理共享模式的声音。旧版 Windows 和 Android v0.12.0 发布包在系统采集时仅驱动触感。应用内完整混音可用 Windows 包内 Beat.wav、Android「演奏节拍」或本地 WAV。
 
 二代连接使用 [WinRT GATT](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/gatt-client) 和 [Android GATT](https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data)，依据[广播格式](https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md)分辨型号，从[通用输入报告](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md)读取按键和双摇杆。参见 [Android 蓝牙权限](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)。
 

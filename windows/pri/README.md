@@ -1,4 +1,4 @@
-# HaptiDeck 45 · PRI System Rack 1.0.1
+# HaptiDeck 48 · PRI System Rack 1.0.1
 
 ## 安装
 

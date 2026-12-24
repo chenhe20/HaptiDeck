@@ -26,7 +26,7 @@ struct Meter {
     var imuL=0,imuR=0,hitsL=0,hitsR=0
     var fieldCue=FieldCue.ready
     var opens=0,closes=0,spread=0,returnSpeed=0
-    var practice=false, performance="",gesture=""
+    var practice=false, performance="",gesture="",motionIssue=""
     var keyMask:UInt32=0, mixFrames:UInt64=0, signalFrames:UInt64=0
     var remixing=false,reports=0,connections=0,writes=0,writeErrors=0
     var walls=0,thumps=0,swipes=0,room=0,echo=0
@@ -217,8 +217,9 @@ final class Session {
         m.connections=sony.connections;m.writes=sony.successes;m.writeErrors=sony.errors;m.lastWriteError=sony.lastError
         if pad.originalSwitch {
             m.gesture=drums?.display ?? ""
-            if m.gesture.isEmpty && wantsJoyMotion && !testing && capture?.remix != nil {
-                m.gesture=nintendo.motionIssue(now:time)
+            m.imuL=nintendo.motionReports(.left);m.imuR=nintendo.motionReports(.right)
+            if wantsJoyMotion && !testing && capture?.remix != nil {
+                m.motionIssue=nintendo.motionIssue(now:time)
             }
             m.status=nintendo.status;m.reports=nintendo.reports;m.keyMask=nintendo.observed
             m.performance="";m.connections=nintendo.connections;m.writes=nintendo.writes
@@ -237,9 +238,9 @@ final class Session {
             m.leftReady=l.connected;m.rightReady=r.connected
             m.status=joy2.status;m.performance="";m.gesture=drums?.display ?? ""
             m.imuL=l.stream.samples;m.imuR=r.stream.samples
-            if m.gesture.isEmpty && wantsJoyMotion && !testing && capture?.remix != nil {
+            if wantsJoyMotion && !testing && capture?.remix != nil {
                 let missing=[l,r].filter{$0.connected && $0.stream.reports>45 && time-$0.stream.lastSample>1.25}
-                if !missing.isEmpty {m.gesture="体感无信号"}
+                if !missing.isEmpty {m.motionIssue="体感无信号"}
             }
             m.reports=l.stream.reports+r.stream.reports;m.keyMask=joyKeys
             m.connections=l.connections+r.connections;m.writes=l.writes+r.writes

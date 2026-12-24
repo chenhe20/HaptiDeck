@@ -1,4 +1,5 @@
 #include "Switch2.hpp"
+#include "../android/SessionVoice.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace undertone;
@@ -248,7 +249,117 @@ static void checkParallelFX() {
     }
     puts("Android FX return: idle, 19 keys, 4 axes, drum, release, mute and directional pulses passed");
 }
+static void testSessionVoice() {
+  for (int tap : {4,0}) {
+    SessionVoice voice;
+    float peak = 0, stereo = 0;
+    for (int j=0; j<60; j++) {
+      float out[1920]{};
+      voice.render(out,960,48000,1,j==0 ? tap : 0,!tap && j<6 ? -.8f : 0,-1);
+      for (int i=0; i<1920; i+=2) {
+        peak = std::max(peak,std::abs(out[i]));
+        stereo = std::max(stereo,std::abs(out[i+1]-out[i]));
+        assert(std::isfinite(out[i]) && std::isfinite(out[i+1]));
+        if (j>45) assert(out[i]==0 && out[i+1]==0);
+      }
+    }
+    assert(peak>.03f && peak<.25f);
+    if (tap==4) assert(stereo>.01f);
+    float mute[1920]{};
+    voice.render(mute,960,48000,0,5,1,0);
+    for (float v : mute) assert(v==0);
+  }
+  std::array<std::array<float, 9600>,9> signatures{};
+  int index=0;
+  for (int key : {16,32,64,128,32768,2,4096,8192,4}) {
+    SessionVoice voice;
+    auto &out=signatures[index];
+    voice.render(out.data(),4800,48000,1,key,0,-1);
+    float energy=0;
+    for (float sample : out) energy+=sample*sample;
+    assert(energy>.05f);
+    for (int j=0;j<index;j++) {
+      float dot=0,ref=0;
+      for(size_t i=0;i<out.size();i++) {
+        dot+=out[i]*signatures[j][i];
+        ref+=signatures[j][i]*signatures[j][i];
+      }
+      assert(std::abs(dot)/std::sqrt(ref*energy)<.8f);
+    }
+    index++;
+  }
+  puts("Android: nine distinct voice attacks, swipe, stereo dub, release and mute passed");
+}
+
+static void checkAndroidStage() {
+  BeatGuide beat;
+  for (double dt : {.50,.4,.34}) {
+    beat={};
+    for (int i=0;i<8;i++) {
+      beat.observe(i*dt,.8f,1);
+      beat.observe(i*dt+.06,0,0);
+    }
+    assert(beat.bpm==int(std::round(60/dt)));
+    beat.observe(9,0,0);
+    assert(beat.bpm==140);
+  }
+  for (unsigned i : {14u,15u}) {
+    StickHold stick;
+    unsigned held=1u<<i, taps=held;
+    assert(stick.resolve(0,.25f,held,taps)==0 && !held && !taps);
+    assert(stick.resolve(.12,.25f,held,taps)==0 && taps==(1u<<i));
+    held=taps=1u<<i;
+    assert(stick.resolve(.20,.25f,held,taps)==0 && !taps);
+    float depth=0;
+    for(int t=1;t<30;t++) {
+      held=1u<<i;
+      depth=stick.resolve(.2+t*.02,1.f,held,taps);
+      if(t<9) assert(depth==0);
+    }
+    assert(i==14 ? depth>.99f : depth<-.99f);
+    assert(stick.resolve(1,-10,held,taps)==0 && !held && !taps);
+  }
+  MusicStage stage;
+  auto kick=stage.feedback(.1,64,0);
+  auto snare=stage.feedback(.3,32,0);
+  auto hat=stage.feedback(.5,16,16);
+  auto rim=stage.feedback(.7,128,0);
+  assert(kick[0]>kick[1] && snare[1]>snare[0] && hat[1]<snare[1] && rim[0]<kick[0]);
+  assert(stage.feedback(.76,0,0)[0]>.3f && stage.feedback(.8,0,0)[0]==0);
+  assert(stage.feedback(1,8,0)[1]>.8f && stage.feedback(1.08,0,0)[0]>.8f);
+  int l=0,r=0,strike=0;
+  stage.triggers(.01,.9f,.7f,.45f,.8f,l,r,strike);
+  assert(l>r && r>0 && strike>0);
+  stage.triggers(.12,0,0,.45f,.8f,l,r,strike);
+  assert(strike==0 && r>0);
+  stage.triggers(.22,0,0,0,.8f,l,r,strike);
+  assert(l==0 && r==0 && strike==0);
+  auto a=stage.lights(.1,.02f,.7f,.2f,.9f,.7f,0,1);
+  auto b=stage.lights(.25,.02f,0,.1f,0,.5f,.8f,1);
+  auto dark=stage.lights(.8,.02f,0,0,0,0,0,1);
+  assert(a!=b && b!=dark && dark==MusicStage::Color{});
+  Player p;
+  p.profile.v[Profile::Delay]=60;
+  float bands[]={.5f,1,.74f,.2f,.42f};
+  Controls c;
+  c.stage=&stage;
+  c.spectrum=bands;
+  float silence[1920]{}, out[1920]{};
+  for (int i=0;i<4;i++) {
+    auto v=p.tick(silence,out,960,.9f,c,true,true);
+    assert(v.wave>.4f);
+    if(i<3) assert(!v.low && !v.high);
+    else {
+      assert(v.low>0 && v.high>0 && v.force>0);
+      assert(v.r+v.g+v.b>0);
+    }
+  }
+  puts("Android stage: tempo, click/tilt, lights, trigger release and delayed spectrum passed");
+}
+
 int main() {
+  checkAndroidStage();
+  testSessionVoice();
     checkField();
     checkParallelFX();
     checkPanel();

@@ -13,5 +13,5 @@ jobs:
         run: g++ -std=c++17 -O2 portable/check.cpp Sources/Engine.cpp -lz -o check && ./check
       - name: Check Android Nintendo routing
         run: |
-          javac -d /tmp/ut-jvm android/src/main/java/studio/undertone/Nintendo.java Tests/NintendoJvm.java
+          javac -d /tmp/ut-jvm android/src/main/java/studio/undertone/{Nintendo,PadPreview,BeatEnvelope,FilterGesture}.java Tests/NintendoJvm.java
           java -ea -cp /tmp/ut-jvm studio.undertone.NintendoJvm

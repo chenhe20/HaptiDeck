@@ -12,7 +12,8 @@ final class PadSensors implements AutoCloseable {
     private static final class Lane implements SensorEventListener {
         SensorManager manager;
         int id = -1;
-        float rate = -1, gravity = 1, angle = -10;
+        float rate = -1, gravity = 1, angle = -10, roll = -10;
+        long lastGravity;
         synchronized void attach(InputDevice device) {
             if (device != null && id == device.getId())
                 return;
@@ -20,7 +21,7 @@ final class PadSensors implements AutoCloseable {
                 manager.unregisterListener(this);
             manager = null;
             id = -1;
-            rate = -1;angle=-10;
+            rate = -1;angle=roll=-10;
             gravity = 1;
             if (device == null)
                 return;
@@ -45,6 +46,9 @@ final class PadSensors implements AutoCloseable {
                 rate = Math.max(rate, v * 57.29578f);
             else {
                 gravity = v / 9.80665f;
+                lastGravity = android.os.SystemClock.elapsedRealtime();
+                roll = gravity > .745f && gravity < 1.26f
+                    ? (float)Math.asin(Math.max(-1,Math.min(1,a[0]/v))) : -10;
                 angle=gravity>.67f&&gravity<1.36f ? (float)Math.atan2(a[0],a[2]):-10;
             }
         }
@@ -73,6 +77,7 @@ final class PadSensors implements AutoCloseable {
                 values[i * 2] = lane.rate;
                 values[i * 2 + 1] = lane.gravity;
                 if(i<2)values[6+i]=lane.angle<-4?-10:i==0?lane.angle:-lane.angle;
+                if(i==2)values[8] = time-lane.lastGravity<140 ? lane.roll : -10;
                 lane.rate = -1;
             }
         }

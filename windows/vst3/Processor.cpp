@@ -147,7 +147,7 @@ public:
 }
 BEGIN_FACTORY("HaptiDeck","https://github.com/chenhe20/HaptiDeck","",Steinberg::PFactoryInfo::kNoFlags)
 DEF_CLASS2(INLINE_UID_FROM_FUID(hd::processorId),Steinberg::PClassInfo::kManyInstances,
-           kVstAudioEffectClass,"HaptiDeck",0,"Fx","0.12.0.45",kVstVersionString,hd::Processor::create)
+           kVstAudioEffectClass,"HaptiDeck",0,"Fx","0.13.0.48",kVstVersionString,hd::Processor::create)
 DEF_CLASS2(INLINE_UID_FROM_FUID(hd::controllerId),Steinberg::PClassInfo::kManyInstances,
-           kVstComponentControllerClass,"HaptiDeck Controller",0,"","0.12.0.45",kVstVersionString,hd::Editor::create)
+           kVstComponentControllerClass,"HaptiDeck Controller",0,"","0.13.0.48",kVstVersionString,hd::Editor::create)
 END_FACTORY

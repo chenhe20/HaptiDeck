@@ -94,8 +94,12 @@ struct SwitchReader {
     private var motion=false
     private(set) var imuRejected=false
     private(set) var lastMotion = -10.0
+    private(set) var motionReports=0
     mutating func setMotion(_ on:Bool) {
-        motion=on;wrist=JoyWrist();latest.joyHits=[];latest.joyL=nil;latest.joyR=nil;lastMotion = -10
+        if motion != on {
+            wrist=JoyWrist();latest.joyHits=[];latest.joyL=nil;latest.joyR=nil;lastMotion = -10
+        }
+        motion=on
         if on {imuRejected=false}
     }
     private var latest=PadInput()
@@ -122,6 +126,7 @@ struct SwitchReader {
         if motion && v[0]==0x30 && v.count>=49 {
             if v[13..<49].contains(where:{$0 != 0}) {
                 lastMotion=now
+                motionReports+=1
                 next.pose(JoyPose(v,at:37,side:side,ble:false,now:now),side)
             }
             if let hit=wrist.read(v,side,now) {next.joyHits=[hit]}
@@ -238,6 +243,21 @@ final class NintendoRadio {
         var packets=SwitchPacket()
         var setup=0,failures=0
         var imuRequested=false,imuSent=false,imuStart=0.0
+        var imuRetryAt=0.0,imuRetries=0
+        // Output completion only confirms transport. Gravity remains nonzero
+        // at rest, so only actual sensor frames count as a healthy stream.
+        func needsMotionWrite(_ enabled:Bool,now:Double)->Bool {
+            if enabled != imuRequested {
+                imuRequested=enabled; imuStart=now; imuRetries=0
+                return true
+            }
+            guard enabled else{return false}
+            if now-link.reader.lastMotion < 0.48 {
+                imuRetries=0;imuRetryAt=0
+                return false
+            }
+            return now>=imuRetryAt
+        }
         var next=0.0
         var ready:Bool {setup>=2 && !link.lost && !link.reader.rejected}
         init(_ link:SwitchEndpoint){self.link=link}
@@ -257,6 +277,7 @@ final class NintendoRadio {
     private(set) var lastError:IOReturn=0
     private(set) var observed:UInt32=0
     var reports:Int {lanes.values.reduce(0){$0+$1.link.reader.reports}}
+    func motionReports(_ side:SwitchSide)->Int {lanes[side]?.link.reader.motionReports ?? 0}
     func ready(_ side:SwitchSide)->Bool {lanes[side]?.ready==true}
     var connected:Bool {lanes.values.contains{$0.ready}}
     var hasInput:Bool {lanes.values.contains{$0.ready && $0.link.reader.reports>0}}
@@ -318,16 +339,18 @@ final class NintendoRadio {
                 lane.close();lanes[key]=nil;continue
             }
             guard now>=lane.next else{continue}
-            // IMU support is optional. A failed subcommand must never retire
-            // a working vibration and button link. Toggling retries it.
-            if lane.ready && key != .pro && motion != lane.imuRequested {
-                lane.imuRequested=motion;lane.imuStart=now
+            // Recover each IMU independently, including when the music is
+            // paused. Preserve the current rumble payload and the button link.
+            if lane.ready && key != .pro && lane.needsMotionWrite(motion,now:now) {
+                lane.imuRetryAt=now+[0.48,0.85,2.0,5.0][lane.imuRetries]
+                lane.imuRetries=min(3,lane.imuRetries+1)
                 let bytes=lane.packets.make(grip,single:single,command:0x40,imu:motion)
                 let result=lane.link.transmit(bytes)
                 if result==kIOReturnSuccess {
                     writes+=1;lane.imuSent=motion
                 } else {errors+=1;lastError=result}
-                lane.link.reader.setMotion(motion && result==kIOReturnSuccess)
+                // A failed refresh must not discard data arriving just after it.
+                lane.link.reader.setMotion(motion && lane.imuSent)
                 continue
             }
             if idle && lane.ready && lane.failures==0 {continue}
