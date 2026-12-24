@@ -10,6 +10,7 @@
 | [SDL 3.4.22](https://github.com/libsdl-org/SDL/tree/release-3.4.22) | Windows 手柄输入输出 | [zlib](third_party/SDL.txt) |
 | [WebView2 SDK 1.0.2903.40](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40) | Windows 离线界面加载器 | 发布包附 WebView2-LICENSE.txt、WebView2-NOTICE.txt |
 | [windows-rs](https://github.com/microsoft/windows-rs) | WinRT 蓝牙接口 | [MIT，Microsoft](third_party/windows-rs.txt) |
+| [Shizuku API / Provider 13.1.5](https://github.com/RikkaApps/Shizuku-API) | Android 可选完整混音与蓝牙增强 | [MIT，RikkaW](android/src/main/resources/META-INF/Shizuku-API-LICENSE.txt) |
 | [Gradle Wrapper](https://github.com/gradle/gradle/tree/v9.1.0) | Android 构建脚本与封装器 | [Apache 2.0](third_party/Apache-2.0.txt) |
 | [PS5 Controller，Taohid Animation](https://sketchfab.com/3d-models/ps5-controller-b7bb9c5102a04cb0b1966c6d02bad7d6) | 影片与 macOS 配对图。SafaElmali 预处理，HaptiDeck 调整比例、材质、绑定、灯光与动画。见[来源与改动](film/dualsense/SOURCES.md) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 

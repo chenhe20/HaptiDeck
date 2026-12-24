@@ -1,77 +1,19 @@
 import android.content.Context;
-import android.content.ContextWrapper;
-import android.content.AttributionSource;
 import android.media.*;
 import android.os.Looper;
-import java.lang.reflect.Method;
 import android.os.SystemClock;
 import java.io.*;
+import studio.undertone.MediaRoute;
 
-public final class Route implements AutoCloseable {
-    static Class<?> policy, mix, rule;
-    final Context context;
-    final AudioManager manager;
-    Object registration;
-    AudioRecord sink;
-
-    static Object call(Object o, String method, Class<?> type, Object arg) throws Exception {
-        return o.getClass().getMethod(method, type).invoke(o, arg);
-    }
-    static Object build(Object o) throws Exception {
-        return o.getClass().getMethod("build").invoke(o);
-    }
-    static Class<?> type(String name) throws Exception {
-        return Class.forName("android.media.audiopolicy." + name);
-    }
-    Route() throws Exception {
+public final class Route extends MediaRoute {
+    private static Context systemContext() throws Exception {
         Class<?> thread = Class.forName("android.app.ActivityThread");
         Object runtime = thread.getMethod("systemMain").invoke(null);
-        Context system = (Context)thread.getMethod("getSystemContext").invoke(runtime);
-        // A package context inherits the system op package. Attribute all
-        // audio operations to our own package and real shell UID instead.
-        String shell = "com.android.shell";
-        int self = android.os.Process.myUid();
-        if (self != 2000 || system.getPackageManager().getPackageUid(shell,0) != self)
-            throw new SecurityException("Run from adb shell");
-        context = new ContextWrapper(system.createPackageContext(shell, 0)) {
-            private final AttributionSource source = new AttributionSource.Builder(self)
-                .setPackageName(shell).build();
-            @Override public AttributionSource getAttributionSource() { return source; }
-            @Override public String getOpPackageName() { return shell; }
-        };
-        manager = context.getSystemService(AudioManager.class);
-        rule = type("AudioMixingRule");
-        mix = type("AudioMix");
-        policy = type("AudioPolicy");
+        return (Context) thread.getMethod("getSystemContext").invoke(runtime);
     }
-    void start(int uid, boolean test) throws Exception {
-        Object rb = type("AudioMixingRule$Builder").getConstructor().newInstance();
-        Method add = rb.getClass().getMethod("addMixRule", int.class, Object.class);
-        int matchUid = rule.getField("RULE_MATCH_UID").getInt(null);
-        int usage = rule.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null);
-        if (test) add.invoke(rb, matchUid, android.os.Process.myUid());
-        else rb.getClass().getMethod("excludeMixRule", int.class, Object.class).invoke(rb, matchUid, uid);
-        for (int value : new int[]{AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME})
-            add.invoke(rb, usage, new AudioAttributes.Builder().setUsage(value).build());
-        Object mb = type("AudioMix$Builder").getConstructor(rule).newInstance(build(rb));
-        call(mb, "setRouteFlags", int.class, mix.getField("ROUTE_FLAG_LOOP_BACK").getInt(null));
-        AudioFormat format = new AudioFormat.Builder().setSampleRate(48000)
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build();
-        call(mb, "setFormat", AudioFormat.class, format);
-        Object m = build(mb);
-        Object pb = type("AudioPolicy$Builder").getConstructor(Context.class).newInstance(context);
-        call(pb, "addMix", mix, m);
-        Object p = build(pb);
-        if ((int)call(manager, "registerAudioPolicy", policy, p) != 0) throw new IllegalStateException("register");
-        registration = p;
-        AudioRecord.Builder builder = new AudioRecord.Builder().setBufferSizeInBytes(19200);
-        call(builder, "setContext", Context.class, context);
-        sink = (AudioRecord)policy.getMethod("createAudioRecordSink", mix, AudioRecord.Builder.class)
-                 .invoke(p, m, builder);
-        sink.startRecording();
-        if (sink.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException("inactive");
-        System.out.println("route active");
-    }
+
+    Route() throws Exception { super(systemContext()); }
+
     void test() throws Exception {
         AudioTrack.Builder b = new AudioTrack.Builder()
           .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
@@ -94,13 +36,7 @@ public final class Route implements AutoCloseable {
             System.out.println("test route type="+track.getRoutedDevice().getType()+" submix="+AudioDeviceInfo.TYPE_REMOTE_SUBMIX+" peak="+peak);
         } finally { track.release(); }
     }
-    public void close() throws Exception {
-        try { if (sink!=null) sink.release(); }
-        finally {
-            if (registration!=null) call(manager,"unregisterAudioPolicy",policy,registration);
-        }
-        System.out.println("route released");
-    }
+
     // The write-only provider accepts audio only while a user-authorized session
     // is live. "content" uses Binder on-device. PCM never goes to the adb host.
     private static final String URI = "content://studio.undertone.music.route/pcm";
@@ -118,7 +54,7 @@ public final class Route implements AutoCloseable {
         return line;
     }
     private void serve() throws Exception {
-        String pkg = "studio.undertone.music";
+        String pkg = APP_PACKAGE;
         int app = context.getPackageManager().getPackageUid(pkg, 0);
         android.content.pm.ProviderInfo provider = context.getPackageManager()
                 .resolveContentProvider(pkg+".route",0);
@@ -129,7 +65,8 @@ public final class Route implements AutoCloseable {
         Thread watch = new Thread(() -> {
             while (SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(250);
             System.err.println("route timed out");
-            System.exit(1);
+            try { close(); }
+            finally { System.exit(1); }
         });
         watch.setDaemon(true);
         watch.start();
@@ -146,6 +83,7 @@ public final class Route implements AutoCloseable {
                 SystemClock.sleep(30);
             }
             start(app,false);
+            System.out.println("route active");
             byte[] pcm=new byte[1920];
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
             long count=0;

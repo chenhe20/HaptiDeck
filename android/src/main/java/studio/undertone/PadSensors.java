@@ -13,7 +13,8 @@ final class PadSensors implements AutoCloseable {
         SensorManager manager;
         int id = -1;
         float rate = -1, gravity = 1, angle = -10, roll = -10;
-        long lastGravity;
+        long lastGravity, lastGyro;
+        float pitch, yaw;
         synchronized void attach(InputDevice device) {
             if (device != null && id == device.getId())
                 return;
@@ -22,7 +23,7 @@ final class PadSensors implements AutoCloseable {
             manager = null;
             id = -1;
             rate = -1;angle=roll=-10;
-            gravity = 1;
+            gravity = 1;lastGravity=lastGyro=0;pitch=yaw=0;
             if (device == null)
                 return;
             try {
@@ -42,13 +43,17 @@ final class PadSensors implements AutoCloseable {
                 return;
             float[] a = e.values;
             float v = (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-            if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE)
+            if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
+                float dt=(e.timestamp-lastGyro)*1e-9f;
+                if(dt>0 && dt<.12f && Math.abs(a[2])>.105f) yaw+=a[2]*dt;
+                lastGyro=e.timestamp;
                 rate = Math.max(rate, v * 57.29578f);
-            else {
+            } else {
                 gravity = v / 9.80665f;
                 lastGravity = android.os.SystemClock.elapsedRealtime();
                 roll = gravity > .745f && gravity < 1.26f
                     ? (float)Math.asin(Math.max(-1,Math.min(1,a[0]/v))) : -10;
+                pitch=(float)Math.atan2(a[1],Math.hypot(a[0],a[2]));
                 angle=gravity>.67f&&gravity<1.36f ? (float)Math.atan2(a[0],a[2]):-10;
             }
         }
@@ -61,8 +66,7 @@ final class PadSensors implements AutoCloseable {
             if (!Output.accept(pad) || pad.isVirtual())
                 continue;
             int kind = Nintendo.kind(pad.getVendorId(), pad.getProductId());
-            if (kind != 0 || pad.getVendorId()==0x054c)
-                found[kind == Nintendo.LEFT ? 0 : kind == Nintendo.RIGHT ? 1 : 2] = pad;
+            found[kind == Nintendo.LEFT ? 0 : kind == Nintendo.RIGHT ? 1 : 2] = pad;
         }
         for (int i = 0; i < 3; i++) lanes[i].attach(found[i]);
     };
@@ -71,13 +75,19 @@ final class PadSensors implements AutoCloseable {
             next = time + 1500;
             main.post(refresh);
         }
+        values[9]=-10;
         for (int i = 0; i < 3; i++) {
             Lane lane = lanes[i];
             synchronized (lane) {
                 values[i * 2] = lane.rate;
                 values[i * 2 + 1] = lane.gravity;
-                if(i<2)values[6+i]=lane.angle<-4?-10:i==0?lane.angle:-lane.angle;
-                if(i==2)values[8] = time-lane.lastGravity<140 ? lane.roll : -10;
+                boolean fresh=time-lane.lastGravity<140 && lane.id>=0;
+                if(i<2)values[6+i]=!fresh || lane.angle<-4?-10:i==0?lane.angle:-lane.angle;
+                if(i==2)values[8]=fresh ? lane.roll : -10;
+                // Prefer the right Joy-Con when both halves are connected.
+                if(fresh && lane.roll>-4) {
+                    values[9]=lane.pitch;values[10]=lane.roll;values[11]=lane.yaw;
+                }
                 lane.rate = -1;
             }
         }

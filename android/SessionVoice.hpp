@@ -31,7 +31,7 @@ struct SessionVoice {
     int side=std::abs(send)>.15f ? (send>0 ? 1:-1):0;
     bool dub=(taps&4) || (landing>=0 && landing<.32f);
     if(dub || (side && (side!=lastSend || echo>=.72f))) {
-      spacing=(side<0 ? 15.f:45.f)/bpm;
+      spacing=(side<0 ? 15.f : side>0 ? 45.f : 30.f)/bpm;
       echoGain=dub ? 1:std::abs(send);
       echo=0;
     }

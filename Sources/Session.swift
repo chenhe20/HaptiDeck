@@ -84,6 +84,7 @@ final class Session {
     private var joyKeys:UInt32=0
     private var scope=Scope()
     private var switchHistory=PlayHistory()
+    private var shoulders=UTShoulders(),shoulderBeat=BeatGuide()
     private var drums:JoyDrums?
     private var capture:Capture?
     private var timer:DispatchSourceTimer?
@@ -114,6 +115,9 @@ final class Session {
     func start(_ pad:Pad, test:Bool, lightTest:Bool=false,speakerTest:Bool=false,practice:Bool=false,linkOnly:Bool=false) {
         queue.async {
             self.failed=nil
+            if self.pad != pad || linkOnly || test {
+                self.shoulders=UTShoulders();self.shoulderBeat=BeatGuide()
+            }
             self.pad=pad;self.practice=practice
             self.tones=speakerTest ? SpeakerTest():nil
             if linkOnly {
@@ -197,6 +201,7 @@ final class Session {
     func terminate(){queue.sync {stopNow()}}
     private func stopNow(){
         timer?.cancel();timer=nil;testing=false;practice=false;tones=nil
+        shoulders=UTShoulders();shoulderBeat=BeatGuide()
         switchHistory=PlayHistory();drums=nil;linkOnly=false;joyKeys=0;joy2.close()
         capture?.close();capture=nil;sony.close();pro.close();nintendo.close();lastSignal=0;peakL=0;peakR=0;silent=0;lastConnect=0
         report()
@@ -275,6 +280,34 @@ final class Session {
         let v=amp*Float(sin(2 * .pi * 92 * u))
         return UTFrame(left: elapsed<0.38 || elapsed>=0.76 ? v:0,
                        right:elapsed>=0.38 ? v:0,impact:amp,weight:amp,accent:0,input:0,music:UTFeatures())
+    }
+    private func shoulderFeedback(_ input:PadInput,now:Double,grip:inout Grip) {
+        guard !testing && connected && input.live else {
+            shoulders=UTShoulders();shoulderBeat=BeatGuide()
+            return
+        }
+        // A stale lane can disappear from a paired Joy-Con input mid-hold.
+        // Only a fresh neutral report on that same lane counts as a release.
+        var live:UInt8=3
+        if pad.originalSwitch {live=nintendo.liveHands}
+        if pad == .joy2 {
+            live=0
+            if joy2.left.connected && now-joy2.left.stream.lastReport<=0.28 {live |= 1}
+            if joy2.right.connected && now-joy2.right.stream.lastReport<=0.28 {live |= 2}
+        }
+        let held:UInt8=(input.left>0.25 ? 1:0) | (input.right>0.25 ? 2:0)
+        var taps:UInt8=0
+        for key in input.events where now-key.time<=0.09 {
+            if key.index == 10 {taps |= 1}
+            if key.index == 11 {taps |= 2}
+        }
+        _=shoulderBeat.observe(grip,now:now)
+        let level=options.play.dj ? Float(options.intensity):0
+        let z=utNintendoShoulders(&shoulders,now,live,held,taps,level,grip.bass,grip.attack,
+                                  Int32(shoulderBeat.bpm ?? 140))
+        grip.left=max(grip.left,z.left);grip.right=max(grip.right,z.right)
+        grip.impact=max(grip.impact,z.impact);grip.attack=max(grip.attack,z.impact)
+        grip.weight=max(grip.weight,z.weight);grip.accent=max(grip.accent,z.accent)
     }
     private func render(){
         let now=time
@@ -360,6 +393,7 @@ final class Session {
                 utJoyField(mix,drums?.field.spread ?? 0,drums?.field.landing ?? -1,drums?.field.active==true ? 1:0)
                 control.control(mix,options.play,drums?.bpm)
             }
+            shoulderFeedback(input,now:now,grip:&grip)
         }
         pan=grip.pan;glide=grip.glide
         if grip.input>0.00002 {lastSignal=now}

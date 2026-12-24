@@ -324,8 +324,16 @@ final class NintendoRadio {
         }
         return missing.isEmpty ? "":missing.joined()+"体感无信号"
     }
+    private(set) var liveHands:UInt8=0
     func read(now:Double)->PadInput {
-        let p=SwitchReader.merge(lanes.values.filter{$0.ready}.map{$0.link.reader.take(now)})
+        liveHands=0
+        let p=SwitchReader.merge(lanes.values.filter{$0.ready}.map { lane in
+            let input=lane.link.reader.take(now)
+            if input.live {
+                liveHands |= lane.link.side == .pro ? 3 : lane.link.side == .left ? 1 : 2
+            }
+            return input
+        })
         observed |= p.observed
         return p
     }

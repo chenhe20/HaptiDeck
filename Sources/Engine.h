@@ -45,6 +45,20 @@ int utRead(UTBus *bus, UTFrame *dst, int n, int wait);
 void utFlush(UTBus *bus);
 // Write a 10-byte Switch 1 rumble packet. Transport pads to HID report size.
 void utNintendo(uint8_t *out,uint8_t counter,float left,float right,float pitch,float attack,float accent,int single);
+// Digital ZL/ZR to grip pulses. Bit 0 = left and bit 1 = right for live, held and taps.
+// One zero-initialized state per controller. Absence of fresh input cancels a lane.
+typedef struct {
+    double start, pulse, release;
+    float gain, rebound;
+} UTShoulderLane;
+typedef struct {
+    UTShoulderLane lane[2];
+    double last, paired;
+    uint8_t down, blocked;
+} UTShoulders;
+typedef struct { float left, right, impact, weight, accent; } UTShoulderCue;
+UTShoulderCue utNintendoShoulders(UTShoulders *state,double now,uint8_t live,uint8_t held,
+                                 uint8_t taps,float level,float bass,float attack,int bpm);
 void utChecksum(uint8_t *report, int length);
 #ifdef __cplusplus
 }

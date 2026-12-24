@@ -28,9 +28,12 @@ struct Controls {
   }
 #endif
   MusicStage *stage = nullptr;
-  bool sessionKit = false;
+  bool sessionKit = false, deckActive = false, freezeBeat = false;
   const float *spectrum = nullptr;
   float tilt = 0;
+  std::array<float,2> accent{};
+  bool nintendo = false;
+  uint8_t zLive = 3;
   uint32_t events() const {
     return taps | (hitL > 0 ? 1u << 19 : 0) | (hitR > 0 ? 1u << 20 : 0) |
            (std::abs(drag) > .1f ? 1u << 21 : 0);
@@ -211,6 +214,8 @@ class Player {
   float brightness = 0, age = 0;
   int hold = 0;
 #endif
+  UTShoulders shoulders{};
+  int lastPad = -1;
   double rate, elapsed = 0, lastHit = -1;
   int lastHand = 0, chain = 0;
   float forceL = 0, forceR = 0, timeL = 1, timeR = 1, clap = 1;
@@ -381,7 +386,7 @@ class Player {
                                  timeR, noise);
         if (clap < .14f)
           v += .16f * noise * std::exp(-31 * clap);
-        if (profile.pad == 0 && profile.v[Profile::Keys]) {
+        if (profile.pad == 0 && profile.v[Profile::Keys] && !c.deckActive) {
           oscillator =
               std::fmod(oscillator + (300 + 125 * c.lt) / 15000.f, 6.283185f);
           lead = std::fmod(lead + (1810 + 980 * c.rt) / 15000.f, 6.283185f);
@@ -412,6 +417,7 @@ public:
 #endif
   Profile profile;
   Field field;
+  void resetShoulders() { shoulders = {}; }
   explicit Player(double sr = 48000)
       : bus(utCreate(sr)), mixer(utRemixCreate(sr)), rate(sr) {
     utSpace(bus, .82f, .8f, 0);
@@ -428,6 +434,12 @@ public:
              Controls c = {}, bool parallelFX = false, bool directionalKeys = false) {
     using P = Profile;
     const auto &v = profile.v;
+    if (lastPad != profile.pad) {
+      resetShoulders();
+      pressLeft = pressRight = 0;
+      head = tail = 0;
+      lastPad = profile.pad;
+    }
 #ifdef _WIN32
     // A digital trigger can go down and up between adjacent audio callbacks.
     // Also run this in the VST host, which receives latched edges separately.
@@ -638,11 +650,13 @@ public:
       p.accent = std::max(p.accent, r);
     }
     const bool keyPulse = parallelFX || directionalKeys;
+    const bool useShoulders = c.nintendo && profile.pad != 0;
+    const uint32_t cueTaps = useShoulders ? c.taps & ~3072u : c.taps;
     if (!keyPulse || !v[P::DJ]) pressLeft=pressRight=0;
     if (keyPulse && v[P::DJ]) {
       // A short attack on the pressed side, independent of music peaks.
       constexpr uint32_t leftKeys = 0xf0u | (1u<<8) | (1u<<10) | (1u<<12) | (1u<<14) | (1u<<17);
-      uint32_t cues=c.sessionKit ? c.taps & ~0xf8u : c.taps;
+      uint32_t cues=c.sessionKit ? cueTaps & ~0xf8u : cueTaps;
       uint32_t lKeys=cues & leftKeys, rKeys=cues & ~leftKeys;
       double duration=.040;
 #ifdef _WIN32
@@ -723,11 +737,11 @@ public:
       p.r=tint(p.r,16); p.g=tint(p.g,8); p.b=tint(p.b,0);
     }
 #else
-    if (!keyPulse && c.taps) {
+    if (!keyPulse && cueTaps) {
       p.left = std::max(p.left, .31f * level);
       p.right = std::max(p.right, .39f * level);
     }
-    if (!keyPulse && c.taps)
+    if (!keyPulse && cueTaps)
       p.high = std::max(p.high, int(148 * level));
     age += n / rate;
     brightness = std::max(attack, brightness * float(exp(-n / (rate * .12))));
@@ -809,10 +823,11 @@ public:
         if (input>.001f) p.pitch=60+24*shift;
       }
       auto &stage=*c.stage;
-      if (c.sessionKit && v[P::DJ]) {
-        auto drums=stage.feedback(elapsed,c.taps,c.held);
+      if ((c.sessionKit || c.deckActive) && v[P::DJ]) {
+        auto drums=stage.feedback(elapsed,c.deckActive ? c.taps&0xf0u : c.taps,c.held);
         float gain=level*(2-level);
-        float l=drums[0]*gain, r=drums[1]*gain;
+        float l=std::max(drums[0],c.accent[0])*gain;
+        float r=std::max(drums[1],c.accent[1])*gain;
         p.left=std::max(p.left,l);
         p.right=std::max(p.right,r);
         p.low=std::max(p.low,int(255*l));
@@ -821,7 +836,7 @@ public:
         p.weight=std::max(p.weight,l);
         p.accent=std::max(p.accent,r);
       }
-      stage.beat.observe(elapsed,bass,attack);
+      if(!c.freezeBeat) stage.beat.observe(elapsed,bass,attack);
       auto rgb=stage.lights(elapsed,float(n/rate),bass,air,std::max(attack,p.impact),
                             input,p.wet,v[P::Lights] ? profile.amount(P::Brightness) : 0);
       p.r=int(rgb[0]); p.g=int(rgb[1]); p.b=int(rgb[2]);
@@ -844,6 +859,21 @@ public:
       due.wave = p.wave;
       due.wet = p.wet;
       p = due;
+    }
+    // Finger feedback stays immediate even when the music needs output delay.
+    // It never enters the remix, beat tracker, or delayed playback queue.
+    if (useShoulders) {
+      uint8_t down = ((c.held >> 10) & 3) | (c.lt > .25f ? 1 : 0) | (c.rt > .25f ? 2 : 0);
+      auto z = utNintendoShoulders(&shoulders, elapsed, c.zLive, down, (c.taps >> 10) & 3,
+                                  v[P::DJ] ? level : 0, bass, attack, c.stage ? c.stage->beat.bpm : 140);
+      p.left = std::max(p.left, z.left);
+      p.right = std::max(p.right, z.right);
+      p.low = std::max(p.low, int(255 * z.left));
+      p.high = std::max(p.high, int(255 * z.right));
+      p.attack = std::max(p.attack, z.impact);
+      p.impact = std::max(p.impact, z.impact);
+      p.weight = std::max(p.weight, z.weight);
+      p.accent = std::max(p.accent, z.accent);
     }
     return p;
   }

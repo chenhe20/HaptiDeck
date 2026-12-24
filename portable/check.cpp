@@ -1,5 +1,7 @@
 #include "Switch2.hpp"
 #include "../android/SessionVoice.hpp"
+#include "../android/SessionJam.hpp"
+#include "../android/Deck.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace undertone;
@@ -249,6 +251,54 @@ static void checkParallelFX() {
     }
     puts("Android FX return: idle, 19 keys, 4 axes, drum, release, mute and directional pulses passed");
 }
+static void testProPerformance() {
+  // Feed raw Switch 2 Pro shoulder reports, including release. Only the
+  // instrument path should add audio. Both paths pulse the corresponding grip.
+  for (bool standalone : {false,true}) for(int side : {0,1}) {
+    SessionJam jam;
+    SwitchInput pad;
+    int attacks=0;
+    bool previous=false;
+    for(int i=0;i<45;i++) {
+      uint8_t report[62]{};
+      if(!i) report[side?4:6]=64;
+      Controls c;
+      pad.readButtons(report,Pro);
+      pad.last=i*.02;
+      pad.merge(c,pad.last);
+      jam.prepare(c,c.taps,standalone,true,140,.02f);
+      bool now=c.accent[side]>.1f;
+      if(now && !previous) ++attacks;
+      previous=now;
+      assert(c.accent[1-side]==0);
+      float out[1920]{};
+      jam.render(out,960,48000,.65f);
+      float peak=0;
+      for(float v:out) peak=std::max(peak,std::abs(v));
+      if(!i) assert((peak>.08f)==standalone);
+      if(!standalone || i>28) assert(peak==0);
+    }
+    assert(attacks==(side?4:2));
+  }
+  for(int axis=0;axis<4;axis++) for(float x : {-1.f,1.f}) {
+    SessionJam jam;
+    for(int i=0;i<40;i++) {
+      Controls c;
+      float* axes[]={&c.lx,&c.ly,&c.rx,&c.ry};
+      *axes[axis]=i<15 ? x:0;
+      jam.prepare(c,0,true,true,140,.02f);
+      assert((c.accent[axis/2]>.1f)==(i<4));
+      float out[1920]{};
+      jam.render(out,960,48000,.65f);
+      SessionVoice voice;
+      if(i==0) voice.render(out,960,48000,.65f,0,0,-1,140,c.rx);
+      if(!i) assert(*std::max_element(out,out+1920)>.04f);
+      if(i>22) for(float v:out) assert(v==0);
+    }
+  }
+  puts("Switch 2 Pro: shoulder fills, eight stick gestures, dry music controls and release passed");
+}
+
 static void testSessionVoice() {
   for (int tap : {4,0}) {
     SessionVoice voice;
@@ -357,9 +407,192 @@ static void checkAndroidStage() {
   puts("Android stage: tempo, click/tilt, lights, trigger release and delayed spectrum passed");
 }
 
+static void testDeck() {
+  Deck d;
+  Deck::Pose pose;
+  BeatGuide bpm;
+  bpm.bpm=120;
+  Controls c;
+  double t=4.09;
+  auto tick=[&](unsigned keys=0) {
+    t+=.02;
+    c.accent={};
+    c.lt=(keys&Deck::ZL)?1:0;
+    c.rt=(keys&Deck::ZR)?1:0;
+    d.step(t,c,keys,0,bpm,Field{},pose,true,.65f);
+    for(auto cut:d.cuts) assert(cut>=0 && cut<=2200);
+  };
+  auto dry=[&](){for(auto cut:d.cuts) assert(cut==0);};
+  tick();dry();
+  // A new bass attack starts a grid independent of system uptime.
+  for(int i=0;i<9;i++)tick();
+  bpm.last=.2;
+  tick(Deck::L);
+  assert(d.division==2 && d.cuts[2]>2000 && c.accent[0]>.8 && c.accent[1]==0);
+  for(int i=0;i<8;i++)tick(Deck::L);
+  dry();
+  for(int i=0;i<5;i++)tick(Deck::L);
+  assert(d.cuts[2]>2000);
+  for(int i=0;i<15;i++)tick();
+  dry();
+  for(int i=0;i<110;i++)tick(Deck::Build);
+  assert(d.progress==100 && d.division==8 && d.cuts[0]>1600);
+  tick();dry();
+  assert((d.flags&Deck::Landing) && c.accent[0]==1 && c.accent[1]==1);
+  for(int i=0;i<32;i++)tick(Deck::Drop);
+  assert(d.cuts[4]>1800 && d.cuts[0]==0 && d.cuts[2]>1800);
+  tick();dry();
+  // A bass bounce must not turn into a full-band gate, regardless of tempo.
+  for(int tempo:{75,120,140,200}) {
+    bpm.bpm=tempo; bpm.last+=1;
+    int dips=0; bool dipped=false;
+    for(int i=0;i<60;i++) {
+      tick(i ? 0 : Deck::Bounce);
+      assert(d.division==0 && d.cuts[3]==0 && d.cuts[4]==0);
+      if(d.cuts[0]>1000 && !dipped)dips++;
+      dipped=d.cuts[0]>1000;
+    }
+    assert(dips==3);
+    dry();
+  }
+  bpm.bpm=120; bpm.last+=1;
+  tick(Deck::Radio);assert(d.cuts[0]>1800 && d.cuts[2]==0 && d.cuts[4]>1800);
+  for(int i=0;i<26;i++)tick();
+  tick(Deck::Scoop);assert(d.cuts[0]==0 && d.cuts[2]>1800 && d.cuts[4]==0);
+  for(int i=0;i<26;i++)tick();
+  tick(Deck::Flip);
+  float bass=d.cuts[0];
+  for(int i=0;i<6;i++)tick(Deck::Flip);
+  if(d.cuts[0]==bass)tick(Deck::Flip);
+  assert(d.cuts[0]!=bass);
+  for(int i=0;i<27;i++)tick();
+  tick(Deck::ZL);assert(d.cuts[0]>2000 && d.cuts[4]==0);
+  tick(Deck::ZR);assert(d.cuts[4]>2000 && d.cuts[0]==0);
+  tick(Deck::BassLock);tick();
+  assert(d.bassLock && d.cuts[0]>2000);
+  tick(Deck::BassLock);tick();dry();
+  c.rx=-1; c.ry=-1;tick();
+  assert(d.division==2 && d.depth<.2f);
+  c.rx=1;c.ry=1;tick(Deck::BeatLock);
+  assert(d.division==8 && d.depth>.99f);
+  c.rx=c.ry=0;tick();
+  assert(d.division==8 && d.beatLock);
+  tick(Deck::BeatLock);tick();dry();
+  c.ly=1;tick();assert(d.cuts[0]>1900 && d.cuts[4]==0);
+  c.ly=-1;tick();assert(d.cuts[4]>1900 && d.cuts[0]==0);
+  tick(Deck::BassLock);tick(Deck::Reset);dry();
+  tick();dry();
+  c.ly=0;tick();tick();dry();
+  assert(!d.bassLock && !d.beatLock);
+  tick(Deck::Motion);dry();
+  pose.sample=t; pose.pitch=.03f; tick(Deck::Motion);
+  pose.pitch=.63f; tick(Deck::Motion);
+  assert(d.cuts[0]>1800 && d.cuts[4]==0);
+  pose.pitch=.03f;tick(Deck::Motion);
+  assert((d.flags&Deck::Landing) && c.accent[0]==1 && c.accent[1]==1);
+  pose.roll=-.6f;tick(Deck::Motion);assert(d.division==2);
+  pose.roll=.6f;tick(Deck::Motion);assert(d.division==8);
+  for(int i=0;i<12;i++)tick(Deck::Motion);
+  assert(!d.gating);dry();
+  tick(Deck::Cut);assert(d.cuts[0]==2200);
+  for(int i=0;i<7;i++)tick();
+  tick(Deck::BassLock);tick();assert(d.bassLock);
+  t+=1;tick();dry();assert(!d.bassLock);
+  tick(Deck::Motion);tick();
+  assert((d.flags&Deck::Bell) && d.voiceHits==Deck::BellVoice && c.accent[1]>.8);
+  dry();tick();assert(d.voiceHits==0);
+  for(int i=0;i<16;i++)tick();
+  c.drag=-.9f;tick();assert(c.accent[0]>.9 && d.sweep==-90);
+  c.drag=.9f;tick();assert(c.accent[1]>.9 && d.sweep==90);
+  c.drag=0;
+  for(float v:{-1.f,1.f}) {
+    d.step(t+=.02,c,0,0,bpm,Field{},pose,true,.65f,v);
+    assert((d.flags&Deck::Touch) && !d.gating && d.cuts[v<0?4:0]==2200);
+    assert(d.voiceHits==(v<0?Deck::RewindVoice:Deck::RiseVoice));
+    d.step(t+=.02,c,0,0,bpm,Field{},pose,true,.65f,v);
+    assert(d.voiceHits==0);
+    for(int j=0;j<24;j++)tick();
+    dry();
+  }
+  Deck::Modifier mod;
+  unsigned down=Deck::BassLock,edge=down;
+  mod.apply(t,down,edge,true);assert(!down && !edge);
+  mod.apply(t+.1,down,edge,true);assert(edge==Deck::BassLock);
+  down=edge=Deck::BassLock;
+  mod.apply(t+.2,down,edge,true);
+  down=Deck::BassLock;
+  mod.apply(t+.5,down,edge,true);assert(down==Deck::Motion && !edge);
+  down=0;mod.apply(t+.6,down,edge,true);assert(!down && !edge);
+  puts("Android deck: beat phase, ramp, drop, masks, locks, tilt, return and stale input passed");
+}
+
+static void checkNintendoShoulders() {
+    // Mac polls at 15 or 20 ms and Android typically renders 20 ms blocks.
+    for (double dt : {.015, .020}) {
+        UTShoulders single{}, dual{};
+        float early = 0, late = 0;
+        int gaps = 0, frames = 0;
+        double t = 0;
+        for (; t < 1.; t += dt) {
+            auto l = utNintendoShoulders(&single,t,3,1,0,1,.8f,0,150);
+            auto z = utNintendoShoulders(&dual,t,3,3,0,1,.8f,0,150);
+            assert(l.right == 0 && z.left == z.right && z.left >= l.left && z.left <= 1);
+            if (t == 0) assert(l.left > .9f && l.accent > l.weight);
+            if (t > .1 && t < .35) early = std::max(early,z.left);
+            if (t > .65) late = std::max(late,z.left);
+            gaps += l.left == 0;
+            ++frames;
+        }
+        assert(gaps > frames/2 && late > early + .12f);
+        auto solo = utNintendoShoulders(&single,t,3,0,0,1,0,0,150);
+        auto both = utNintendoShoulders(&dual,t,3,0,0,1,0,0,150);
+        assert(solo.left > .6f && solo.right == 0 && both.left > solo.left);
+        assert(both.left == both.right && both.weight > both.accent);
+        assert(utNintendoShoulders(&dual,t+.09,3,0,0,1,0,0,150).left == 0);
+    }
+    UTShoulders state{};
+    auto right = [&](double t, int down, int taps=0, int live=3, float level=1, float attack=0) {
+        return utNintendoShoulders(&state,t,live,down,taps,level,.75f,attack,120).right;
+    };
+    assert(right(0,0,2) > .9f && right(.05,0) == 0 && right(.06,0) > .4f);
+    assert(right(.15,0) == 0);
+    assert(right(.16,2) > .9f && right(.26,2) == 0 && right(.3,2,0,3,1,.6f) > .3f);
+    assert(right(.32,0,0,1) == 0 && right(.34,0) == 0); // lost R, then neutral
+    assert(right(.36,2) > .9f && right(.38,2,0,3,0) == 0 && right(.4,0) == 0);
+    for (int pad : {1,2,3,4}) {
+        Player p;
+        p.profile.pad = pad;
+        p.profile.v[Profile::Delay] = 180;
+        std::array<float,1920> silence{};
+        Controls c;
+        c.nintendo = true;
+        auto tick = [&]() { return p.tick(silence.data(),nullptr,960,1,c,false,true); };
+        c.taps = c.held = 2048;
+        auto press = tick();
+        assert(press.high > 220 && !press.low && press.right > .9f && !press.left);
+        auto hd = press.nintendo();
+        auto ble = switchMotor(press,Pro,false);
+        assert(hd[2] == 0 && hd[3] == 1 && hd[7] != 1 && ble[1] == 16 && ble[17] == 80);
+        c.taps = 0;
+        p.profile.v[Profile::DJ] = 0;
+        assert(!tick().high);
+        c.held = 0;
+        p.profile.v[Profile::DJ] = 1;
+        for (int i=0; i<13; ++i) assert(!tick().high); // no delayed duplicate
+        c.lt = 1;
+        assert(tick().low > 220);
+        c.lt = 0;
+        p.profile.pad = pad % 4 + 1;
+        assert(!tick().low);
+    }
+    puts("Nintendo ZL/ZR: click, pulsed hold, dual charge, release, disconnect and hard-off passed");
+}
 int main() {
+    checkNintendoShoulders();
+  testDeck();
   checkAndroidStage();
   testSessionVoice();
+  testProPerformance();
     checkField();
     checkParallelFX();
     checkPanel();

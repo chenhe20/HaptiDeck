@@ -29,7 +29,7 @@ public class AudioService extends Service {
                              float[] stats, byte[] packet, byte[] hd, int mask,
                              byte[] reports, int count, byte[] motors,
                              long time, float[] sensors, int selected,
-                             int[] profile, float[] spectrum, float scratch, boolean sessionFx);
+                             int[] profile, float[] spectrum, float scratch, boolean sessionFx, boolean controlsMusic, int liveSides);
   static volatile int language;
   static boolean english() {
     return language == 2 ||
@@ -81,7 +81,8 @@ public class AudioService extends Service {
     case "连接中断 · 请重新长按 SYNC":
       return "Disconnected. Hold SYNC to reconnect.";
     default:
-      return message.replace("系统未开放震动", "Rumble unavailable")
+      return message.replace("震动 · 设置 → 蓝牙增强", "Settings → Enhanced Bluetooth")
+          .replace("系统未开放震动", "Rumble unavailable")
           .replace("长按顶部 SYNC", "Hold SYNC on top")
           .replace("长按内侧 SYNC", "Hold SYNC on the rail")
           .replace("蓝牙搜索失败", "Bluetooth scan failed");
@@ -89,13 +90,18 @@ public class AudioService extends Service {
   }
   static volatile String route = "等待开启";
   static volatile boolean running, local, routed, playerMode, hasSession;
+  static volatile boolean fullRequested, fullFailed;
+  private volatile LiveLink live;
   static volatile int tilt;
+  static volatile int deckFlags, gateRate, charge, gateDepth, sweep;
+  static volatile boolean padActive;
+  static volatile int padSides;
   static volatile int spread, closingSpeed = -1;
   static volatile float peak, phase, wet, level = .8f;
   static volatile boolean light = true, trigger = true, phone = false;
   static volatile int held;
   static final AtomicInteger taps = new AtomicInteger();
-  static volatile float scratch;
+  static volatile float scratch, scratchY;
   static volatile long scratchUntil;
   static volatile float[] axes = new float[6];
   static volatile int progress;
@@ -130,6 +136,8 @@ public class AudioService extends Service {
       return START_NOT_STICKY;
     local = intent.getBooleanExtra("local", false);
     playerMode = !local && !intent.hasExtra("grant");
+    fullRequested = !local && !playerMode && intent.getBooleanExtra("fullmix", false);
+    if (fullRequested) fullFailed = false;
     NotificationManager nm = getSystemService(NotificationManager.class);
     nm.createNotificationChannel(
         new NotificationChannel("pulse", english() ? "Haptics" : "音乐触感",
@@ -229,11 +237,42 @@ public class AudioService extends Service {
     }
   }
   private void closeRoute() {
+    LiveLink link = live;
+    if (link != null) link.close();
     SystemMix.stop();
     routed = false;
   }
+  private void releaseProjection() {
+    if (projection == null) return;
+    projection.unregisterCallback(callback);
+    projection.stop();
+    projection = null;
+  }
+
+  // Remain in the existing foreground session. Never reopen a consent dialog
+  // or ask for another projection after a disconnected or failed user service.
+  private void fallback() {
+    if (quit) return;
+    fullRequested = false;
+    fullFailed = true;
+    live = null;
+    releaseProjection();
+    playerMode = true;
+    noSignal = visualizing = filterReady = false;
+    try {
+      startForeground(21, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK |
+          (getForegroundServiceType() & ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE));
+      worker = new Thread(() -> runAudio(new Intent()), "HaptiDeck audio");
+      worker.start();
+      android.util.Log.i("HaptiDeckFX", "LiveMix released, standard mode");
+    } catch (RuntimeException e) {
+      stopSelf();
+    }
+  }
   void runAudio(Intent intent) {
     Output out = null;
+    PadLink bluetooth = null;
+    boolean directPad = false;
     PadSensors sensors = null;
     int activePad = -1;
     long reportAt = 0;
@@ -244,9 +283,9 @@ public class AudioService extends Service {
     long handle = 0;
     String error = null;
     try (MusicSpectrum spectrum = new MusicSpectrum(getSystemService(AudioManager.class));
-         MusicEffects effects = local ? null : new MusicEffects(this, allowed)) {
+         MusicEffects effects = local || fullRequested ? null : new MusicEffects(this, allowed)) {
       byte[] reports = new byte[63 * 16], motors = new byte[42 * 3];
-      float[] motion = {-1, 1, -1, 1, -1, 1, -10, -10, -10};
+      float[] motion = {-1, 1, -1, 1, -1, 1, -10, -10, -10, -10, 0, 0, 0};
       Song song = local ? new Song(intent.getData() == null
                                        ? getAssets().open("Beat.wav")
                                        : getContentResolver().openInputStream(
@@ -277,7 +316,12 @@ public class AudioService extends Service {
       track.play();
       SystemMix.Input mix = null;
       boolean direct = local;
-      if (!local && !playerMode) {
+      if (fullRequested) {
+        LiveLink link = new LiveLink(this);
+        live = link;
+        if (quit) { link.close(); return; }
+        mix = link.connect(this);
+      } else if (!local && !playerMode) {
         AudioPlaybackCaptureConfiguration.Builder builder =
             new AudioPlaybackCaptureConfiguration.Builder(projection)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -299,15 +343,15 @@ public class AudioService extends Service {
       }
       handle = create(rate);
       short[] data = new short[frames * 2];
-      float[] status = new float[19];
+      float[] status = new float[30];
       boolean confirmedReturn = false, signal = false;
       long nextReport = 0, lastSignal = SystemClock.elapsedRealtime();
       int changed = 0;
       short[] reference = new short[data.length];
       while (!quit) {
         int n = data.length;
-        if (!direct && (mix = SystemMix.current()) != null) {
-          capture.release();
+        if (!direct && (mix != null || (mix = SystemMix.current()) != null)) {
+          if (capture != null) capture.release();
           capture = null;
           track.pause();
           track.flush();
@@ -366,27 +410,44 @@ public class AudioService extends Service {
         if (pad != activePad) {
           if (out != null) out.close();
           if (sensors != null) sensors.close();
+          directPad = false;
           activePad = pad;
           // JNI writes all transport buffers even while BLE is still pairing.
           out = new Output(this, phone);
           sensors = !ble && Build.VERSION.SDK_INT >= 31 ? new PadSensors() : null;
-          motion = new float[]{-1, 1, -1, 1, -1, 1, -10, -10, -10};
+          motion = new float[]{-1, 1, -1, 1, -1, 1, -10, -10, -10, -10, 0, 0, 0};
+        }
+        boolean enhanced = !ble && PadLink.enabled && out.wire == null;
+        if (enhanced && bluetooth == null) bluetooth = new PadLink(this);
+        if (!enhanced && bluetooth != null) {
+          bluetooth.close();
+          bluetooth = null;
         }
         SwitchRadio radio = ble ? SwitchRadio.current() : null;
         if (sensors != null)
           sensors.read(motion, time);
         float drag = pad == 0 && time < scratchUntil ? scratch : 0;
+        motion[12]=pad==0 && time<scratchUntil ? scratchY : 0;
+        boolean canFilter = !direct && noSignal && profile[4] != 0 &&
+            (ble ? radio != null && radio.mask != 0 : padActive);
+        boolean allowOutput = playerMode && !callActive && visualizing && allowed.isEmpty();
+        filterReady = canFilter && effects != null && effects.ready && (session > 0 || allowOutput);
         process(handle, data, n / 2, direct, level, taps.getAndSet(0), held,
                 axes, light, trigger, status, out.packet, out.hd,
                 radio == null ? (ble ? 0 : -1) : radio.mask, reports,
                 radio == null ? 0 : radio.drain(reports), motors, time, motion,
                 pad, profile, visualizing ? spectrum.levels : null, drag,
-                playerMode);
-        if (effects != null) {
-          boolean canFilter = !direct && noSignal && profile[4] != 0 && (pad == 0 || pad >= 3 || radio != null && radio.mask != 0);
-          effects.controls(status, time, canFilter ? profile[12] * .01f : 0, drag);
-          filterReady = canFilter && effects.ready;
-        }
+                playerMode, filterReady, padSides);
+        if (effects != null)
+          effects.controls(status, time, canFilter ? profile[12] * .01f : 0, allowOutput);
+        int flags=(int)status[25];
+        if (BuildConfig.DEBUG && deckFlags!=flags && flags!=0)
+          android.util.Log.d("HaptiDeckFX","deck flags="+flags+" rate="+(int)status[26]);
+        deckFlags=flags;
+        gateRate=(int)status[26];
+        charge=(int)status[27];
+        gateDepth=Math.round(status[28]*100);
+        sweep=(int)status[29];
         // In parallel mode capture sets the pace. Direct mode must render every frame.
         if (quit) break;
         int written = track.write(data, 0, n, direct || playerMode ? AudioTrack.WRITE_BLOCKING
@@ -426,8 +487,21 @@ public class AudioService extends Service {
           route = radio.label();
           linked = radio.mask != 0;
         } else if (!ble) {
-          out.send(status);
-          linked = out.wire != null || out.left != null && !out.name.equals("手机震动");
+          int targets = bluetooth == null ? 0 : bluetooth.offer(pad, out, status, time);
+          if (targets != 0) {
+            if (!directPad) out.close();
+            directPad = true;
+            linked = true;
+            route = pad == 0 ? "DualSense" : pad == 3 ? "Switch Pro" :
+                targets == 3 ? "Joy-Con L + R" : targets == 1 ? "Joy-Con L" : "Joy-Con R";
+          } else {
+            if (directPad) {
+              out = new Output(this, phone);
+              directPad = false;
+            }
+            out.send(status);
+            linked = out.wire != null || out.left != null && !out.name.equals("手机震动");
+          }
         } else linked = false;
         if (BuildConfig.DEBUG) {
           peakLevel = Math.max(peakLevel, (int)(status[0] * 1000));
@@ -464,11 +538,12 @@ public class AudioService extends Service {
         progress++;
       }
     } catch (IOException | RuntimeException e) {
-      if (BuildConfig.DEBUG) android.util.Log.w("HaptiDeckFX", "audio stopped: " + e.getClass().getSimpleName());
+      if (BuildConfig.DEBUG && !quit) android.util.Log.w("HaptiDeckFX", "Audio stopped: " + e.getClass().getSimpleName());
       if (!quit)
         error = routed ? "混音连接中断" : local ? "播放失败 · 请选择 32 MB 内双声道 PCM16 WAV"
                       : "无法采集 · 请重新授权系统声音";
     } finally {
+      if (bluetooth != null) bluetooth.close();
       if (out != null) out.close();
       if (sensors != null) sensors.close();
       if (!quit) closeRoute();
@@ -478,7 +553,9 @@ public class AudioService extends Service {
         track.release();
       if (capture != null)
         capture.release();
-      if (!quit) {
+      if (!quit && fullRequested) {
+        main.post(this::fallback);
+      } else if (!quit) {
         route = error;
         main.post(this::stopSelf);
       }
@@ -488,10 +565,8 @@ public class AudioService extends Service {
   public void onDestroy() {
     quit = true;
     closeRoute();
-    if (projection != null) {
-      projection.unregisterCallback(callback);
-      projection.stop();
-    }
+    releaseProjection();
+    fullRequested = false;
     if (worker != null)
       try {
         worker.join(400);
@@ -506,7 +581,7 @@ public class AudioService extends Service {
     java.util.Arrays.fill(meters, 0);
     held = 0;
     taps.set(0);
-    tilt = 0;
+    tilt = deckFlags = gateRate = charge = gateDepth = sweep = 0;
     scratchUntil = 0;
     axes = new float[6];
     spread = 0;

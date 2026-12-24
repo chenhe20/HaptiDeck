@@ -6,20 +6,21 @@ import android.os.*;
 import java.util.*;
 import static android.media.audiofx.AudioEffect.*;
 
-// Only attach to sessions explicitly opened by a music player. No global EQ,
-// process inspection, package-specific adapters or player transport commands.
+// Prefer the player's own session. MIX denotes the optional output insert on
+// devices that still provide it. Never widen a user-selected app scope.
 final class MusicEffects extends BroadcastReceiver implements AutoCloseable {
+  private static final int MIX = -1;
+  private boolean allowMix;
   private final Context context;
   private final Set<String> allowed;
   private final Map<Integer,String> sessions = new LinkedHashMap<>();
   private final HandlerThread thread = new HandlerThread("HaptiDeck music effects");
   private final Handler worker;
-  private FilterGesture gesture = new FilterGesture();
-  private final float[] controls = new float[6];
-  private int pressed, taps, attached;
+  private final FilterGesture gesture = new FilterGesture();
+  private final FilterGesture pending = new FilterGesture();
   private long updated;
-  private float amount, drag, spread, speed, tilt;
-  private int tempo;
+  private int attached;
+  private float amount;
   private float[] frequencies;
   private Virtualizer space;
   private short originalWidth, currentWidth;
@@ -68,23 +69,15 @@ final class MusicEffects extends BroadcastReceiver implements AutoCloseable {
         "music session open" : "music session closed");
   }
 
-  synchronized void controls(float[] stats, long time, float volume, float scratch) {
-    drag = scratch;
-    spread = stats[12];
-    speed = stats[13];
-    tilt = stats[17];
-    tempo = (int)stats[18];
+  synchronized void controls(float[] stats, long time, float volume, boolean mix) {
+    allowMix = mix && allowed.isEmpty();
     updated = time;
     amount = volume;
-    pressed = (int)stats[14];
-    taps |= (int)stats[7] & 0x7ffff;
-    System.arraycopy(stats,8,controls,0,4);
-    controls[4] = stats[15];
-    controls[5] = stats[16];
+    pending.read(stats);
   }
 
   private void attach(int id) {
-    eq = new Equalizer(-1,id);
+    eq = new Equalizer(-1,id == MIX ? 0 : id);
     if (!eq.hasControl() || eq.getEnabled()) return;
     int n = eq.getNumberOfBands();
     if (n < 2 || n > 64) return;
@@ -104,8 +97,10 @@ final class MusicEffects extends BroadcastReceiver implements AutoCloseable {
       if (preset >= eq.getNumberOfPresets()) preset = -1;
     }
     catch (RuntimeException customOnly) { preset = -1; }
+    if (minimum > -600) return;
     ready = true;
-    android.util.Log.i("HaptiDeckFX","player filter available bands=" + n);
+    if (BuildConfig.DEBUG) android.util.Log.i("HaptiDeckFX",
+        (id == MIX ? "output" : "player") + " filter available bands=" + n);
   }
   // Optional per-session spatializer. Leave an existing effect and the system
   // output route alone. Speaker routes may ignore virtualization entirely.
@@ -186,7 +181,6 @@ final class MusicEffects extends BroadcastReceiver implements AutoCloseable {
   private void detach() {
     releaseSpace();
     attempted = false;
-    gesture = new FilterGesture();
     if (eq != null) {
       try { setCurve(false); } catch (RuntimeException ignored) {
         try { if (enabled && eq.hasControl()) eq.setEnabled(false); }
@@ -206,32 +200,28 @@ final class MusicEffects extends BroadcastReceiver implements AutoCloseable {
         boolean active;
         synchronized (MusicEffects.this) {
           active = now-updated < 150 && amount > 0;
-          if (!active || id == 0) taps = 0;
+          if (id == 0 && allowMix) id = MIX;
+          gesture.copy(pending);
         }
         if (!active) id = 0;
         if (attached != id || (id != 0 && !ready && now >= retryAfter)) {
           detach();
           attached = id;
           retryAfter = now+3000;
-          if (id != 0) attach(id);
+          if (id != 0) {
+            attach(id);
+            if (!ready) detach();
+          }
         }
         if (ready) {
-          synchronized (MusicEffects.this) {
-            gesture.lean = tilt;
-            gesture.bpm = tempo;
-            gesture.update(now,pressed,taps,controls[0],controls[1],
-                controls[2],controls[3],controls[4],controls[5],amount,drag,spread,speed);
-            taps = 0;
-          }
           setCurve(active);
-          widen(gesture.width);
-        } else {
-          synchronized (MusicEffects.this) { taps = 0; }
+          if (attached != MIX) widen(gesture.width);
         }
       } catch (RuntimeException | LinkageError unavailable) {
         detach();
+        retryAfter = SystemClock.elapsedRealtime()+3000;
       }
-      if (!closed) worker.postDelayed(this, ready ? 20 : 100);
+      if (!closed) worker.postDelayed(this, ready ? 10 : 75);
     }
   };
   public void close() {

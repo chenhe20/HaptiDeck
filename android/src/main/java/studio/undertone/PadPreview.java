@@ -25,6 +25,9 @@ final class PadPreview {
     for (int i = 0; i < 4; i++)
       if (lane == 2 || lane == i / 2) latched[i] = current[i] = 0;
   }
+  synchronized int heldMask() {
+    return down[0] | down[1] | down[2];
+  }
   synchronized int poll(int[] sticks) {
     int result = 0;
     for (int i = 0; i < 3; i++) {

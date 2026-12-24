@@ -553,6 +553,16 @@
         color: #cbcbd3;
         text-align: left;
       }
+      .mix-step {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+        border-radius: 10px;
+        background: var(--scope);
+      }
+      .mix-step .primary {
+        min-height: 40px;
+      }
       #toast {
         position: fixed;
         bottom: 8px;
@@ -935,10 +945,14 @@
               .join("") +
             "</div>";
         let rows = "";
-        const dj = !android && pad ? t("用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。系统混音也会影响通话和通知。","Bend and filter with the sticks, slice with the shoulders and shift pitch with ZL / ZR. System mixing also affects calls and notifications.") : !android ? t(
+        const dj = android ? (local || frame[21] ? t("左杆滑音，右杆滤波，肩键循环。","Bend with the left stick, filter with the right and loop with the shoulders.")
+          : frame[24] ? (pad ? t("左杆扫频，右杆切分。按住 + 蓄力，松手落拍。L + R 压音，截图键复原。",
+             "Sweep left, gate right. Hold + and release to drop. L + R ducks, Capture resets.")
+           : t("按住 Options 蓄力，松手落拍。触摸板横滑搓碟，上划爬升，下划倒带，按下复原。静音键或 L1 + R1 压音。",
+             "Hold Options and release to drop. Swipe across to scratch, up to rise, down to rewind. Click to reset. Mute or L1 + R1 ducks."))
+          : t("方向键打鼓，左杆滑音，右杆演奏回声鼓。","Drum with the D-pad, slide on the left and play dub hits on the right.")) : pad ? t("用摇杆滑音、滤波，肩键切片，ZL / ZR 变调。系统混音也会影响通话和通知。","Bend and filter with the sticks, slice with the shoulders and shift pitch with ZL / ZR. System mixing also affects calls and notifications.") : t(
           "打开音乐或试奏后，左杆滑音，右杆滤波，肩键循环。按住 L3 或 R3 倾斜加入混响或回声，滑动触摸板搓碟。",
           "Bend, filter and loop. Hold L3 or R3 and tilt for room or echo. Swipe to scratch.",
-        ) : !pad ? t("播放器模式下方向键打鼓，按住 L3 或 R3 倾斜调节空间感或回声。","Drum on the D-pad in player mode. Hold L3 or R3 and tilt for space or echo.") : t("混音时左杆滑音、右杆滤波、肩键循环。仅滤波时，摇杆扫频、肩键切分。", "Bend, filter and loop in the mixer. Filter-only sessions use sticks for sweeps and bumpers for gates."
         );
         if (pad || tab === 0) {
           rows += slider(
@@ -951,7 +965,7 @@
             rows += toggle(
               1,
               t("自适应扳机", "Adaptive Triggers"),
-              android ? t("USB 连接时，L2 随低音加重，R2 跟鼓点弹动。","Over USB, L2 follows bass and R2 follows beats.") : t(
+              android ? t("L2 随低音加重，R2 跟鼓点弹动。使用 USB 或在设置中开启「蓝牙增强」。","L2 follows bass and R2 follows beats. Use USB or enable Enhanced Bluetooth in Settings.") : t(
                 "L2 随低音加重，R2 跟鼓点弹动。需支持扳机输出。",
                 "L2 follows bass, R2 follows beats on compatible outputs.",
               ),
@@ -963,7 +977,7 @@
               toggle(
                 6,
                 t("体感", "Motion"),
-                android ? t("双腕外翻展开声场，慢收留回声，快收落重拍。", "Roll both wrists out. Return slowly for echo or quickly for a beat.") : t(
+                android && frame[24] ? t("双腕外翻展开声场，快收落拍。按住 Home 或左摇杆，倾斜右手调音色，转动调切分。","Roll out for width. Snap back for a hit. Hold Home or L3 and tilt the right hand for tone or turn for cuts.") : android ? t("双腕外翻展开声场，慢收留回声，快收落重拍。", "Roll both wrists out. Return slowly for echo or quickly for a beat.") : t(
                   "外翻展开声场，慢收留回声，快收落重拍。需双侧体感和已接通的混音。",
                   "Roll both wrists out to widen the mix. Return slowly for echo or quickly for a beat. Requires both sensors and an active mix.",
                 ),
@@ -985,6 +999,13 @@
                   .map((v, i) => row("<span>" + v + "</span>", pick("c" + (8 + i), tones, cfg[8 + i], v)))
                   .join("") +
                 "</div>";
+          } else if (android && (pad===1 || pad===3)) {
+            rows += '<div class="actions">'+toggle(4,t("DJ 互动","DJ Mix"),dj)
+              +toggle(6,t("体感","Motion"),frame[24] ?
+                pad===3 ? t("按住左摇杆，倾斜调音色，转动调切分。快回正落拍。","Hold the left stick down. Tilt for tone, roll for cuts. Snap back for a hit.") :
+                t("轻按 Home 敲铃，按住后倾斜调音色，转动调切分。快回正落拍。",
+                  "Tap Home for a bell. Hold and tilt for tone, roll for rhythm. Snap back for a hit.")
+                : t("下挥手柄敲鼓。","Swing down to drum."))+"</div>";
           } else rows += toggle(4, t("DJ 互动", "DJ Mix"), dj);
           if (android && pad && (cfg[4] || cfg[6]))
             rows += slider(12, t("演奏音量", "Level"), t("调整乐器和混音音量。","Adjust instruments and mix depth."));
@@ -1016,18 +1037,18 @@
         } else {
           rows +=
             toggle(4, t("DJ 互动", "DJ Mix"), dj) +
-            toggle(
+            (android && frame[24] ? "" : toggle(
               5,
               t("扳机乐器", "Trigger Instruments"),
               !android && cfg[4] && !(mode&64) ? t("L2 降调，R2 升调，按压深度控制幅度。","Bend down on L2 and up on R2. Press deeper for more pitch change.") : t(
                 "L2 弹贝斯，R2 弹合成音。",
                 "Play bass with L2 and synth with R2.",
               ),
-            ) +
+            )) +
             toggle(
               6,
-              t("体感乐器", "Motion Instruments"),
-              t("甩腕敲击，需要手柄传感器。", "Swing to drum on controllers with motion sensors."),
+              android ? t("体感","Motion") : t("体感乐器", "Motion Instruments"),
+              android && frame[24] ? t("甩腕敲鼓。轻按 PS 敲铃，按住 PS 或 L3，倾斜调音色，转动调切分。","Swing to drum. Tap PS for a bell. Hold PS or L3 and tilt for tone or turn for cuts.") : t("甩腕敲击，需要手柄传感器。", "Swing to drum on controllers with motion sensors."),
             );
           if (cfg[6]) {
             const title = t("音色", "Sound");
@@ -1139,6 +1160,87 @@
         );
       }
       let selectedApps = 0;
+      let androidMixState = "off", mixIntro = false;
+      const mixStates = ["off", "install", "start", "allow", "scope", "ready", "connecting", "active", "unavailable", "failed"];
+      let padLinkState = "off";
+      const padLinkStates = ["off", "install", "start", "allow", "nearby", "ready", "active", "unavailable", "failed"];
+      const hasPadLink = () => android && [0, 3, 4].includes(pad);
+      const shizukuAction = (state) => ({
+        install: t("安装 Shizuku", "Get Shizuku"),
+        start: t("打开 Shizuku", "Open Shizuku"),
+        allow: t("授权 HaptiDeck", "Authorize HaptiDeck"),
+      })[state];
+      const startShizuku = () => t("在 Shizuku 中通过无线调试启动服务。", "Start Shizuku using wireless debugging.");
+      function setupStep(id, action, message) {
+        if (!action && !message) return "";
+        return '<div class="mix-step">' +
+          (message ? '<div class="guide" role="status">' + message + '</div>' : "") +
+          (action ? button(id, action, "primary") : "") + '</div>';
+      }
+      function setupSwitch(id, state, title, tip, status) {
+        return row(label(title, tip), '<div class="right">' +
+          (status ? '<span role="status" class="accent">' + status + '</span>' : "") +
+          sw(id, title, state !== "off") + '</div>');
+      }
+      function padLinkControls(shared) {
+        if (!hasPadLink()) return "";
+        const warning = t("Shizuku 的调试权限超出蓝牙范围。", "Shizuku grants debugging access beyond Bluetooth.");
+        const tip = t("通过 Shizuku 驱动蓝牙 DualSense 自适应扳机和初代 Pro、Joy-Con 的 HD 震动。",
+          "Use Shizuku for DualSense adaptive triggers and HD rumble on the original Switch Pro and Joy-Con over Bluetooth. ");
+        const status = {
+          checking: t("检查中", "Checking"),
+          ready: t("就绪", "Ready"),
+          active: t("发送中", "Sending"),
+        }[padLinkState];
+        const controls = setupSwitch("padlink", padLinkState, t("蓝牙增强", "Enhanced Bluetooth"), tip + warning, status);
+        if (shared) return controls;
+        const action = shizukuAction(padLinkState) || {
+          nearby: t("允许附近设备", "Allow nearby devices"),
+          failed: t("重试", "Retry"),
+        }[padLinkState];
+        const detail = {
+          install: warning,
+          start: startShizuku(),
+          allow: warning,
+          unavailable: t("此设备不支持蓝牙增强。", "Enhanced Bluetooth is unavailable on this device."),
+          failed: t("蓝牙增强输出中断。", "Enhanced Bluetooth output interrupted."),
+        }[padLinkState];
+        return controls + setupStep("padNext", action, detail);
+      }
+      function mixControls() {
+        const title = t("完整混音", "Full mix");
+        const intro = t(
+          "授权系统声音后，媒体和游戏音频仅在本机混音。Shizuku 的调试权限超出音频范围。",
+          "Allow system audio to mix media and games on this device only. Shizuku grants debugging access beyond audio.",
+        );
+        const status = {
+          checking: t("检查中", "Checking"),
+          connecting: t("连接中", "Connecting"),
+          active: t("混音中", "Live"),
+        }[androidMixState];
+        // Both features request the same Shizuku grant. Put one shared
+        // action beneath both switches until their remaining steps diverge.
+        const shared = hasPadLink() && !!shizukuAction(androidMixState) && androidMixState === padLinkState;
+        const controls = setupSwitch("fullmix", androidMixState, title,
+          t("用手柄控制原曲的滑音、搓碟和循环。", "Bend pitch, scratch and loop the original track. ") + intro, status);
+        const action = shizukuAction(androidMixState) || {
+          scope: t("选择音频范围", "Choose audio scope"),
+          ready: t("允许系统声音", "Allow system audio"),
+          failed: t("重试", "Retry"),
+        }[androidMixState];
+        const detail = {
+          start: startShizuku(),
+          scope: t("完整混音需要将音频范围设为「全部应用」。", "Full mix requires selecting All apps."),
+          unavailable: t("此设备不支持完整混音。", "Full mix is unavailable on this device."),
+          failed: t("混音中断，已恢复普通模式。", "Mix interrupted. Standard mode restored."),
+        }[androidMixState];
+        const info = shared
+          ? t("Shizuku 的调试权限超出音频和蓝牙范围。", "Shizuku grants debugging access beyond audio and Bluetooth.")
+          : (mixIntro || ["install", "allow"].includes(androidMixState)) ? intro : "";
+        const step = setupStep("mixNext", action, [info, detail].filter(Boolean).join(" "));
+        const link = padLinkControls(shared);
+        return controls + (shared ? link + step : step + link);
+      }
       function settings() {
         const master = t("总开关", "Master Switch"),
           language = t("语言", "Language"),
@@ -1147,7 +1249,7 @@
           row(master, sw("master", master, on)) +
           (android ? row(label(t("音频范围","Audio from"),
             t("只分析选中应用允许采集的声音。","Only audio shared by the selected apps is analyzed.")),
-            button("scope",selectedApps ? t("已选 "+selectedApps+" 个", selectedApps+" selected") : t("全部应用","All apps"),"pill")) : "") +
+            button("scope",selectedApps ? t("已选 "+selectedApps+" 个", selectedApps+" selected") : t("全部应用","All apps"),"pill")) + mixControls() : "") +
           line +
           slider(
             20,
@@ -1155,7 +1257,7 @@
             t("震动早于声音时调高。", "Increase when vibration precedes audio."),
             300,
           );
-        if (!pad)
+        if (!android && !pad)
           rows += row(
             label(
               t("蓝牙输出", "Bluetooth"),
@@ -1191,7 +1293,7 @@
             [mixDevice,t("切换耳机或音箱时，自动跟随已启用的设备。新设备首次使用需确认。","Follows enabled outputs automatically. Confirm once for each new device.")].filter(Boolean).join(" · ")),mixAction());
           if(mixDevice)rows+='<div class="muted" style="font-size:12px;overflow-wrap:anywhere">'+device.innerHTML+'</div>';
         }
-        if (android && on && !local && frame[25] !== undefined)
+        if (android && on && !local && frame[25] !== undefined && !["connecting","active"].includes(androidMixState))
           rows += row(label(t("系统采集","Playback capture"),
             t("播放器未开放音效时可尝试。系统会请求共享屏幕，仅使用音频。","Try when the player has no effects session. The screen-sharing prompt grants audio access only in HaptiDeck.")),
             button(frame[25] ? "capture" : "system",frame[25] ? t("开启","Enable") : t("关闭","Disable"),"pill"));
@@ -1465,6 +1567,29 @@
           post(id==="pairHere"?"pair":"bluetooth");
           return;
         }
+        if (hasPadLink() && id === "padlink") {
+          const enable = padLinkState === "off";
+          padLinkState = enable ? "checking" : "off";
+          render();
+          post(enable ? "padlink on" : "padlink off");
+          return;
+        }
+        if (hasPadLink() && id === "padNext") {
+          post("padlink next");
+          return;
+        }
+        if (android && id === "fullmix") {
+          mixIntro = androidMixState === "off";
+          androidMixState = mixIntro ? "checking" : "off";
+          render();
+          post(mixIntro ? "fullmix on" : "fullmix off");
+          return;
+        }
+        if (android && id === "mixNext") {
+          mixIntro = false;
+          post("fullmix next");
+          return;
+        }
         if(id==="pair"||id==="unpair"){post(id);return}
         if (id === "back" || id === "done" || id === "doneLink") {
           go("main");
@@ -1593,8 +1718,8 @@
               "L3",
               "R3",
               "PS",
-              padIcon("click"),
-              "MIC",
+              android ? "▭" : padIcon("click"),
+              android ? '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M7 4a3 3 0 0 1 6 1v4M7 8v1a3 3 0 0 0 4 3M4 9a6 6 0 0 0 10 4M16 9v1M10 15v3M3 2l14 15"/></svg>' : "MIC",
             ];
         let fx = english
           ? [
@@ -1649,10 +1774,10 @@
           fx[11]=t("升调","Bend up");
         }
         if (!android && (frame[13] || sticks.some(Boolean))) lastKey=Date.now();
-        const add = (key, hint, shape = "") => {
+        const add = (key, hint, shape = "", id = -1) => {
           if (shape==="touch" && historyKeys.length && historyKeys[historyKeys.length-1].key===key && Date.now()-lastKey<450)
             historyKeys.pop();
-          historyKeys.push({ key, hint, shape });
+          historyKeys.push({ key, hint, shape, id });
           historyKeys = historyKeys.slice(-6);
           lastKey = Date.now();
         };
@@ -1663,19 +1788,25 @@
         }
         const session = android && on && !!frame[24];
         if (session) fx = english
-          ? ["Telephone","Dive","Dub hit","Triplets","Hi-hat","Snare","808 kick","Rim",
-             "½ gate","¼ gate","Bass","Treble","Tape zip","Rise","Low-pass","Bell","High-pass","Brake","Cut"]
-          : ["电话音","下坠","回声鼓","三连切分","闭镲","军鼓","808 底鼓","边击",
-             "半拍切分","四分切分","低频突出","高频突出","倒带音","爬升","低通","金属铃","高通","刹车","断音"];
-        if (android && on && frame[25] && !session) {
-          fx = (english
-            ? ["","Dive","Dub hit","","Hi-hat","Snare","808 kick","Rim","","","Bass","Synth","Tape zip","Rise","","Bell"]
-            : ["","下坠","回声鼓","","闭镲","军鼓","808 底鼓","边击","","","贝斯","合成音","倒带音","爬升","","金属铃"]);
-          for (let i=0;i<19;i++) if (!fx[i] || (pad && (i===10 || i===11)))
-            fx[i]=t("需原曲滤波","Needs EQ");
+          ? ["Radio","Dive","Band flip","Bass bounce","Hi-hat","Snare","808 kick","Rim",
+             "½ gate","¼ gate","Bass cut","Treble cut","Mid scoop","Build","Bass lock","Beat lock",
+             "Bell","Reset","Duck"]
+          : ["收音机","下潜","闪切","低音弹跳","闭镲","军鼓","808 底鼓","边击",
+             "半拍切分","四分切分","抽低音","抽高音","抽中频","蓄力","低音锁","节奏锁",
+             "金属铃","复原","压音"];
+        const standalone = android && on && frame[25] && !session;
+        if (standalone) {
+          fx = english
+            ? ["Clap","Dive","Dub hit","Triplet roll","Hi-hat","Snare","808 kick","Rim",
+               "Double kick","Snare roll","Tom","Open hat","Tape zip","Rise","Sub drop","Bell","Crash","Tape stop","Click"]
+            : ["拍手","下坠","回声鼓","三连击","闭镲","军鼓","808 底鼓","边击",
+               "双踩","军鼓滚奏","通鼓","开镲","倒带音","爬升","低音下滑","金属铃","吊镲","停转","响指"];
+          if (!pad) {
+            fx[10]=t("贝斯","Bass"); fx[11]=t("合成音","Synth");
+          }
         }
         if (android && !pad) {
-          if (!cfg[5]) fx[10]=fx[11]=t("扳机乐器已关闭","Triggers off");
+          if (!session && !cfg[5]) fx[10]=fx[11]=t("扳机乐器已关闭","Triggers off");
           else if (local || frame[21]) {
             fx[10]=t("降调","Pitch down"); fx[11]=t("升调","Pitch up");
           }
@@ -1685,7 +1816,8 @@
             add(
               names[i],
               (android || joy2) && !cfg[4] && (pad || (i !== 10 && i !== 11)) ? t("DJ 已关闭","DJ off") : fx[i] || "",
-              !pad && i===17 ? "touch" : !android && (i===14 || i===15) ? "stickCap" : i < 4 ? (pad ? "round" : "face") : i >= 8 && i <= 11 ? "shoulder" : "",
+              !android && !pad && i===17 ? "touch" : !android && (i===14 || i===15) ? "stickCap" : i < 4 ? (pad ? "round" : "face") : i >= 8 && i <= 11 ? "shoulder" : "",
+              i,
             );
         if (joy2) for (let i=0;i<4;i++) {
           if (mask & (1<<(26+i))) {
@@ -1697,7 +1829,8 @@
         if (cfg[6] && (!isJoy() || cfg[7]) && mask & (1 << 20))
           add("R", t("右 · 敲击", "Right hit"), "round");
         if (android) {
-          if (mask & (1 << 21)) add("▭", android && !cfg[4] ? t("DJ 已关闭","DJ off") : t("搓碟", "Scratch"));
+          if (session && mask & (1 << 22)) add("▭", cfg[4] ? (frame[28]&8192 ? t("爬升","Rise") : t("倒带音","Rewind")) : t("DJ 已关闭","DJ off"), "", 22);
+          if (mask & (1 << 21)) add("▭", !cfg[4] ? t("DJ 已关闭","DJ off") : t("搓碟", "Scratch"));
         } else {
           if ((mask & (1<<22)) && !(mask & (1<<17))) add(padIcon("contact"), t("轻触","Touch"), "touch");
           for (const [bit,dir,zh] of [[21,"right","右"],[25,"left","左"],[23,"up","上"],[24,"down","下"]])
@@ -1719,8 +1852,8 @@
           if (key && key !== sticks[i]) {
             const dir = "↑→↓←".indexOf(key);
             const label = session ? (i
-              ? (english ? ["High-pass","Long dub","Low-pass","Short dub"] : ["高通","长回声鼓","低通","短回声鼓"])
-              : (english ? ["Sweep up","Pump","Sweep down","Notch"] : ["向上扫频","抽吸","向下扫频","凹口扫频"]))
+              ? (english ? ["Deeper","Faster","Lighter","Slower"] : ["加深切分","加快切分","减弱切分","放慢切分"])
+              : (english ? ["Sweep up","Pump","Sweep down","Offbeat pump"] : ["向上扫频","抽吸","向下扫频","反拍抽吸"]))
               : i
               ? english
                 ? ["High-pass", "Long echo", "Low-pass", "Short echo"]
@@ -1731,9 +1864,10 @@
             if (!android && (mode&64))
               label.splice(0,4,...(i ? [t("打碟","Scratch"),t("打碟","Scratch"),t("倒带","Rewind"),t("倒带","Rewind")] :
                 [t("上滑音","Glide"),t("上滑音","Glide"),t("下滑音","Brake"),t("下滑音","Brake")]));
-            const standalone = android && on && frame[25] && !session;
-            const hint = standalone ? (i && dir%2 ? t("回声鼓","Dub hit") : t("需原曲滤波","Needs EQ")) : label[dir];
-            add(i ? "<b>R</b>" : "<b>L</b>", android && !cfg[4] ? t("DJ 已关闭","DJ off") : hint, "stick d" + dir);
+            const hint = !standalone ? label[dir] : i
+              ? (english ? ["Air rise","Long dub","Tom slide","Short dub"] : ["气流上扬","长回声鼓","通鼓下滑","短回声鼓"])[dir]
+              : (english ? ["Slide up","Pulse bass","Slide down","Rewind"] : ["上滑音","脉冲贝斯","下滑音","回拉"])[dir];
+            add(i ? "<b>R</b>" : "<b>L</b>", android && !cfg[4] ? t("DJ 已关闭","DJ off") : hint, "stick d" + dir, 23 + i);
           }
           sticks[i] = key;
         }
@@ -1761,21 +1895,37 @@
         const beat = panel.querySelector(".tryBeat");
         if (beat) beat.hidden = !quiet || !!frame[22] || filtered || !connected || !!frame[25];
         const waitingForPlayer = quiet && frame[25] && !frame[26];
-        const audioHint = batteryHint() || (!on ? t("已暂停","Paused")
-          : filtered ? t("原曲滤波","Filter")
+        const audioHint = (!on ? t("已暂停","Paused")
+          : filtered ? ""
           : waitingForPlayer ? "" : quiet ? t("未收到音乐","No audio")
           : visual ? t("节拍震动","Haptics") : "");
         const width = isJoy() ? frame[18] || 0 : 0;
         const speed = isJoy() ? frame[19] ?? -1 : -1;
         const lean = android && on && !pad ? frame[27] || 0 : 0;
-        const fieldHint = Math.abs(lean)>3
+        const flags=filtered ? frame[28]||0 : 0, rate=filtered ? frame[29]||0 : 0;
+        const amount=frame[30]||0, depth=frame[31]||0, sweep=frame[32]||0;
+        const deckHint = flags&1024 ? t("复原","Reset")
+          : flags&512 ? t("压音","Duck")
+          : flags&2048 ? t("金属铃","Bell")
+          : flags&4096 ? (flags&8192 ? t("爬升","Rise") : t("倒带音","Rewind"))
+          : flags&32 ? t("落拍","Drop")
+          : flags&8 ? t("蓄力 ","Build ")+amount+"%"
+          : flags&16 ? t("下潜 ","Dive ")+amount+"%"
+          : flags&64 ? t("低音弹跳","Bass bounce")
+          : flags&128 ? t("抽中频","Mid scoop")
+          : flags&4 && !rate ? (sweep>0?t("抽低音 ","Bass cut "):t("抽高音 ","Treble cut "))+Math.abs(sweep)+"%"
+          : flags&256 && !(flags&4) ? t("体感 DJ","Motion DJ")
+          : rate ? (flags&2?t("锁定 ","Hold "):"")+"1/"+rate+" · "+depth+"%"
+          : flags&1 ? t("低音锁定","Bass held")
+          : "";
+        const fieldHint = deckHint || (Math.abs(lean)>3
           ? (filtered ? (lean>0 ? t("空间 ","Space ") : t("回声鼓 ","Dub "))
                       : (lean>0 ? t("混响 ","Room ") : t("回声 ","Echo "))) + Math.abs(lean) + "%"
           : width > 5 ? t("声场 ", "Width ") + width + "%"
           : speed < 0 ? "" : speed > 68 ? t("快收 · 重拍","Snap · Kick")
-          : speed < 32 ? t("缓收 · 回声","Ease · Echo") : t("低音回归","Bass return");
+          : speed < 32 ? t("缓收 · 回声","Ease · Echo") : t("低音回归","Bass return"));
         const bar = document.getElementById("trace"),
-          recent = Date.now() - lastKey < (android ? 3100 : 5000);
+          recent = Date.now() - lastKey < (android ? 3100 : 5000) || (android && (frame[33] || sticks.some(Boolean)));
         if (recent && historyKeys.length) {
           bar.innerHTML = historyKeys
             .map(
@@ -1791,8 +1941,24 @@
           const strong = document.createElement("strong");
           if (android) {
             const last = historyKeys[historyKeys.length - 1];
-            strong.textContent = batteryHint() || fieldHint || (filtered || (android && on && frame[25]) ? last.hint :
-              audioHint || ((android || local) ? last.hint : t("系统声音", "System")));
+            // Only the matching gesture may replace a recent key's label. A
+            // persistent lock, low battery or a previous landing must not mask it.
+            const id = last.id;
+            const related = (flags & 1024) ? [14,15,17].includes(id)
+              : (flags & 512) ? [8,9,18].includes(id)
+              : (flags & 2048) ? id===16
+              : (flags & 4096) ? id===22
+              : (flags & 32) ? [1,10,13,14,16].includes(id)
+              : (flags & 8) ? id===13
+              : (flags & 16) ? id===1
+              : (flags & 64) ? id===3
+              : (flags & 128) ? id===12
+              : (flags & 256) ? [14,16].includes(id)
+              : rate ? [8,9,15,24].includes(id)
+              : (flags & 1) ? id===14 : !deckHint;
+            if (related && (flags & (32|1024))) last.hint=deckHint;
+            const live = related || Date.now()-lastKey >= 1100 ? fieldHint : "";
+            strong.textContent = live || (on ? last.hint : audioHint) || audioHint;
           } else {
             strong.textContent = fieldHint || historyKeys[historyKeys.length - 1].hint;
             if (!(mode&64) && (frame[14] || frame[15])) strong.textContent=(frame[14]?t("混响 ","Room "):t("回声 ","Echo "))+(frame[14]||frame[15])+"%";
@@ -1812,15 +1978,15 @@
           text.style.textOverflow = "ellipsis";
           text.textContent = android && on && !local && !connected ? t("等待手柄连接","Connect controller")
             : waitingForPlayer ? t("等待播放","Waiting for music")
-            : quiet && filtered ? t("无波形","No waveform")
+            : quiet && filtered ? pads[pad]
             : quiet
             ? (frame[22] ? t("通话中 · 未收到音乐","In call · No music signal") : t("未收到音乐","No music signal"))
             : !on ? pads[pad] : status || (connected ? pads[pad] : t("等待手柄连接", "Waiting for controller"));
           bar.append(text);
-          if (android ? (batteryHint() || filtered || (!quiet && (visual || fieldHint || ((android || local) && frame[7] > 12) || (local && !connected)))) : (fieldHint || ((android || local || (mode & 1)) && (frame[7] > 12 || bpm)) || (local && !connected))) {
+          if (android ? (batteryHint() || fieldHint || (!quiet && ((visual && !filtered) || ((android || local) && frame[7] > 12) || (local && !connected)))) : (fieldHint || ((android || local || (mode & 1)) && (frame[7] > 12 || bpm)) || (local && !connected))) {
             const strong = document.createElement("strong");
             strong.textContent = android
-              ? batteryHint() || fieldHint || audioHint || (frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play"))
+              ? fieldHint || batteryHint() || audioHint || (frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : t("演奏", "Play"))
               : fieldHint || (frame[7] > 12 ? "FX " + Math.round(frame[7] / 10) + "%" : bpm ? bpm+" BPM" : t("演奏", "Play"));
             bar.append(strong);
           }
@@ -1866,6 +2032,19 @@
       }
       function receive(message) {
         const [kind, data = "", text = ""] = message.split("|");
+        if (kind === "padlink") {
+          if (!android || !padLinkStates.includes(data) || data === padLinkState) return;
+          padLinkState = data;
+          if (ready && screen === "settings" && hasPadLink()) render();
+          return;
+        }
+        if (kind === "fullmix") {
+          if (!android || !mixStates.includes(data) || data === androidMixState) return;
+          androidMixState = data;
+          if (["off", "active", "connecting", "unavailable", "failed"].includes(data)) mixIntro = false;
+          if (ready && screen === "settings") render();
+          return;
+        }
         if (kind === "art") {
           artwork[data] = "data:image/png;base64," + text;
           const thumb=sheet.querySelector('[data-art="'+data+'"]');
@@ -1930,17 +2109,18 @@
         }
         if (kind === "frame") {
           const notice = frame[21];
-          const oldMode = frame[25];
+          const oldMode = frame[25], oldFx=!!frame[24];
           const oldBattery = frame[23];
+          const wasConnected = connected, wasOn = on;
           const oldMask = frame[14];
           const before=frame.slice(13,18).join();
           frame = data.split(",").map(Number);
-          const redraw = (!android && screen==="main" && (pad===2 || pad===1) && notice!==frame[21]) || (android && screen === "settings" && oldMode !== frame[25]) || (android && !pad && oldBattery!==frame[23]) || (android && pad===2 && oldMask!==frame[14]) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
+          const redraw = (!android && screen==="main" && (pad===2 || pad===1) && notice!==frame[21]) || (android && screen === "main" && oldFx!==!!frame[24]) || (android && screen === "settings" && oldMode !== frame[25]) || (android && !pad && oldBattery!==frame[23]) || (android && pad===2 && oldMask!==frame[14]) || (android && screen==="connect" && (before!==frame.slice(13,18).join() || status!==text)) || on !== !!frame[0] || local !== !!frame[1] || connected !== !!frame[2];
           on = !!frame[0];
           local = !!frame[1];
           connected = !!frame[2];
           status = text;
-          if (redraw && (!on || !connected || (android && oldMask !== frame[14]))) {
+          if (redraw && (!connected || (android ? wasConnected !== connected || wasOn !== on || oldMask !== frame[14] : !on))) {
             trace.fill(0);
             historyKeys = [];
             sticks = ["", ""];
