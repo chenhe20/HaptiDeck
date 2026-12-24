@@ -4,14 +4,14 @@
 
 放首歌，左右握把跟着低音和鼓点震动。推摇杆变调，滑动触摸板搓碟，挥动 Joy-Con 敲鼓。
 
-[macOS DMG](https://github.com/chenhe20/HaptiDeck/releases/latest/download/HaptiDeck-macOS.dmg)　·　[Windows EXE](https://github.com/chenhe20/HaptiDeck/releases/latest/download/HaptiDeck-Windows-x64.exe)　·　[Android APK](https://github.com/chenhe20/HaptiDeck/releases/latest/download/HaptiDeck-Android.apk)
+**下载**　[macOS](https://github.com/chenhe20/HaptiDeck/releases/latest/download/HaptiDeck-macOS.dmg) · [Windows](https://github.com/chenhe20/HaptiDeck/releases/latest/download/HaptiDeck-Windows-x64.exe) · [Android](https://github.com/chenhe20/HaptiDeck/releases/latest/download/HaptiDeck-Android.apk)
 
 ![点播放后握把跟着鼓点震动，滑动触摸板搓碟，翻转 Joy-Con 展开声场，按住 ZL 和 ZR 蓄力](docs/haptideck.webp)
 
 | 平台 | 播放与混音 |
 | --- | --- |
 | **macOS**<br>14.4+ · Apple 芯片 | 允许系统音频录制后，照常放歌。DJ 效果会作用于默认立体声输出，包括通知和通话。 |
-| **Windows**<br>10 / 11 · x64 | 手柄跟随系统声音震动。要混音，打开 MP3、FLAC 或 WAV，或使用 [VST3 插件](windows/vst3/README.md)。 |
+| **Windows**<br>10/11 · x64 | 手柄跟随系统声音震动。要混音，打开 MP3、FLAC 或 WAV，或使用 [VST3 插件](windows/vst3/README.md)。 |
 | **Android**<br>10+ · 64 位 | 兼容的播放器支持跟拍、扫频和切分。打开本地 WAV 可完整混音。其他应用的完整混音需 [Shizuku](android/route/README.md)。 |
 
 ## 接上手柄
