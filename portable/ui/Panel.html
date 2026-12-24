@@ -1229,48 +1229,52 @@
         );
       }
       const currentPad=()=>pad;
-      // Classic pairing lives in Windows. Only mark a side connected once
-      // the corresponding SDL gamepad is open, even after PairAsync succeeds.
-      function classicLink(selected) {
-        const sides=selected && connected ? link[0] & 3 : 0;
-        const op=link[9]||0, target=op>>4, phase=op&15;
-        const labels=[t("检查中","Checking"),t("未配对","Not paired"),t("输入未就绪","No input"),t("待唤醒","Asleep"),t("正在载入","Opening")];
-        const status=side=>link[side+6]||0;
-        const waiting=phase===1 || phase===2;
-        const missing=[1,2].filter(side=>!(sides&side));
-        const sideLabel=side=>{
-          const ready=!!(sides&side);
-          const text=ready?t("已连接","Connected"):target===side && waiting?
-            (phase===1?t("搜索中","Searching"):t("配对中","Pairing")):labels[status(side)];
-          return '<span class="'+(ready?"accent":"")+'">'+(ready?'✓ ':'')+(side===1?t("左","L"):t("右","R"))+' · '+text+'</span>';
+      // Windows Classic reports physical input separately from pairing.
+      function classicLink(model) {
+        const pro=model===3, selected=model===pad;
+        const sides=selected && connected ? link[0] & (pro?4:3) : 0;
+        const slots=pro?[2]:[0,1];
+        const missing=slots.filter(i=>!(sides & (1<<i)));
+        const state=i=>link[7+i]||0;
+        const phase=i=>((link[10]||0)>>(i*4))&15;
+        const labels=[t("检查中","Checking"),t("未配对","Not paired"),t("输入未就绪","No input"),t("待唤醒","Asleep"),t("正在连接","Connecting")];
+        const waiting=missing.some(i=>[1,2,7].includes(phase(i)));
+        const lane=i=>{
+          const ready=!!(sides & (1<<i));
+          const p=phase(i);
+          const label=ready?t("已连接","Connected"):p===2?t("配对中","Pairing"):
+            p===1?t("搜索中","Searching"):p===7?t("正在连接","Connecting"):p===9?t("需重新配对","Pair again"):labels[state(i)];
+          const title=pro?"Pro":i===0?t("左","L"):t("右","R");
+          return '<span class="'+(ready?"accent":"")+'">'+(ready?'✓ ':'')+title+" · "+label+"</span>";
         };
-        let html='<div class="lanes" aria-live="polite">'+sideLabel(1)+sideLabel(2)+'</div>';
+        let html='<div class="lanes" aria-live="polite">'+slots.map(lane).join("")+'</div>';
         let note="";
-        if (missing.includes(target)) {
-          if(phase===1)note=t("长按对应手柄内侧 SYNC 键，直到四个灯轮流闪烁。","Hold the inner SYNC button until the LEDs cycle.");
-          if(phase===2)note=t("请等待 Windows 完成配对。","Waiting for Windows to finish pairing.");
-          if(phase===3)note=t("未找到手柄。请检查电量，再长按 SYNC 重试。","No controller found. Check the battery and hold SYNC to retry.");
-          if(phase===4)note=t("配对未完成。请在 Windows 蓝牙设置中重试。","Pairing incomplete. Retry in Windows Bluetooth settings.");
-          if(phase===5)note=t("蓝牙验证失败。请重新长按 SYNC 后重试。","Authentication failed. Hold SYNC again and retry.");
-          if(phase===6)note=t("发现多个同侧手柄，请在蓝牙设置里选择。","Multiple matching controllers. Select one in Bluetooth settings.");
-          if(phase===7)note=t("配对成功，正在等待手柄输入。","Paired. Waiting for controller input.");
-        }
-        if(!note && missing.some(side=>status(side)===2))
-          note=t("已配对，但 Windows 尚未启用手柄输入。若持续无响应，请仅重新配对未就绪的一侧。","Paired without gamepad input. If this persists, pair only the affected side again in Windows.");
-        if(!note && missing.some(side=>status(side)===3))
-          note=t("短按待唤醒手柄上的任意面键重新连接。","Press a face button to wake the paired controller.");
+        const has=p=>missing.some(i=>phase(i)===p);
+        if(has(2))note=t("如有 Windows 配对提示，请确认。","Confirm the Windows pairing prompt if shown.");
+        else if(has(9))note=t("手柄有回应，但未建立输入连接。请重新配对未连接的手柄。","Controller detected without input. Pair the missing controller again.");
+        else if(has(6))note=t("发现多只同型号手柄。请只让要连接的手柄进入配对模式。","Keep only one controller of each kind in pairing mode.");
+        else if(has(8))note=t("无法搜索，请检查电脑蓝牙是否开启。","Check that Bluetooth is on and retry.");
+        else if(has(4)||has(5))note=t("配对未完成。请长按未连接手柄的 SYNC 后重试。","Hold SYNC on the missing controller and try again.");
+        else if(missing.some(i=>state(i)===3))note=t("短按面键唤醒。若指示灯闪烁后仍未连接，请重新配对。","Press a face button to wake. If it keeps flashing, pair again.");
+        else if(has(3))note=t("未发现手柄。请确认指示灯来回闪烁后重试。","Check that the LEDs are cycling and retry.");
+        else if(missing.some(i=>state(i)===2))note=t("手柄输入尚未就绪，请保持手柄开启。","Keep the controller awake while input starts.");
         if(note)html+='<div class="subtle" role="status">'+note+'</div>';
-        if(phase===1)return html+button("cancelPair",t("取消搜索","Cancel search"),"primary");
-        if(phase===2)return html;
-        const pairButtons=missing.filter(side=>status(side)===1).map(side=>
-          button(side===1?"pairLeft":"pairRight",side===1?t("配对左手柄","Pair left"):t("配对右手柄","Pair right"),"primary"));
-        if(pairButtons.length && phase!==7)html+='<div class="link-actions">'+pairButtons.join("")+'</div>';
-        if(sides)html+=button("doneLink",t("完成","Done"),pairButtons.length?"accent":"primary");
-        if(missing.length)html+=button("openBluetooth",t("打开蓝牙设置","Bluetooth settings"),pairButtons.length || sides?"accent":"primary");
+        if(missing.length){
+          const label=sides?(sides===1?t("连接右手柄","Connect right"):t("连接左手柄","Connect left")):t("一键连接","Connect");
+          html+=waiting?button("cancelPair",t("停止搜索","Stop searching"),"secondary"):button("pairClassic",label,"primary");
+        }
+        if(selected && !has(2)){
+          for(const i of missing){
+            if(phase(i)===7 || (state(i)!==2 && state(i)!==3))continue;
+            const label=[t("重新配对左手柄","Pair left again"),t("重新配对右手柄","Pair right again"),t("重新配对 Pro","Pair Pro again")][i];
+            html+=button(["repairL","repairR","repairPro"][i],label,"secondary");
+          }
+        }
+        if(sides)html+=button("doneLink",t("完成","Done"),missing.length?"accent":"primary");
         return html;
       }
       function desktopLink(model) {
-        if(model===4)return classicLink(model===pad);
+        if(model===3 || model===4)return classicLink(model);
         const chosen=model===pad, direct=model===1 || model===2;
         const active=chosen && (direct?link[4]:on), linked=chosen && connected;
         const sides=chosen && link[0]>0?link[0]:0;
@@ -1308,10 +1312,11 @@
             "取下手柄，长按内侧 SYNC 键直到指示灯滚动。连接两只时，左右各长按一次。",
             "Detach a controller and hold its inner SYNC button until the lights cycle. Repeat for the other side to connect both.",
           ),
-          t("长按顶部 SYNC 键，在系统蓝牙中配对。", "Hold the top SYNC button, then pair in Bluetooth."),
+          android?t("长按顶部 SYNC 键，在系统蓝牙中配对。", "Hold the top SYNC button, then pair in Bluetooth."):
+            t("长按顶部 SYNC 键至指示灯来回闪烁，再点一键连接。","Hold the top SYNC button until the LEDs cycle, then choose Connect."),
           t(
-            android?"长按内侧 SYNC 键，在系统蓝牙中分别配对左右手柄。":"初代 Joy-Con 需分开配对。长按内侧 SYNC 至灯光滚动，再点对应的配对按钮。若是磁吸款，请选 Joy-Con 2。",
-            android?"Hold SYNC on each rail, then pair each side in Bluetooth.":"Hold SYNC until the LEDs cycle, then pair each side separately. For magnetic controllers select Joy-Con 2.",
+            android?"长按内侧 SYNC 键，在系统蓝牙中分别配对左右手柄。":"长按内侧 SYNC 至指示灯来回闪烁。双持时两只都长按，一次搜索即可。",
+            android?"Hold SYNC on each rail, then pair each side in Bluetooth.":"Hold SYNC on the rail until the LEDs cycle. For two controllers, do this on both before connecting.",
           ),
         ];
         return (
@@ -1404,21 +1409,22 @@
           lock("solo",link[5]);
           lock("connect",link[5] || (mode&64));
           lock("pairHere",link[5] || (mode&64));
+          lock("pairClassic",link[5] || (mode&64));
         }
         update();
       }
       function go(page) {
         if (page==="connect")guidePad=pad;
         if(!android && (page==="connect" || screen==="connect"))
-          post(page==="connect" && guidePad===4?"classicOn":"classicOff");
+          post(page==="connect" && (guidePad===3 || guidePad===4)?"classicOn":"classicOff");
         screen = page;
         scrollTo(0, 0);
         render();
       }
       function command(id) {
-        if(!android && ["pairLeft","pairRight","cancelPair"].includes(id)){
-          if(guidePad!==4)return;
-          if(pad!==4)choose("pad",4);
+        if(!android && ["pairClassic","cancelPair","repairL","repairR","repairPro"].includes(id)){
+          if(guidePad!==3 && guidePad!==4)return;
+          if(id==="pairClassic" && pad!==guidePad)choose("pad",guidePad);
           post(id);
           return;
         }
@@ -1496,7 +1502,7 @@
           go("main");
           return;
         }
-        if(key==="guide"){guidePad=i;post(i===4?"classicOn":"classicOff");render();return;}
+        if(key==="guide"){guidePad=i;post(i===3 || i===4?"classicOn":"classicOff");render();return;}
         if (key === "pad") {
           if (!android)link=[0,0,0,0,0,0,0];
           pad = i;

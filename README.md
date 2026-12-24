@@ -28,17 +28,19 @@
 
 Switch 2 Pro 可在设置里的「连接诊断」查看电池电压、震动写入和重试次数。电压过低时，即使蓝牙写入成功，手柄也可能没有震感。低电量提示仅作提醒，不会禁止震动。
 
-Windows 45 的 Joy-Con 2 模式支持单只或双只。连接时自动向 Windows 请求高吞吐蓝牙参数。若蓝牙适配器不支持，则继续使用原有连接。连接页分开显示左右手柄状态。可在暂停触感时单独搜索和连接手柄。震动写入失败时仅对故障侧减速重试，只要输入持续到达就保留连接。长按手柄内侧 SYNC，等面板显示 L 或 R 后，开启 DJ，在设置里点「按键试音」即可听到各键的独立音色。SL、SR 分别对应 L、R 的动作，按键记录会标出所在手柄。双只连接时按键在对应一侧震动，单只连接时合并左右声道。用「敲击灵敏度」调节轻挥触发门槛。点「返回系统」结束试音。
+Windows 47 的初代 Switch Pro 和 Joy-Con 支持在应用内[一键连接](docs/nintendo.md)。双持时一次搜索左右两只，已有一只在用时仅搜索另一只。
 
-Windows 45 使用 0.12.0.45 版混音插件。按键记录会用深色文字标出当前高亮的按键。连续按键、甩腕动作按顺序传递，队列可容纳 64 组事件。插件在超过 160 毫秒未收到控制数据时恢复直通，过期动作不会补播。
+Windows 47 的 Joy-Con 2 模式支持单只或双只。连接时自动向 Windows 请求高吞吐蓝牙参数。若蓝牙适配器不支持，则继续使用原有连接。连接页分开显示左右手柄状态。可在暂停触感时单独搜索和连接手柄。震动写入失败时仅对故障侧减速重试，只要输入持续到达就保留连接。长按手柄内侧 SYNC，等面板显示 L 或 R 后，开启 DJ，在设置里点「按键试音」即可听到各键的独立音色。SL、SR 分别对应 L、R 的动作，按键记录会标出所在手柄。双只连接时按键在对应一侧震动，单只连接时合并左右声道。用「敲击灵敏度」调节轻挥触发门槛。点「返回系统」结束试音。
 
-Windows 45 版附带 [HaptiDeck VST3](windows/vst3/README.md)，安装在应用的 VST3 子目录中。加载插件后手柄只控制宿主交给插件的音频。构建还需 Git 和 Python 3.12 x64，测试宿主仅供开发使用。
+Windows 47 使用 0.12.0.45 版混音插件。按键记录会用深色文字标出当前高亮的按键。连续按键、甩腕动作按顺序传递，队列可容纳 64 组事件。插件在超过 160 毫秒未收到控制数据时恢复直通，过期动作不会补播。
 
-Windows 45 离线安装时，支持的默认播放设备会预选 [PRI 系统混音](windows/pri/README.md)。批准管理员操作后自动绑定设备、加载插件并静音自检。切换默认播放设备时，HaptiDeck 会自动跟随已授权的输出。首次换到另一台设备时，在面板点「启用混音」并核对设备名称。PRI 会替换设备音效并降低整机音频保护，卸载后保护设置仍保留。未勾选时不会安装 PRI。HaptiDeck 自研的系统混音实验组件单独构建。组件开发和签名状态见 [Windows APO](windows/apo/README.md)。
+Windows 47 版附带 [HaptiDeck VST3](windows/vst3/README.md)，安装在应用的 VST3 子目录中。加载插件后手柄只控制宿主交给插件的音频。构建还需 Git 和 Python 3.12 x64，测试宿主仅供开发使用。
+
+Windows 47 离线安装时，支持的默认播放设备会预选 [PRI 系统混音](windows/pri/README.md)。批准管理员操作后自动绑定设备、加载插件并静音自检。切换默认播放设备时，HaptiDeck 会自动跟随已授权的输出。首次换到另一台设备时，在面板点「启用混音」并核对设备名称。PRI 会替换设备音效并降低整机音频保护，卸载后保护设置仍保留。未勾选时不会安装 PRI。HaptiDeck 自研的系统混音实验组件单独构建。组件开发和签名状态见 [Windows APO](windows/apo/README.md)。
 
 Windows 可直接打开包内的 Beat.wav，支持 96 MB 以内 WAV。Android 选择 32 MB 以内的双声道 PCM16 WAV，采样率 16–96 kHz。播放会循环，点设置里的「系统声音」切回。Windows 的手柄外放需原版蓝牙 DualSense 和可写的 HID 通道。
 
-在 Windows 本机使用 MSVC 生成 Build 39 预览包，可运行 `windows/build-preview.ps1`。需要 VS 2022 C++、Rust MSVC、Python 3 和 pip。脚本在 `.build` 准备 SDK 与依赖并运行离线测试。`.build/probe.exe` 仅输出默认采集路径的统计值，加 `endpoint` 参数测试兼容回环，不写入录音。
+在 Windows 本机使用 MSVC 生成 Build 47 预览包，可运行 `windows/build-preview.ps1`。需要 VS 2022 C++、Rust MSVC、Python 3 和 pip。脚本在 `.build` 准备 SDK 与依赖并运行离线测试。`.build/probe.exe` 仅输出默认采集路径的统计值，加 `endpoint` 参数测试兼容回环，不写入录音。
 
 制作离线安装包时，把 [NSIS 3.11](https://sourceforge.net/projects/nsis/files/NSIS%203/3.11/) 的 zip 解压到 `.build/tools/nsis-3.11`，把 Microsoft [WebView2 Evergreen x64 独立安装程序](https://go.microsoft.com/fwlink/?linkid=2124701) 保存为 `.build/tools/WebView2Runtime.exe`，运行 `windows/package.ps1`。安装包只在未检测到运行时时安装它。安装到当前用户，不附带虚拟声卡驱动。
 

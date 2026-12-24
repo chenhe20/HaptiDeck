@@ -23,8 +23,9 @@
 #include <string>
 #include <windowsx.h>
 using namespace undertone;
-extern "C" unsigned hd_classic_state(bool refresh);
-extern "C" void hd_classic_pair(unsigned side);
+extern "C" unsigned hd_classic_state(bool refresh, unsigned opened);
+extern "C" void hd_classic_pair(unsigned mask, HWND owner);
+extern "C" void hd_classic_repair(unsigned side, HWND owner, bool english);
 
 struct Controller {
   Sony sony;
@@ -73,6 +74,16 @@ struct Controller {
     int product = SDL_GetGamepadProduct(p);
     return product == 0x2006 || product == 0x2007 || product == 0x2009 ? product
                                                                        : 0;
+  }
+  unsigned classicMask() const {
+    unsigned mask=0;
+    for(auto p:{pad,peer}) {
+      const int product=kind(p);
+      if(product==0x2006) mask|=1;
+      if(product==0x2007) mask|=2;
+      if(product==0x2009) mask|=4;
+    }
+    return mask;
   }
   bool single() const { return kind(pad) == 0x2006 || kind(pad) == 0x2007; }
   std::wstring label() const {
@@ -190,8 +201,17 @@ struct Controller {
       peer = nullptr;
       retry = 0;
     }
-    if (pad && !SDL_GamepadConnected(pad))
-      close();
+    if (pad && !SDL_GamepadConnected(pad)) {
+      if (peer) {
+        // Keep the surviving Joy-Con open, regardless of connection order.
+        SDL_CloseGamepad(pad);
+        pad=peer;
+        peer=nullptr;
+        retry=0;
+        consume();
+        failed=false;
+      } else close();
+    }
     if (!pad && GetTickCount64() >= retry) {
       retry = GetTickCount64() + 900;
       int n = 0;
@@ -721,10 +741,18 @@ struct App {
     } else if (s==L"classicOn" || s==L"classicOff") {
       classicGuide=s==L"classicOn";
       classicRefresh=0;
-      if(!classicGuide && !uiSmoke)hd_classic_pair(0);
-    } else if (s==L"pairLeft" || s==L"pairRight" || s==L"cancelPair") {
-      if(classicGuide && profile.pad==4 && !uiSmoke)
-        hd_classic_pair(s==L"cancelPair"?0:s==L"pairLeft"?1:2);
+      if(!uiSmoke)hd_classic_pair(0,window);
+    } else if(s==L"repairL" || s==L"repairR" || s==L"repairPro"){
+      unsigned side=s==L"repairL"?0:s==L"repairR"?1:2;
+      if(classicGuide && !uiSmoke && profile.pad==(side==2?3:4) &&
+         !(game.classicMask() & (1u<<side)))
+        hd_classic_repair(side,window,english);
+    } else if (s==L"pairClassic" || s==L"cancelPair") {
+      if(classicGuide && !uiSmoke && (profile.pad==3 || profile.pad==4)){
+        unsigned wanted=profile.pad==3?4u:3u;
+        hd_classic_pair(s==L"cancelPair"?0u:wanted & ~game.classicMask(),window);
+        classicRefresh=game.retry=0;
+      }
     } else if (s==L"pair") {
       search();
     } else if (s==L"unpair" && !on) {
@@ -800,12 +828,7 @@ struct App {
       if(hd_count(ble.radio,i,4))busy|=1<<i;
       if(hd_count(ble.radio,i,5))slow|=1<<i;
     }
-    if(profile.pad==4){
-      for(auto p:{game.pad,game.peer}) if(p){
-        int product=Controller::kind(p);
-        links|=product==0x2006?1:product==0x2007?2:3;
-      }
-    }
+    if(profile.pad==3 || profile.pad==4)links=int(game.classicMask());
     if(!slow)congestionSince=0;
     else if(!congestionSince)congestionSince=clock;
     if(slow && clock-congestionSince<400)slow=0;
@@ -815,9 +838,9 @@ struct App {
     stateMsg<<L"link|"<<links<<L","<<busy<<L","<<slow<<L","<<linkOnly<<L","<<(ble.radio!=nullptr)
             <<L","<<(testJoy || waitForGrip?1:(testLights||waitForLights)?2:0)<<L","<<offline;
     if(classicGuide && !uiSmoke){
-      const auto status=hd_classic_state(clock>=classicRefresh);
-      if(clock>=classicRefresh)classicRefresh=clock+1400;
-      stateMsg<<L","<<(status&15)<<L","<<((status>>4)&15)<<L","<<(status>>8);
+      const auto status=hd_classic_state(clock>=classicRefresh,game.classicMask());
+      if(clock>=classicRefresh)classicRefresh=clock+1000;
+      stateMsg<<L","<<(status&15)<<L","<<((status>>4)&15)<<L","<<((status>>8)&15)<<L","<<(status>>12);
     }
     auto mix=rack.message();
     if(!mix.empty() && mix!=lastMix){lastMix=mix;panel->send(mix);}
@@ -1298,13 +1321,14 @@ struct App {
       }
       return 0;
     case WM_CLOSE:
-      if(classicGuide && !uiSmoke)hd_classic_pair(0);
+      if(classicGuide && !uiSmoke)hd_classic_pair(0,window);
       if (tray.hWnd)
         ShowWindow(window, SW_HIDE);
       else
         DestroyWindow(window);
       return 0;
     case WM_DESTROY:
+      if(classicGuide && !uiSmoke)hd_classic_pair(0,window);
       stopPump();
       if (panel) {
         panel->close();
@@ -1443,13 +1467,27 @@ struct App {
       if (!rid || !game.peer || r.bytes != test.nintendo() ||
           l.bytes != r.bytes)
         return 11;
+      if(game.classicMask()!=3)return 15;
+      auto survivor=game.peer;
       SDL_DetachVirtualJoystick(lid);
       game.poll();
+      if(game.pad!=survivor || game.classicMask()!=2)return 16;
       game.send(test, false, false);
       if (!game.pad || game.peer || r.bytes != test.nintendo(true))
         return 12;
+      pad.product_id=0x2006;
+      pad.name="Virtual Joy-Con L";
+      pad.userdata=&l;
+      lid=SDL_AttachVirtualJoystick(&pad);
+      game.retry=0;
+      game.poll();
+      if(!lid || game.pad!=survivor || game.classicMask()!=3)return 17;
+      SDL_DetachVirtualJoystick(lid);
+      game.poll();
+      if(game.pad!=survivor || game.classicMask()!=2)return 18;
       game.close();
       SDL_DetachVirtualJoystick(rid);
+      pad.userdata=&r;
       pad.name = "Virtual Switch Pro";
       pad.product_id = 0x2009;
       game.selected = 3;

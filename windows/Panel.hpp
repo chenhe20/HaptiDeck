@@ -272,15 +272,31 @@ public:
                 click('c7');
               }
               click('connect');
+              if(i===3){
+                receive('link|0,0,0,0,0,0,0,1,1,1,0');
+                if(!get('[data-do="pairClassic"]') || get('[data-do="openBluetooth"]')) throw Error();
+                receive('link|0,0,0,0,0,0,0,1,1,3,768');
+                if(!get('[data-do="repairPro"]') || get('[data-do="repairL"]')) throw Error();
+                receive('link|0,0,0,0,0,0,0,1,1,1,256');
+                if(!get('[data-do="cancelPair"]') || !get('.lanes').textContent.includes("Searching")) throw Error();
+                receive('frame|1,0,1,280,0,0,0,0,0,0,0,0,0|Switch Pro');
+                receive('link|4,0,0,0,0,0,0,1,1,4,0');
+                if(!get('[data-do="doneLink"]') || get('[data-do="pairClassic"]')) throw Error();
+              }
               if(i===4){
-                receive('link|1,0,0,0,0,0,0,4,1,0');
-                if(!get('[data-do="pairRight"]') || get('[data-do="pairLeft"]') || !get('.lanes').textContent.includes("R · Not paired"))throw Error();
-                receive('link|1,0,0,0,0,0,0,4,1,33');
+                receive('link|0,0,0,0,0,0,0,1,1,1,17');
+                if(!get('[data-do="cancelPair"]') || get('.lanes').textContent.split("Searching").length!==3) throw Error();
+                receive('link|1,0,0,0,0,0,0,4,1,0,0');
+                if(!get('[data-do="pairClassic"]') || get('[data-do="openBluetooth"]') || !get('.lanes').textContent.includes("R · Not paired"))throw Error();
+                receive('link|1,0,0,0,0,0,0,4,1,0,16');
                 if(!get('[data-do="cancelPair"]'))throw Error();
                 receive('link|1,0,0,0,0,0,0,4,2,0');
-                if(!get('.lanes').textContent.includes("R · No input") || get('[data-do="pairRight"]'))throw Error();
+                if(!get('.lanes').textContent.includes("R · No input") || !get('[data-do="pairClassic"]'))throw Error();
+                if(!get('[data-do="repairR"]') || get('[data-do="repairL"]')) throw Error();
                 receive('link|1,0,0,0,0,0,0,4,3,0');
-                if(!get('.lanes').textContent.includes("R · Asleep"))throw Error();
+                if(!get('.lanes').textContent.includes("R · Asleep") || !get('[data-do="repairR"]'))throw Error();
+                receive('link|1,0,0,0,0,0,0,4,3,1,144');
+                if(!get('.lanes').textContent.includes("R · Pair again") || get('[data-do="repairL"]'))throw Error();
                 receive('link|3,0,0,0,0,0,0,4,4,0');
                 if(get('.lanes').querySelectorAll('.accent').length!==2 || !get('[data-do="doneLink"]'))throw Error();
               }
