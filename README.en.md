@@ -1,10 +1,10 @@
 # HaptiDeck
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English　|　[MIT license](LICENSE) · [Third-party licenses and credits](THIRD_PARTY.md)
 
 Feel the beat through your controller. Turn on DJ to bend pitch and filter the music with the sticks, loop a beat with the shoulder buttons or scratch on the DualSense touchpad.
 
-![HaptiDeck music haptics](docs/motion.jpg)
+HaptiDeck was inspired by the nightclub in *GTA 6* and the waiting screen in *Splatoon 2*.
 
 ## Download
 
@@ -24,6 +24,20 @@ Feel the beat through your controller. Turn on DJ to bend pitch and filter the m
 1. **Connect your controller.** Choose your model in HaptiDeck, select Connect and follow the pairing illustration. HaptiDeck supports DualSense and both generations of Switch Pro and Joy-Con.
 2. **Play music.** Turn on the master switch and allow audio access when prompted. Start a song in your usual player to feel the beat.
 3. **Try DJ.** Turn on DJ, bend pitch with the left stick, filter with the right and loop beats with the shoulder buttons. Available controls vary by controller and playback mode.
+
+## Basic controls
+
+With DJ enabled, hold R1 or R to loop a beat, then move the left stick up and down to change its pitch.
+
+| DualSense | Switch Pro / Joy-Con | Effect |
+| --- | --- | --- |
+| Left stick | Left stick | Move up or down to bend pitch, left to reverse or right to speed up |
+| Right stick | Right stick | Push up to cut bass, down to cut treble or sideways to adjust echo |
+| □ / × / ○ / △ | Y / B / A / X | Scratch, drop, echo, triplet slice |
+| L1 / R1 | L / R | Loop the last half beat or quarter beat |
+| L2 / R2 | ZL / ZR | Pitch down or up |
+| D-pad ↑ / → / ↓ / ← | D-pad ↑ / → / ↓ / ← | Up an octave, up a fifth, down an octave, down a fourth |
+| Touchpad | — | Swipe to scratch, press to brake |
 
 ## How do I change the music I hear?
 
