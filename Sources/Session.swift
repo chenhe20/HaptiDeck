@@ -166,7 +166,9 @@ final class Session {
             capture=replacement;scope=Scope();apply()
             recovery.started(time)
         } catch {
+            #if DEBUG
             NSLog("HaptiDeck mixer unavailable: %@",error.localizedDescription)
+            #endif
             if capture==nil {openDry()}
             recovery.failed(time)
         }
@@ -341,7 +343,9 @@ final class Session {
             case .keep: break
             case .retry: openMix()
             case .restoreDry:
+                #if DEBUG
                 NSLog("HaptiDeck mixer stalled. Restoring direct playback.")
+                #endif
                 capture?.close();capture=nil;scope=Scope();openDry()
                 if capture==nil {stopNow();return}
                 recovery.failed(time)

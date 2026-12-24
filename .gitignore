@@ -16,3 +16,9 @@ local.properties
 *.blend1
 *.log
 __pycache__/
+*.p12
+*.pfx
+*.apk
+*.aab
+*.dmg
+*.dSYM/

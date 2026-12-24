@@ -5,7 +5,11 @@ namespace deck {
 // Separate user-session namespace. Only the plug-in creates a page, and
 // only one instance may consume button edges. No audio or handles cross it.
 // Build tests must never send synthetic controls to a running live rack.
+#if defined(HAPTIDECK_RELEASE)
+inline constexpr bool isolatedHost=false;
+#else
 inline const bool isolatedHost=GetEnvironmentVariableW(L"HAPTIDECK_TEST_HOST",nullptr,0)!=0;
+#endif
 inline const auto pluginPage=isolatedHost?L"Local\\HaptiDeck.VST3.Test2":L"Local\\HaptiDeck.VST3.2";
 inline const auto pluginOwner=isolatedHost?L"Local\\HaptiDeck.VST3.Test2.Owner":L"Local\\HaptiDeck.VST3.2.Owner";
 

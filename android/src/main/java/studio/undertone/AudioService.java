@@ -239,7 +239,7 @@ public class AudioService extends Service {
   private void closeRoute() {
     LiveLink link = live;
     if (link != null) link.close();
-    SystemMix.stop();
+    if (BuildConfig.DEBUG) SystemMix.stop();
     routed = false;
   }
   private void releaseProjection() {
@@ -339,7 +339,7 @@ public class AudioService extends Service {
         capture.startRecording();
         if (capture.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
           throw new IOException();
-        if (!quit && allowed.isEmpty()) SystemMix.enable();
+        if (BuildConfig.DEBUG && !quit && allowed.isEmpty()) SystemMix.enable();
       }
       handle = create(rate);
       short[] data = new short[frames * 2];
@@ -347,10 +347,10 @@ public class AudioService extends Service {
       boolean confirmedReturn = false, signal = false;
       long nextReport = 0, lastSignal = SystemClock.elapsedRealtime();
       int changed = 0;
-      short[] reference = new short[data.length];
+      short[] reference = BuildConfig.DEBUG ? new short[data.length] : null;
       while (!quit) {
         int n = data.length;
-        if (!direct && (mix != null || (mix = SystemMix.current()) != null)) {
+        if (!direct && (mix != null || (BuildConfig.DEBUG && (mix = SystemMix.current()) != null))) {
           if (capture != null) capture.release();
           capture = null;
           track.pause();
@@ -366,7 +366,7 @@ public class AudioService extends Service {
             android.util.Log.i("HaptiDeckFX", "exclusive route");
             routed = true;
           }
-          System.arraycopy(data, 0, reference, 0, n);
+          if (BuildConfig.DEBUG) System.arraycopy(data, 0, reference, 0, n);
         } else if (playerMode) {
           // Clocked by the instrument output track. Never feed that output
           // back into the remix as if it were samples from the music player.
@@ -454,7 +454,7 @@ public class AudioService extends Service {
                                                     : AudioTrack.WRITE_NON_BLOCKING);
         if (written < 0 || (direct && written != n))
           throw new IOException();
-        if (mix != null) {
+        if (BuildConfig.DEBUG && mix != null) {
           if (!signal && status[0] > .01f) {
             signal = true;
             android.util.Log.i("HaptiDeckFX","music detected on exclusive route");
@@ -470,7 +470,7 @@ public class AudioService extends Service {
             nextReport = time + 5000;
             changed = 0;
           }
-        } else if (!local && !confirmedReturn && status[4] > .05f) {
+        } else if (BuildConfig.DEBUG && !local && !confirmedReturn && status[4] > .05f) {
           for (int i = 0; i < written; i++) {
             if (Math.abs((int)data[i]) > 128) {
               android.util.Log.i("HaptiDeckFX", "DJ return active, samples=" + written);

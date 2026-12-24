@@ -1,8 +1,10 @@
-# HaptiDeck 48 · PRI System Rack 1.0.1
+# PRI System Rack 1.0.1（可选集成）
+
+GitHub 发布的 Windows 安装包提供系统触感、本地音频混音和 [VST3 插件](../vst3/README.md)。以下说明仅适用于使用 `windows/package.ps1 -WithPRI` 单独构建的 PRI 集成版。
 
 ## 安装
 
-在 Windows 10/11 x64 上，先接好平时使用的耳机或音箱。运行离线安装包，第二页会显示 Windows 默认播放设备。支持的设备默认勾选「启用系统混音」。阅读提示后继续安装，按 Windows 提示批准管理员操作即可。仅需本地混音和手柄触感时，可取消勾选。无需指定声卡、路径、VST3 或预设。静默安装和仅解压模式均不启用 PRI。
+在 Windows 10/11 x64 上，先接好平时使用的耳机或音箱。运行离线安装包，第二页会显示 Windows 默认播放设备。系统混音默认关闭。需要时先阅读下方安全提示，再勾选「启用系统混音」并按提示授权。静默安装和仅解压模式均不启用 PRI。
 
 **安全影响**　PRI 1.0.1 及其 APO 未签名。PRI 官方安装程序将整台电脑的 DisableProtectedAudioDG 设为 1，降低 Windows 音频引擎保护，可能影响受保护内容。这项设置在卸载后仍然保留。需要保持音频保护的电脑请跳过此选项。PRI 会备份并替换当前设备原有音效，重启 Windows Audio 时声音会短暂停顿。不会更改默认设备、播放器或应用音量。
 
@@ -18,4 +20,4 @@ HaptiDeck 启动时会在托盘启动已配置的 PRI。运行时会跟随 Windo
 
 ## Upstream source and license
 
-The independent [PRI System Rack 1.0.1 installer](https://github.com/pritezza/PRISystemRack/releases/tag/v1.0.1) is bundled unmodified. PRI and its JUCE dependency are distributed under GNU AGPL v3, without warranty. See AGPL-3.0.txt. The adjacent source.zip contains PRI v1.0.1, its notices, build scripts and installer recipe. Extract JUCE.zip (8.0.16-security, revision ea77444750de45e036e0279bb0291144bf8e3688) into external/JUCE in the PRI tree, removing the outer archive folder. Follow the build instructions in PRI's README.md. HaptiDeck communicates with these separate programs through their CLI, settings and standard VST3 hosting.
+In the optional PRI edition only, the independent [PRI System Rack 1.0.1 installer](https://github.com/pritezza/PRISystemRack/releases/tag/v1.0.1) is bundled unmodified. PRI and its JUCE dependency are distributed under GNU AGPL v3, without warranty. See AGPL-3.0.txt. The adjacent source.zip contains PRI v1.0.1, its notices, build scripts and installer recipe. Extract JUCE.zip (8.0.16-security, revision ea77444750de45e036e0279bb0291144bf8e3688) into external/JUCE in the PRI tree, removing the outer archive folder. Follow the build instructions in PRI's README.md. HaptiDeck communicates with these separate programs through their CLI, settings and standard VST3 hosting.

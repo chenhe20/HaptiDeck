@@ -1058,7 +1058,9 @@ final class Delegate:NSObject,NSApplicationDelegate {
         let light=button.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .aqua
         button.image=MenuGlyph.image(glyph,light:light)
     }
+    #if DEBUG
     private var diagnosticTick=0.0
+    #endif
     func applicationDidFinishLaunching(_ notification:Notification){
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         appearanceObserver=item.button?.observe(\.effectiveAppearance,options:[.initial,.new]) { [weak self] _,_ in
@@ -1076,12 +1078,14 @@ final class Delegate:NSObject,NSApplicationDelegate {
             let state:MenuGlyph.State=waiting ? .waiting:active ? .playing:.paused
             if self?.glyph != state {self?.glyph=state;self?.refreshIcon()}
             button?.toolTip=waiting ? ui(self?.model.pad == .sony ? "DualSense 已断开，按 PS 键连接":(self?.model.meter.status ?? "等待连接")):"HaptiDeck"
+            #if DEBUG
             if let self, CommandLine.arguments.contains("--diagnostics"),ProcessInfo.processInfo.systemUptime-self.diagnosticTick>0.9 {
                 self.diagnosticTick=ProcessInfo.processInfo.systemUptime
                 let m=self.model.meter
                 let line="time=\(Int(Date().timeIntervalSince1970)) running=\(m.running) connected=\(m.connected) input=\(m.input) output=\(max(m.left,m.right)>0.001) mix=\(m.remixing) mixFailures=\(m.mixFailures) retrying=\(m.retrying) frames=\(m.mixFrames) signal=\(m.signalFrames) changed=\(m.modified) connections=\(m.connections) writes=\(m.writes) failures=\(m.writeErrors) lastError=\(m.lastWriteError) reports=\(m.reports) imu=\(m.imuL),\(m.imuR) drums=\(m.hitsL),\(m.hitsR) opens=\(m.opens) closes=\(m.closes) returnSpeed=\(m.returnSpeed) spread=\(m.spread) keys=\(m.keyMask.nonzeroBitCount) walls=\(m.walls) thumps=\(m.thumps) scrubTicks=\(m.swipes) reverbTicks=\(m.room) echoTicks=\(m.echo) status=\(m.status) error=\(m.error ?? "-")"
                 try? line.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("undertone-state.txt"),atomically:true,encoding:.utf8)
             }
+            #endif
         }
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(sleep),name:NSWorkspace.willSleepNotification,object:nil)
         DispatchQueue.main.async {

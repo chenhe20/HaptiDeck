@@ -27,22 +27,29 @@ if [[ ! -f "$opus.tar.gz" ]]; then
 fi
 echo "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1  $opus.tar.gz" | { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
 tar xzf "$opus.tar.gz" -C .build/tools
-cmake -S "$opus" -B .build/opus -G Ninja -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
+root="$PWD"
+if [[ "${OS:-}" == Windows_NT ]]; then root="$(pwd -W)"; fi
+cmake -S "$opus" "-DCMAKE_C_FLAGS=-ffile-prefix-map=$root=." -B .build/opus -G Ninja -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
 cmake --build .build/opus --parallel 4
 cp "$opus/COPYING" .build/windows/Opus-LICENSE.txt
 CXX="${CXX:-g++}"
 "${WINDRES:-windres}" -I windows -I portable/ui -I Resources/Pairing windows/app.rc -O coff -o .build/app.res
 export CARGO_TARGET_DIR="$PWD/.build/rust"
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build-user --remap-path-prefix=$PWD=/workspace"
-cargo test --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
+# The Windows runner executes these tests. Cross builds can only type-check them.
+if [[ "${OS:-}" == Windows_NT ]]; then
+  cargo test --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
+else
+  cargo check --tests --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
+fi
 cargo build --manifest-path windows/ble/Cargo.toml --locked --release --target x86_64-pc-windows-gnu
 ble="$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/libhaptideck_ble.a"
-flags=(-O2 -std=c++17 -static -s -Wall)
+flags=(-O2 "-ffile-prefix-map=$root=." -std=c++17 -static -s -Wall)
 build_panel() {
   "$CXX" "${flags[@]}" "$1" -municode -mwindows -I"$D/include" -isystem "$wv/build/native/include" -I"$opus/include" windows/main.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a .build/app.res "$ble" "$wv/build/native/x64/WebView2Loader.dll.lib" "$D/lib/libSDL3.dll.a" -lbthprops -lmmdevapi -loleaut32 -lpropsys -lruntimeobject -lsynchronization -lkernel32 -lntdll -lws2_32 -lbcrypt -luserenv -ladvapi32 -lole32 -luuid -lgdi32 -luser32 -lshell32 -lcomdlg32 -lksuser -lcrypt32 -o "$2/HaptiDeck.exe"
 }
 mkdir -p .build/qa
-build_panel -UHAPTIDECK_QA .build/windows
+build_panel -DHAPTIDECK_RELEASE .build/windows
 build_panel -DHAPTIDECK_QA .build/qa
 "$CXX" "${flags[@]}" portable/check.cpp Sources/Engine.cpp -o .build/check.exe
 "$CXX" "${flags[@]}" -DUT_TEST -I"$opus/include" windows/parity.cpp Sources/Engine.cpp Sources/Speaker.cpp .build/opus/libopus.a -o .build/parity.exe

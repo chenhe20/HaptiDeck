@@ -34,7 +34,27 @@ jobs:
           $env:SDL_AUDIO_DRIVER='dummy'
           $p = Start-Process .\HaptiDeck.exe -ArgumentList '--ui-smoke' -PassThru -Wait
           exit $p.ExitCode
+      - name: Build and validate the VST3 plug-in
+        if: github.event_name == 'workflow_dispatch'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          pwsh -NoProfile -File windows\vst3\build.ps1 -Installer
+      - name: Package and test the offline installer
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          ./windows/package.ps1
+          ./windows/check-install.ps1
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: HaptiDeck-Windows-x64
-          path: .build/windows/
+          path: .build/HaptiDeck-Windows-x64.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

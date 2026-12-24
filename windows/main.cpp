@@ -833,7 +833,9 @@ struct App {
     else if(!congestionSince)congestionSince=clock;
     if(slow && clock-congestionSince<400)slow=0;
     if(liveEffect() || vst.live(clock))mixSeen=clock;
-    bool offline=on && !track.stream && monitor.source.empty() && mixSeen && clock-mixSeen>900;
+    const auto mix=rack.message();
+    // A VST3 host can suspend its callbacks. Only a managed rack can be retried here.
+    bool offline=!mix.empty() && on && !track.stream && monitor.source.empty() && mixSeen && clock-mixSeen>900;
     std::wostringstream stateMsg;
     stateMsg<<L"link|"<<links<<L","<<busy<<L","<<slow<<L","<<linkOnly<<L","<<(ble.radio!=nullptr)
             <<L","<<(testJoy || waitForGrip?1:(testLights||waitForLights)?2:0)<<L","<<offline;
@@ -842,12 +844,11 @@ struct App {
       if(clock>=classicRefresh)classicRefresh=clock+1000;
       stateMsg<<L","<<(status&15)<<L","<<((status>>4)&15)<<L","<<((status>>8)&15)<<L","<<(status>>12);
     }
-    auto mix=rack.message();
     if(!mix.empty() && mix!=lastMix){lastMix=mix;panel->send(mix);}
     if(stateMsg.str()!=lastLink){lastLink=stateMsg.str();panel->send(lastLink);}
     if (!game.sony.hid) speaker=false;
     if (connected && (track.stream || capture.rate) && !game.failed && !ble.radio && !profile.pad) {
-      if (vst.live(GetTickCount64())) label=english ? L"DualSense · System mix" : L"DualSense · 系统混音";
+      if (vst.live(GetTickCount64())) label=L"DualSense · VST3";
       else if (liveEffect()) label=english ? L"DualSense · System mix" : L"DualSense · 系统混音";
       else if (track.solo) label=english ? L"DualSense · Play a button" : L"DualSense · 按键试音";
       else if (track.stream || !monitor.source.empty()) label=english ? L"DualSense · Live mix" : L"DualSense · 原声混音";
@@ -1345,7 +1346,9 @@ struct App {
   // request elevation or change an endpoint during normal application launch.
   int run(HINSTANCE instance, bool smoke, bool checkUI) {
     uiSmoke = checkUI;
+#ifndef HAPTIDECK_RELEASE
     if (!smoke && !checkUI) rack.start();
+#endif
     WNDCLASSW cls{};
     cls.hInstance = instance;
     cls.lpszClassName = L"HaptiDeck";

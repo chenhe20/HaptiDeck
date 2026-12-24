@@ -112,7 +112,7 @@ final class SwitchRadio implements AutoCloseable {
     final ScanCallback scan = new ScanCallback() {
         public void onScanFailed(int reason) {
             scanning = false;
-            state = "蓝牙搜索失败 · " + reason;
+            state = "蓝牙搜索失败";
             android.util.Log.w(TAG, "scan failed " + reason);
             if (!closed) io.postDelayed(SwitchRadio.this::refreshScan, 6500);
         }
