@@ -9,6 +9,20 @@
 #include <windows.h>
 #include <wrl/client.h>
 #include <endpointvolume.h>
+
+// Some MinGW-w64 headers only forward-declare this Core Audio interface.
+// Match the Windows SDK vtable and IID for IMMDevice::Activate.
+#if defined(__MINGW32__) && !defined(__IAudioMeterInformation_INTERFACE_DEFINED__)
+#define __IAudioMeterInformation_INTERFACE_DEFINED__
+struct IAudioMeterInformation : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetMeteringChannelCount(UINT*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT, float*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD*) = 0;
+};
+__CRT_UUID_DECL(IAudioMeterInformation, 0xc02216f6, 0x8c67, 0x4b5b,
+                0x9d, 0x00, 0xd0, 0x08, 0xe7, 0x3e, 0x00, 0x64)
+#endif
 #include <algorithm>
 #include <cmath>
 #include "ProcessTap.hpp"
